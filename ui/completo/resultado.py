@@ -72,7 +72,7 @@ def _contorno_curto(nome: str) -> str:
     """O nome do contorno que cabe na coluna da tabela."""
     if nome.startswith("cisalhamento"):
         return f"Cisalhamento {nome.split('dir. ')[1][0]} [kN/m]"
-    return {"C (": "C, compressão diagonal", "C' (a": "C', tração diagonal",
+    return {"C (": "C (compressão)", "C' (a": "C' (tração)",
             "C' (2": "C' fora da sapata"}[
         next(p for p in ("C (", "C' (a", "C' (2") if nome.startswith(p))]
 
