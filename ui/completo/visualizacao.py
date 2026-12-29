@@ -44,6 +44,46 @@ def _canvas(pai: ttk.Frame) -> tk.Canvas:
     return c
 
 
+# Alturas em que os desenhos 2D do núcleo cabem sem cortar nem sobrepor texto.
+ALTURA_MOMENTOS = 340
+ALTURA_REACAO = 430
+ALTURA_PERFIL = 380
+
+
+def _canvas_rolavel(pai: ttk.Frame, altura_minima: int) -> tk.Canvas:
+    """Canvas de desenho que nunca fica mais baixo que `altura_minima`: se a
+    janela for menor, aparece rolagem em vez de o desenho sair cortado."""
+    moldura = ttk.Frame(pai, style="Painel.TFrame")
+    moldura.pack(side="top", fill="both", expand=True, padx=4, pady=(0, 4))
+    visor = tk.Canvas(moldura, bg=tema.FUNDO_DESENHO, highlightthickness=0,
+                      width=10, height=10)
+    barra = ttk.Scrollbar(moldura, orient="vertical", command=visor.yview)
+    visor.configure(yscrollcommand=barra.set)
+    visor.pack(side="left", fill="both", expand=True)
+    desenho = tk.Canvas(visor, bg=tema.FUNDO_DESENHO, highlightthickness=0)
+    item = visor.create_window((0, 0), window=desenho, anchor="nw")
+
+    def ajustar(evento: tk.Event) -> None:
+        altura = max(evento.height, altura_minima)
+        visor.itemconfigure(item, width=evento.width, height=altura)
+        visor.configure(scrollregion=(0, 0, evento.width, altura))
+        if evento.height < altura_minima:
+            barra.pack(side="right", fill="y", before=visor)
+        else:
+            visor.yview_moveto(0)
+            barra.pack_forget()
+
+    def rolar(passo: int) -> None:
+        if visor.winfo_height() < altura_minima:
+            visor.yview_scroll(passo, "units")
+
+    visor.bind("<Configure>", ajustar)
+    desenho.bind("<MouseWheel>", lambda e: rolar(-1 if e.delta > 0 else 1))
+    desenho.bind("<Button-4>", lambda e: rolar(-1))
+    desenho.bind("<Button-5>", lambda e: rolar(1))
+    return desenho
+
+
 class AbaModelo3D(ttk.Frame):
     """Aba 'Modelo 3D': `Visualizador3D` sobre um Canvas orbitável."""
 
@@ -131,7 +171,7 @@ class AbaMomentos(ttk.Frame):
         ttk.Button(barra2d, text="Grelha", style="Barra.TButton",
                    command=lambda: self.mapa2d.definir_fonte("grelha")).pack(
             side="left", padx=2)
-        canvas2d = _canvas(aba2d)
+        canvas2d = _canvas_rolavel(aba2d, ALTURA_MOMENTOS)
         self.mapa2d = MapaMomentos(canvas2d)
 
         barra3d = _barra_ferramentas(aba3d)
@@ -214,7 +254,7 @@ class AbaReacaoSolo(ttk.Frame):
         ttk.Button(barra2d, text="Direção Y", style="Barra.TButton",
                    command=lambda: self._mudar_direcao("Y")).pack(side="left",
                                                                     padx=2)
-        canvas2d = _canvas(aba2d)
+        canvas2d = _canvas_rolavel(aba2d, ALTURA_REACAO)
         self.painel = ReacaoSolo(canvas2d)
 
         barra3d = _barra_ferramentas(aba3d)
@@ -298,7 +338,7 @@ class AbaPerfilGeologico(ttk.Frame):
                 state="disabled")
             rb.pack(side="left", padx=2)
             self._radios_espraiamento.append(rb)
-        canvas = _canvas(self)
+        canvas = _canvas_rolavel(self, ALTURA_PERFIL)
         self.painel = PerfilCortes(canvas)
 
     def _alternar_espraiamento(self) -> None:

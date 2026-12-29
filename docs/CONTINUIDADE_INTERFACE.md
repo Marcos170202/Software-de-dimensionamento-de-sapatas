@@ -42,6 +42,10 @@ Em 2026-12-29:
   história de uma função removida.
 - Na janela mínima (1180 px), abas e barras de botões dos desenhos cabem
   inteiras (com teste).
+- Aba "Armaduras" em tabela, com as direções X e Y lado a lado e o veredito de
+  cada verificação (domínio, armadura, espaçamento, ancoragem) em vez de um só.
+- Mapa de momentos, corte da reação do solo e perfil geológico têm altura
+  mínima e rolagem quando a janela é baixa.
 
 `ruleset.yaml` não foi alterado.
 
@@ -53,17 +57,17 @@ Em 2026-12-29:
    um menu "Início › Abrir", uma "barra de vistas" com "Modal", um botão
    "Calcular" e arquivos `.openstruct`. **Pedir ao Marcos o código ou fotos
    (tela principal, painel de dados, resultados) antes de mexer no visual;
-   não inventar.**
+   não inventar.** O Marcos citou também o **LigVeiga** (ligações metálicas)
+   como referência. Nenhum dos dois está no GitHub, no Drive ou nos artefatos
+   dele; o LigVeiga foi desenvolvido no computador dele.
 2. Testar no Windows. Até aqui só rodou em Linux, com Xvfb.
 3. Passar por A6 (GATE 2) e A7 (GATE 3). Esta mudança ainda não passou.
 4. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
-5. Com a janela em 1360 × 860, a aba "Armaduras" corta o fim da Direção Y (não
-   tem rolagem) e o "Corte 2D" da reação do solo corta o segundo gráfico.
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: 904 passam, nenhuma falha. A falha antiga de
+`xvfb-run -a pytest tests/`: 907 passam, nenhuma falha. A falha antiga de
 `tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
 `pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
 estão em `tests/test_ui_abas_numeradas.py`.

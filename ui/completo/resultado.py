@@ -11,10 +11,12 @@ trouxe prontas, para mostrar o caso mais desfavorável — a mesma técnica que
 from __future__ import annotations
 
 import tkinter as tk
+from collections.abc import Callable
 from tkinter import ttk
 
 from calc_core.sapata_isolada.relatorio import memorial
 from calc_core.sapata_isolada.sapata import (
+    ArmaduraDirecao,
     ResultadoSapata,
     Sapata,
     VerificacaoPuncao,
@@ -91,8 +93,9 @@ def _tabela(pai: ttk.Frame, colunas: tuple[str, ...],
         arv.column(c, width=larg, anchor="center")
     barra = ttk.Scrollbar(pai, orient="vertical", command=arv.yview)
     arv.configure(yscrollcommand=barra.set)
-    arv.pack(side="left", fill="both", expand=True)
+    # A barra primeiro: numa janela estreita quem cede largura é a tabela.
     barra.pack(side="right", fill="y")
+    arv.pack(side="left", fill="both", expand=True)
     return arv
 
 
@@ -426,34 +429,47 @@ class PainelResultado(ttk.Frame):
     def _atualizar_armaduras(self, res: ResultadoSapata) -> None:
         for filho in self.frame_armaduras.winfo_children():
             filho.destroy()
-        for ar in res.armaduras:
-            f = ttk.LabelFrame(self.frame_armaduras, text=f"Direção {ar.direcao}")
-            f.pack(fill="x", padx=4, pady=4)
-            linhas = [
-                ("M_d [kN·m]", f"{ar.Md:.1f}"),
-                ("d [m]", f"{ar.d:.3f}  (x/d={ar.x_d:.3f})"),
-                ("Modelo adotado", ar.modelo),
-                ("A_s,calc [cm²]", f"{ar.As_calc*1e4:.2f}"),
-                ("A_s,mín [cm²]", f"{ar.As_min*1e4:.2f}"),
-                ("A_s adotada [cm²]", f"{ar.As_adot*1e4:.2f}"),
-                ("Detalhamento", f"{ar.n_barras} Ø {ar.phi_mm:g} mm c/ "
-                                 f"{ar.espacamento*100:.0f} cm"
-                                 + ("  [imposto]" if ar.imposta else "")),
-                ("A_s efetiva [cm²]", f"{ar.As_efetiva*1e4:.2f}"),
-                ("Ancoragem l_b [cm]", (f"nec. {ar.lb_necessario*100:.0f} / "
-                                        f"disp. {ar.lb_disponivel*100:.0f}")),
-            ]
-            for i, (rot, val) in enumerate(linhas):
-                ttk.Label(f, text=rot, style="PainelFraco.TLabel").grid(
-                    row=i, column=0, sticky="w", padx=6, pady=1)
-                ttk.Label(f, text=val, style="Painel.TLabel").grid(
-                    row=i, column=1, sticky="w", padx=6, pady=1)
-            ok = (ar.dominio_ok and ar.as_suficiente and ar.espacamento_ok
-                  and ar.ancoragem_ok)
-            ttk.Label(f, text=_status(ok),
-                     foreground=tema.cor_status(ok), background=tema.FUNDO_PAINEL,
-                     font=tema.FONTE_SECAO).grid(row=0, column=2, rowspan=2,
-                                                 sticky="e", padx=8)
+        if not res.armaduras:
+            return
+        arv = _tabela(self.frame_armaduras,
+                      ("Grandeza", *(f"Direção {ar.direcao}"
+                                     for ar in res.armaduras)),
+                      (150, *(130 for _ in res.armaduras)))
+        arv.column("Grandeza", anchor="w")
+        arv.heading("Grandeza", anchor="w")
+        self.tab_armaduras = arv
+        for ok in (True, False):
+            arv.tag_configure(_status(ok), foreground=tema.cor_status(ok))
+
+        def linha(rotulo: str, valor: Callable[[ArmaduraDirecao], str]) -> None:
+            arv.insert("", "end", values=(rotulo, *map(valor, res.armaduras)))
+
+        def veredito(rotulo: str,
+                     valor: Callable[[ArmaduraDirecao], bool]) -> None:
+            oks = [valor(ar) for ar in res.armaduras]
+            arv.insert("", "end", values=(rotulo, *map(_status, oks)),
+                       tags=(_status(all(oks)),))
+
+        linha("Detalhamento", lambda ar: (
+            f"{ar.n_barras} Ø {ar.phi_mm:g} c/ {ar.espacamento*100:.0f} cm"
+            + ("  [imposto]" if ar.imposta else "")))
+        veredito("Domínio (x/d)", lambda ar: ar.dominio_ok)
+        veredito("Armadura suficiente", lambda ar: ar.as_suficiente)
+        veredito("Espaçamento", lambda ar: ar.espacamento_ok)
+        veredito("Ancoragem", lambda ar: ar.ancoragem_ok)
+        linha("M_d [kN·m]", lambda ar: f"{ar.Md:.1f}")
+        linha("d [m]", lambda ar: f"{ar.d:.3f}")
+        linha("x/d", lambda ar: f"{ar.x_d:.3f}")
+        linha("Modelo adotado", lambda ar: ar.modelo)
+        linha("A_s,calc [cm²]", lambda ar: f"{ar.As_calc*1e4:.2f}")
+        linha("A_s,mín [cm²]", lambda ar: f"{ar.As_min*1e4:.2f}")
+        linha("A_s adotada [cm²]", lambda ar: f"{ar.As_adot*1e4:.2f}")
+        linha("A_s efetiva [cm²]", lambda ar: f"{ar.As_efetiva*1e4:.2f}")
+        linha("l_b necessário [cm]", lambda ar: f"{ar.lb_necessario*100:.0f}")
+        linha("l_b disponível [cm]", lambda ar: f"{ar.lb_disponivel*100:.0f}")
+        linha("Comprimento da barra [m]",
+              lambda ar: f"{ar.comprimento_barra:.2f}")
+        linha("Peso total [kg]", lambda ar: f"{ar.peso_total:.1f}")
 
     def _atualizar_recalques(self, res: ResultadoSapata) -> None:
         for filho in self.frame_recalques.winfo_children():
