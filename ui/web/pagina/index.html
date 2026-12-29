@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>SAPATA-7 no navegador</title>
+<meta name="claude:search" content="SAPATA-7: programa de dimensionamento de sapata isolada de concreto que roda no navegador. A pessoa digita geometria, cargas, solo e critérios, calcula, gira a armação e o modelo em 3D, vê cortes e verificações e baixa o memorial em PDF ou Word. Barra lateral verde-petróleo com brasão dourado. Calculadora de fundações, engenharia estrutural, NBR 6118 e NBR 6122.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="app">
+  <nav id="lateral" aria-label="Módulos">
+    <div class="marca"><img id="brasao" alt="Brasão da Veiga"><b>VEIGA</b><span>PROJETOS ESTRUTURAIS</span></div>
+    <div id="modulos"></div>
+    <div id="situacao" role="status"></div>
+  </nav>
+  <main>
+    <div id="faixa">
+      <button id="b-abrir" class="plano">Abrir</button>
+      <button id="b-salvar" class="plano">Salvar</button>
+      <button id="b-exemplo" class="plano">Exemplo</button>
+      <button id="b-calcular" class="ouro">Dimensionar</button>
+      <label class="marca-op"><input type="checkbox" id="auto" checked> Atualizar sozinho</label>
+      <span id="estado" role="status"></span>
+    </div>
+    <header id="cabecalho"><h1 id="titulo"></h1><div id="paginas" role="tablist"></div><button id="b-enviar"></button></header>
+    <section id="conteudo"></section>
+    <footer id="rodape"><p id="aviso"></p><button id="b-escopo">Ler o texto completo</button></footer>
+  </main>
+</div>
+<div id="carga" role="status">
+  <h2>SAPATA-7</h2>
+  <p id="carga-texto">Abrindo o programa. Na primeira vez leva alguns segundos.</p>
+  <progress id="carga-barra" max="1" value="0"></progress>
+</div>
+<dialog id="dialogo"><div id="d-texto"></div><div class="d-botoes"><button id="d-nao">Cancelar</button><button id="d-sim" class="ouro">Continuar</button></div></dialog>
+<input type="file" id="arquivo" accept=".s7proj,.json,application/json" hidden>
+<script src="pintor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

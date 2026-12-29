@@ -102,14 +102,21 @@ def desenhar_geometria(c: tk.Canvas, medidas: dict[str, float | None],
         a, b = 4.2 * max(ap, bp), 4.2 * max(ap, bp)
     traco = {} if real else {"dash": (6, 4)}
     fundo = tema.PETROLEO_FUNDO if real else tema.FUNDO_PAINEL
-    c.create_text(larg * 0.25, 13, text="Planta", font=tema.FONTE_SECAO,
+    # Lado a lado; em tela estreita, a planta em cima e o corte embaixo.
+    if larg < 560:
+        meia, divisa = larg, alt * 0.55
+        cx, cx_corte, fim, comeco = larg / 2 - 10, larg / 2, divisa, divisa
+    else:
+        meia = larg * 0.5
+        cx, cx_corte, fim, comeco = larg * 0.25, larg * 0.74, alt, 0
+    c.create_text(cx, 13, text="Planta", font=tema.FONTE_SECAO,
                   fill=tema.PETROLEO_ESCURO)
-    c.create_text(larg * 0.74, 13, text="Corte na direção X",
+    c.create_text(cx_corte, comeco + 13, text="Corte na direção X",
                   font=tema.FONTE_SECAO, fill=tema.PETROLEO_ESCURO)
 
     # planta
-    cx, cy = larg * 0.25, alt / 2
-    k = min((larg * 0.5 - 200) / max(a, ap), (alt - 100) / max(b, bp))
+    cy = fim / 2
+    k = min((meia - 200) / max(a, ap), (fim - 100) / max(b, bp))
     dx, dy, px, py = a * k / 2, b * k / 2, ap * k / 2, bp * k / 2
     c.create_rectangle(cx - dx, cy - dy, cx + dx, cy + dy, fill=fundo,
                        outline=tema.PETROLEO, width=2, **traco)
@@ -124,7 +131,7 @@ def desenhar_geometria(c: tk.Canvas, medidas: dict[str, float | None],
     _cota(c, cx + px + 8, cy - py, cx + px + 8, cy + py,
           texto("b_p", "b_p") if dx - px > 100 else "b_p",
           ativa == "b_p")
-    ox, oy = 26, alt - 26
+    ox, oy = 26, fim - 26
     c.create_line(ox, oy, ox + 34, oy, arrow="last", fill=tema.TEXTO_FRACO,
                   width=2)
     c.create_line(ox, oy, ox, oy - 34, arrow="last", fill=tema.TEXTO_FRACO,
@@ -133,13 +140,13 @@ def desenhar_geometria(c: tk.Canvas, medidas: dict[str, float | None],
     c.create_text(ox, oy - 43, text="Y", fill=tema.TEXTO_FRACO)
 
     # corte
-    cx, base = larg * 0.74, alt - 46
+    cx, base = cx_corte, alt - 46
     altura = h if real and h else 0.28 * a
     aba = h0 if real and h0 and h0 < altura else altura * 0.42
-    k = min((larg * 0.5 - 220) / a, (alt - 120) / (altura * 1.5))
+    k = min((meia - 220) / a, (alt - comeco - 120) / (altura * 1.5))
     dx, px = a * k / 2, min(ap, a) * k / 2
     topo, meio = base - altura * k, base - aba * k
-    c.create_rectangle(cx - px, 28, cx + px, topo, fill="#9AA5A4",
+    c.create_rectangle(cx - px, comeco + 28, cx + px, topo, fill="#9AA5A4",
                        outline=tema.PETROLEO_ESCURO, width=2)
     ombro = min(px + 6, dx)
     c.create_polygon(cx - dx, base, cx + dx, base, cx + dx, meio, cx + ombro,
@@ -200,7 +207,10 @@ def desenhar_terreno(c: tk.Canvas, perfil: PerfilGeotecnico,
         c.create_polygon(cx - 80, y, cx + 80, y, cx + 80, y - aba, cx + 20,
                          y - alto, cx - 20, y - alto, cx - 80, y - aba,
                          fill=CONCRETO, outline=tema.PETROLEO, width=2)
-        c.create_text(cx + 90, y, anchor="w", fill=tema.PETROLEO_ESCURO,
+        estreito = larg < 520       # sem lugar ao lado: o texto vai para baixo
+        c.create_text(cx if estreito else cx + 90, y + (11 if estreito else 0),
+                      anchor="center" if estreito else "w",
+                      fill=tema.PETROLEO_ESCURO,
                       text=f"base em h_f = {hf:g} m", font=tema.FONTE_SECAO)
     c.create_text(x0, 10, anchor="w", fill=tema.TEXTO_FRACO,
                   font=tema.FONTE_PEQUENA,

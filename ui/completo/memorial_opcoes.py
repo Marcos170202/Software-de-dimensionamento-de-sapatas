@@ -89,7 +89,7 @@ def gerar(opcoes: OpcoesMemorial, sapata, res, modelo: dict, casos: Sequence = (
           proveniencia: dict | None = None, enviados: Collection[str] = ()
           ) -> Memorial:
     documento = montar(opcoes.identificacao, sapata, res, casos, proveniencia,
-                       enviados, opcoes.retirados)
+                       enviados, opcoes.retirados, modelo.get("pe_arranque"))
     folhas, paginas = diagramar(documento, sapata, res, modelo, opcoes.sumario,
                                 opcoes.capitulo_em_folha_nova,
                                 opcoes.com_pranchas)

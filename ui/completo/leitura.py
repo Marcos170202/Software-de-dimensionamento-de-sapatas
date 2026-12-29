@@ -158,3 +158,104 @@ def armadura_transversal(res: ResultadoSapata) -> str:
     else:
         motivo = "τ_Sd ≤ τ_Rd1 em C' (NBR 6118:2023, 19.5.3.2)"
     return f"Armadura de punção e de cisalhamento: dispensada; {motivo}."
+
+
+# ------------------------------------------------------------ tabelas prontas
+COLUNAS_TENSOES = ("Combinação", "σ máx [kPa]", "σ mín [kPa]", "Limite [kPa]",
+                   "Situação")
+COLUNAS_ESTABILIDADE = ("Combinação", "Deslizamento", "Tombamento X",
+                        "Tombamento Y", "Situação")
+COLUNAS_PUNCAO = ("Combinação", "Contorno", "Atuante", "Limite", "Uso",
+                  "Situação")
+COLUNAS_RECALQUE = ("Camada", "z [m]", "σ'v0", "Δσ", "recalque [mm]")
+SEM_RECALQUE = ("Recalque não avaliado: nenhum perfil geotécnico foi informado "
+                "(ou a verificação de recalque está desativada nas opções). "
+                "Preencha o perfil em camadas na etapa Solo para habilitar esta "
+                "análise.")
+
+
+def tabela_de_tensoes(res: ResultadoSapata, todas: bool) -> list[tuple[str, ...]]:
+    return [(t.combinacao, f"{t.sigma_max:.1f}", f"{t.sigma_min:.1f}",
+             f"{t.limite:.0f}", _status(t.ok))
+            for t in _escolher(res.tensoes, _pior_tensao(res), todas)]
+
+
+def tabela_de_estabilidade(res: ResultadoSapata, todas: bool
+                           ) -> list[tuple[str, ...]]:
+    def fmt(v: float) -> str:
+        return "∞" if v == float("inf") else f"{v:.2f}"
+    return [(e.combinacao, fmt(e.fs_deslizamento), fmt(e.fs_tombamento_x),
+             fmt(e.fs_tombamento_y), _status(e.ok))
+            for e in _escolher(res.estabilidade, _pior_estabilidade(res), todas)]
+
+
+def tabela_de_puncao(res: ResultadoSapata, todas: bool) -> list[tuple[str, ...]]:
+    piores = _piores_por_contorno(res)
+    return [(p.combinacao, _contorno_curto(p.contorno), f"{p.tau_sd:.1f}",
+             f"{p.tau_rd:.1f}", f"{p.aproveitamento:.2f}", _status(p.ok))
+            for p in res.puncao
+            if todas or p.ok is False or any(p is x for x in piores)]
+
+
+@dataclass(frozen=True)
+class LinhaDeArmadura:
+    """`valores` vazio é título de grupo; `ok` só existe nos vereditos."""
+
+    rotulo: str
+    valores: tuple[str, ...] = ()
+    ok: bool | None = None
+
+
+def quadro_de_armaduras(res: ResultadoSapata) -> list[LinhaDeArmadura]:
+    """As duas direções lado a lado."""
+    ars = res.armaduras
+
+    def linha(rotulo: str, valor) -> LinhaDeArmadura:
+        return LinhaDeArmadura(rotulo, tuple(map(valor, ars)))
+
+    def veredito(rotulo: str, campo: str) -> LinhaDeArmadura:
+        oks = [getattr(ar, campo) for ar in ars]
+        return LinhaDeArmadura(rotulo, tuple(map(_status, oks)), all(oks))
+
+    return [
+        LinhaDeArmadura("Barras"),
+        linha("Detalhamento", lambda ar: (
+            f"{ar.n_barras} Ø {ar.phi_mm:g} c/ {ar.espacamento*100:.0f} cm"
+            + ("  [imposto]" if ar.imposta else ""))),
+        linha("Comprimento da barra [m]", lambda ar: f"{ar.comprimento_barra:.2f}"),
+        linha("Peso total [kg]", lambda ar: f"{ar.peso_total:.1f}"),
+        veredito("Espaçamento", "espacamento_ok"),
+        LinhaDeArmadura("Flexão"),
+        linha("Momento de cálculo [kN·m]", lambda ar: f"{ar.Md:.1f}"),
+        linha("Altura útil d [m]", lambda ar: f"{ar.d:.3f}"),
+        linha("Linha neutra x/d", lambda ar: f"{ar.x_d:.3f}"),
+        linha("Modelo adotado", lambda ar: ar.modelo),
+        veredito("Domínio (x/d)", "dominio_ok"),
+        LinhaDeArmadura("Área de aço"),
+        linha("Armadura calculada [cm²]", lambda ar: f"{ar.As_calc*1e4:.2f}"),
+        linha("Armadura mínima [cm²]", lambda ar: f"{ar.As_min*1e4:.2f}"),
+        linha("Armadura adotada [cm²]", lambda ar: f"{ar.As_adot*1e4:.2f}"),
+        linha("Armadura efetiva [cm²]", lambda ar: f"{ar.As_efetiva*1e4:.2f}"),
+        veredito("Armadura suficiente", "as_suficiente"),
+        LinhaDeArmadura("Ancoragem"),
+        linha("Ancoragem necessária [cm]", lambda ar: f"{ar.lb_necessario*100:.0f}"),
+        linha("Ancoragem disponível [cm]", lambda ar: f"{ar.lb_disponivel*100:.0f}"),
+        veredito("Ancoragem", "ancoragem_ok")]
+
+
+def resumo_do_recalque(res: ResultadoSapata) -> list[tuple[str, str]]:
+    r = res.recalques
+    return [
+        ("Tensão líquida na base [kPa]", f"{r.q_liquido:.1f}"),
+        ("Profundidade de influência [m]", f"{r.profundidade_influencia:.2f}"),
+        ("Recalque imediato [mm]", f"{r.recalque_imediato_mm:.1f}"),
+        ("Recalque por adensamento [mm]", f"{r.recalque_adensamento_mm:.1f}"),
+        ("Compressão secundária [mm]", f"{r.recalque_secundario_mm:.1f}"),
+        ("TOTAL estimado [mm]",
+         f"{r.recalque_total_mm:.1f}  (limite {r.limite_mm:.0f})")]
+
+
+def tabela_de_recalque(res: ResultadoSapata) -> list[tuple[str, ...]]:
+    return [(p.camada, f"{p.z_topo:.2f}–{p.z_base:.2f}", f"{p.sigma_v0:.1f}",
+             f"{p.delta_sigma:.1f}", f"{p.recalque_mm:.2f}")
+            for p in res.recalques.parcelas]

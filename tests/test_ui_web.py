@@ -1,0 +1,114 @@
+"""Versão web (`ui/web`): os mesmos números e desenhos da versão de mesa.
+
+A ponte troca o `tkinter` por um que só anota, então roda num processo à parte.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from calc_core.sapata_isolada.acoes import gerar_combinacoes
+from calc_core.sapata_isolada.sapata import OpcoesProjeto, Sapata
+
+RAIZ = Path(__file__).resolve().parents[1]
+ROTEIRO = '''
+import json, sys
+from ui.web import ponte as p
+assert "tk_falso" in sys.modules["tkinter"].__file__
+s = {"inicio": json.loads(p.iniciar())}
+projeto = s["inicio"]["exemplo"]
+s["res"] = json.loads(p.calcular(json.dumps(projeto)))
+s["desenhos"] = {}
+for nome in p._CRIAR:
+    pedido = {"nome": nome, "w": 760, "h": 560}
+    if nome == "croqui":
+        pedido["dados"] = {"medidas": {"a_p": .2, "b_p": .5}, "imposta": False}
+    if nome == "terreno":
+        pedido["dados"] = {"camadas": projeto["solo"]["perfil"]["camadas"],
+                           "na": None, "hf": 1.5}
+    antes = p.desenho(json.dumps(pedido))
+    s["desenhos"][nome] = json.loads(antes)
+    if nome in ("armacao", "modelo3d"):
+        giro = p.desenho(json.dumps({**pedido, "gesto": [40, 5, 1]}))
+        s["girou_" + nome] = giro != antes
+s["reto"] = json.loads(p.calcular(json.dumps({**projeto, "pe_arranque": None})))
+s["mem"] = json.loads(p.memorial(json.dumps(
+    {"documento": projeto["documento"], "enviados": []})))
+s["folhas"] = [len(json.loads(p.folha(i))) for i in range(len(s["mem"]["folhas"]))]
+s["pdf"], s["docx"] = p.arquivo("pdf")[:5].decode(), p.arquivo("docx")[:2].decode()
+s["ruim"] = json.loads(p.calcular(json.dumps({**projeto, "cobrimento": -1})))
+s["volta"] = json.loads(p.abrir(json.dumps(projeto)))["projeto"] == projeto
+s["nao_abre"] = json.loads(p.abrir("{}"))
+p.calcular(json.dumps(projeto))
+s["folha_velha"] = p.folha(0)
+from ui.web.pintor import decimal
+s["decimal"] = [decimal(t) for t in (
+    "NBR 6118, 20.1: h = 0.65 m", "Tabela 8.2", "1.4G + 0.6*Q", "22.6.3",
+    "γ_c = 1.2 (padrão 1.4; NBR 6118:2023, 12.1)")]
+print(json.dumps(s))
+'''
+
+
+@pytest.fixture(scope="module")
+def web() -> dict:
+    ambiente = {"PYTHONPATH": f"{RAIZ / 'ui/web/tk_falso'}:{RAIZ}",
+                "PATH": "/usr/bin:/bin"}
+    r = subprocess.run([sys.executable, "-c", ROTEIRO], cwd=RAIZ, env=ambiente,
+                       capture_output=True, text=True, timeout=60, check=False)
+    assert r.returncode == 0, r.stderr[-2000:]
+    return json.loads(r.stdout)
+
+
+def test_numeros_sao_os_do_nucleo(web):
+    from ui.completo import exemplo
+    pilar, solo, concreto, aco, cobrimento, casos = exemplo.dados()
+    res = Sapata(pilar, solo, concreto, aco, gerar_combinacoes(casos),
+                 cobrimento=cobrimento, opcoes=OpcoesProjeto()).dimensionar()
+    g = web["res"]["geometria"]
+    assert (g["a"], g["b"], g["h"], g["h0"]) == (res.a, res.b, res.h, res.h0)
+    for ar in res.armaduras:
+        assert web["res"]["armaduras"][ar.direcao] == {
+            "phi_mm": ar.phi_mm, "n_barras": ar.n_barras,
+            "espacamento": ar.espacamento}
+    assert web["res"]["medidas"] == (
+        f"{res.a:.2f} × {res.b:.2f} × {res.h:.2f} m".replace(".", ","))
+
+
+def test_todo_desenho_sai_e_o_3d_gira(web):
+    assert all(len(formas) > 5 for formas in web["desenhos"].values())
+    assert web["girou_armacao"] and web["girou_modelo3d"]
+    assert sum(f[0] == "b" for f in web["desenhos"]["armacao"]) > 30
+
+
+def test_pe_dos_arranques_na_legenda_e_no_projeto(web):
+    assert web["inicio"]["exemplo"]["pe_arranque"] == 0.15
+    assert "pé de 15 cm" in str(web["res"]["legenda"])
+    assert "pé de" not in str(web["reto"]["legenda"])
+    assert web["reto"]["geometria"] == web["res"]["geometria"]
+
+
+def test_memorial_e_arquivos(web):
+    assert len(web["folhas"]) == len(web["mem"]["folhas"]) > 3
+    assert all(web["folhas"])
+    assert (web["pdf"], web["docx"]) == ("%PDF-", "PK")
+    assert web["folha_velha"] == "[]"
+
+
+def test_dado_ruim_vira_mensagem(web):
+    assert "cobrimento" in web["ruim"]["erro"]
+    assert web["volta"]
+    assert "erro" in web["nao_abre"]
+
+
+def test_aviso_de_escopo_vai_para_a_pagina(web):
+    assert "ESCOPO AMPLO" in web["inicio"]["aviso"]
+
+
+def test_virgula_decimal_nao_mexe_em_item_de_norma(web):
+    assert web["decimal"] == [
+        "NBR 6118, 20.1: h = 0,65 m", "Tabela 8.2", "1,4G + 0,6*Q", "22.6.3",
+        "γ_c = 1,2 (padrão 1,4; NBR 6118:2023, 12.1)"]

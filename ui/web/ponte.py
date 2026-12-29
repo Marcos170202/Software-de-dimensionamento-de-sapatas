@@ -1,0 +1,593 @@
+"""
+ponte.py
+--------
+Liga a página (`pagina/`) ao programa. No navegador roda o mesmo núcleo, com os
+mesmos desenhos e o mesmo memorial da versão de mesa; aqui só se traduz o que a
+página manda e o que ela mostra. Nada é calculado.
+
+O estado da página é um projeto `.s7proj` (`ui.completo.projeto`), então abrir,
+salvar e validar são os da versão de mesa. Cada função pública recebe e devolve
+JSON em texto.
+"""
+from __future__ import annotations
+
+import base64
+import contextlib
+import json
+import sys
+import tkinter as tk
+import types
+from dataclasses import asdict
+from html import escape
+from inspect import signature
+from pathlib import Path
+from tempfile import mkdtemp
+from typing import Any
+
+RAIZ = Path(__file__).resolve().parents[2]
+
+
+def _preparar() -> None:
+    """Carrega `ui.completo` sem abrir a janela e troca o pintor do Tk."""
+    if "ui.completo" not in sys.modules:
+        pacote = types.ModuleType("ui.completo")
+        pacote.__path__ = [str(RAIZ / "ui" / "completo")]
+        sys.modules["ui.completo"] = pacote
+    from ui.completo import pintura_suave, simbolos
+    from ui.web.pintor import PoolWeb
+
+    def suavizar(pintor: Any) -> Any:
+        pintor.pool = PoolWeb(pintor.canvas)
+        return pintor
+    pintura_suave.pool_de = PoolWeb
+    pintura_suave.suavizar = suavizar
+    pintura_suave.suavizar_canvas = lambda c: c
+    simbolos.com_simbolos = lambda c: c
+    from ui.completo import cena3d
+
+    def pintar_barras(cena: Any, trechos: list) -> None:
+        """Uma forma por barra: a página faz as faixas de sombra e brilho."""
+        formas = cena.pool._formas
+        for d, pr, barra in sorted(trechos, key=lambda t: -t[0]):
+            formas.append(["b", [v for p in pr for v in p[:2]],
+                           max(3.0, barra.phi * cena.focal / max(d, 0.1)),
+                           CORES_ARMADURA[barra.grupo]])
+    from ui.completo.peca import CORES_ARMADURA
+    cena3d.Cena3D._pintar_barras = pintar_barras
+
+
+_preparar()
+
+from calc_core.sapata_isolada.acoes import gerar_combinacoes
+from calc_core.sapata_isolada.geotecnia import (
+    FONTE_2V1H,
+    FONTE_BOUSSINESQ,
+    PerfilGeotecnico,
+)
+from calc_core.sapata_isolada.materiais import (
+    ALPHA_E_POR_AGREGADO,
+    BITOLAS_COMERCIAIS,
+)
+from calc_core.sapata_isolada.sapata import OpcoesProjeto, Sapata
+from ui.completo import (
+    avisos,
+    cena3d,
+    conferencia,
+    criterios,
+    documento,
+    envio_memorial,
+    exemplo,
+    formulario,
+    leitura,
+    memorial_opcoes,
+    projeto,
+    visualizacao,
+)
+from ui.completo.esquemas import (
+    desenhar_esforcos,
+    desenhar_geometria,
+    desenhar_terreno,
+)
+from ui.completo.folhas import Area, Circulo, Imagem, Linha, Texto, png
+from ui.completo.indices import partes
+from ui.completo.memorial_conteudo import CAPITULOS
+from ui.completo.modelo import construir_modelo_visual
+from ui.completo.peca import Peca
+from ui.web.pintor import decimal
+
+PASTA = Path(mkdtemp())
+
+
+def _html(valor: Any) -> Any:
+    """Textos do programa como HTML: `γ_c` vira γ com índice, o resto escapado."""
+    if isinstance(valor, str):
+        return "".join(
+            ("<sup>{}</sup>" if p.nivel > 0 else "<sub>{}</sub>" if p.nivel < 0
+             else "{}").format(escape(p.texto)) for p in partes(valor))
+    if isinstance(valor, dict):
+        return {k: _html(v) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [_html(v) for v in valor]
+    return valor
+
+
+def _br(valor: Any) -> Any:
+    """`_html` com vírgula decimal, para o que o cálculo devolve."""
+    if isinstance(valor, str):
+        return _html(decimal(valor))
+    if isinstance(valor, dict):
+        return {k: _br(v) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [_br(v) for v in valor]
+    return valor
+
+
+def _json(valor: Any) -> str:
+    return json.dumps(valor, ensure_ascii=False, separators=(",", ":"))
+
+
+# --------------------------------------------------------------------------- #
+#  Projeto
+# --------------------------------------------------------------------------- #
+def _ler(dados: dict) -> dict:
+    arquivo = PASTA / "projeto.s7proj"
+    arquivo.write_text(json.dumps(dados), encoding="utf-8")
+    try:
+        return projeto.carregar_projeto(str(arquivo))
+    except ValueError as erro:
+        raise ValueError(str(erro).replace(f"Arquivo de projeto {str(arquivo)!r}",
+                                           "O arquivo").replace(
+            f"projeto {str(arquivo)!r}", "projeto")) from erro
+
+
+def _projeto_exemplo() -> dict:
+    pilar, solo, concreto, aco, cobrimento, casos = exemplo.dados()
+    arquivo = PASTA / "exemplo.s7proj"
+    projeto.salvar_projeto(str(arquivo), pilar, solo, concreto, aco, cobrimento,
+                           casos, OpcoesProjeto(), documento=memorial_opcoes
+                           .OpcoesMemorial(), pe_arranque=exemplo.PE_ARRANQUE)
+    return json.loads(arquivo.read_text(encoding="utf-8"))
+
+
+def iniciar() -> str:
+    """O que a página precisa para se montar: textos, listas e padrões vêm do
+    programa, para não haver duas versões deles."""
+    p = signature(gerar_combinacoes).parameters
+    return _json({
+        "exemplo": _projeto_exemplo(),
+        "faixas_barra": cena3d.FAIXAS_BARRA,
+        "luz": cena3d.LUZ_TELA,
+        "aviso": avisos.AVISO_BANNER.replace(
+            " Ajuda ▸ Sobre o escopo para o texto completo.", ""),
+        "aviso_completo": _html(avisos.AVISO_ESCOPO_COMPLETO),
+        "aviso_destravar": criterios.AVISO_DESTRAVAR,
+        "modulos": envio_memorial.MODULOS,
+        "paginas_criterios": criterios.SUBABAS,
+        "capitulos": CAPITULOS,
+        "rotulos": documento.ROTULOS,
+        "do_profissional": documento.DO_PROFISSIONAL,
+        "tipos_solo": formulario.TIPOS_SUBSTRATO,
+        "bitolas": BITOLAS_COMERCIAIS,
+        "reacao": list(formulario.MODELOS_REACAO.items()),
+        "armadura": list(formulario.MODELOS_ARMADURA.items()),
+        "fck": criterios.CLASSES_FCK,
+        "fyk": criterios.CATEGORIAS_FYK,
+        "agregados": sorted(ALPHA_E_POR_AGREGADO),
+        "psi_por_uso": criterios.PSI_POR_USO,
+        "grupos": [[titulo, [{**_html(asdict(c)), "campo": c.campo, "chave": c.chave, "padrao": c.padrao,
+                              "texto": criterios.texto_numero(c.padrao)}
+                             for c in cs]] for titulo, cs in criterios.GRUPOS],
+        "sim_nao": {t: {**_html(asdict(s)), "campo": s.campo, "padrao": s.padrao, "chave": s.chave}
+                    for t, s in criterios.SIM_NAO.items()},
+        "verificacoes": _html(criterios.VERIFICACOES),
+        "transversal": _html(criterios.ARMADURA_TRANSVERSAL),
+        "gamas": [[_html(nome), criterios.texto_numero(p[campo].default)]
+                  for nome, campo in (
+                      ("γ_g permanente desfavorável", "gamma_g"),
+                      ("γ_g permanente favorável", "gamma_g_favoravel"),
+                      ("γ_q variável", "gamma_q"))],
+        "itens": _html({"tensoes": leitura.ITEM_TENSOES,
+                  "estabilidade": leitura.ITEM_ESTABILIDADE,
+                  "puncao": leitura.ITEM_PUNCAO,
+                  "armaduras": leitura.ITEM_ARMADURAS,
+                  "recalques": leitura.ITEM_RECALQUES}),
+        "fontes_espraiamento": [["Boussinesq", FONTE_BOUSSINESQ],
+                                ["2V:1H", FONTE_2V1H]],
+        "imagens": {nome: base64.b64encode(png(nome)).decode()
+                    for nome in ("brasao", "marca")},
+    })
+
+
+def abrir(texto: str) -> str:
+    """Confere um `.s7proj` e o devolve pronto para a página."""
+    try:
+        dados = json.loads(texto)
+        if not isinstance(dados, dict):
+            raise ValueError("o conteúdo não é um projeto do SAPATA-7.")  # noqa: TRY004
+        lido = _ler(dados)
+    except ValueError as erro:
+        return _json({"erro": f"Não foi possível abrir: {erro}"})
+    arquivo = PASTA / "aberto.s7proj"
+    projeto.salvar_projeto(
+        str(arquivo), lido["pilar"], lido["solo"], lido["concreto"], lido["aco"],
+        lido["cobrimento"], lido["casos"], lido["opcoes"], lido["fyk_arranque"],
+        lido["memorial"], lido["documento"], lido["pe_arranque"])
+    nomes = [c.nome for c in lido["casos"]]
+    if "G" not in nomes or len(set(nomes)) < len(nomes) or set(nomes) - set("GQW"):
+        return _json({"erro": "Esta tela trabalha com os casos G, Q e W; o "
+                              f"arquivo tem {', '.join(nomes) or 'nenhum'}."})
+    return _json({"projeto": json.loads(arquivo.read_text(encoding="utf-8"))})
+
+
+def materiais(texto: str) -> str:
+    """Propriedades que o núcleo devolve para o concreto e o aço digitados."""
+    try:
+        p = _ler(json.loads(texto))
+    except ValueError:
+        return _json({"concreto": "", "aco": ""})
+    c, a = p["concreto"], p["aco"]
+    return _json({
+        "concreto": _br(f"f_cd = {c.fcd:.1f} MPa,  f_ctm = {c.fctm:.2f} MPa,  "
+                    f"f_ctd = {c.fctd:.2f} MPa\nE_ci = {c.Eci / 1000:.1f} GPa,  "
+                    f"E_cs = {c.Ecs / 1000:.1f} GPa,  α_E = {c.alpha_e:g}"),
+        "aco": _br(f"{a.categoria},  f_yd = {a.fyd:.1f} MPa,  E_s = "
+               f"{a.Es / 1000:.0f} GPa (8.3.5)\nη_1 = {a.eta1:g} (aderência, "
+               "Tabela 8.2)")})
+
+
+def solo_da_camada(texto: str) -> str:
+    """γ, φ' e c' da camada em que a base se apoia, como na versão de mesa."""
+    d = json.loads(texto)
+    camadas, hf = d["camadas"], d["hf"]
+    if not camadas:
+        return _json({"aviso": _html(formulario.AVISO_TRANSICAO_PERFIL_VAZIO)})
+    if not isinstance(hf, (int, float)) or hf <= 0:
+        return _json({})
+    try:
+        perfil = PerfilGeotecnico(
+            camadas=[projeto._dict_para_camada(c, i)
+                     for i, c in enumerate(camadas)], nivel_agua=d["na"])
+    except (ValueError, TypeError):
+        return _json({})
+    camada, abaixo = formulario._camada_e_abaixo_na(perfil, hf)
+    aviso = f'Valores da camada "{camada.nome}" em h_f = {hf:.10g} m.'
+    if abaixo:
+        aviso += (" γ_solo é o saturado (total) dessa camada, porque h_f está "
+                  "abaixo do N.A.")
+    if hf > perfil.profundidade_total:
+        aviso += (" Atenção: h_f está abaixo do fim do perfil "
+                  f"({perfil.profundidade_total:.10g} m); foi usada a última "
+                  "camada, por extrapolação.")
+    return _json({"gamma_solo": camada.gamma(abaixo), "phi": camada.phi,
+                  "coesao": camada.coesao, "aviso": _html(aviso)})
+
+
+# --------------------------------------------------------------------------- #
+#  Cálculo
+# --------------------------------------------------------------------------- #
+class _Atual:
+    """O último cálculo."""
+
+    sapata: Sapata | None = None
+    res: Any = None
+    modelo: dict | None = None
+    casos: list = []        # noqa: RUF012 — trocada inteira, nunca alterada
+    memorial: Any = None
+    versao = 0
+
+
+def _criterios(p: dict) -> dict[str, float | bool]:
+    """Valor em uso de cada critério, por chave. Caso que não entra no cálculo
+    conta como padrão."""
+    origem = {"concreto": p["concreto"], "aco": p["aco"], "solo": p["solo"],
+              "opcoes": p["opcoes"], **{c.nome: c for c in p["casos"]}}
+    return {c.chave: getattr(origem[c.objeto], c.campo)
+            if c.objeto in origem else c.padrao for c in criterios.CRITERIOS} | {
+        s.chave: getattr(p["opcoes"], s.campo) for s in criterios.SIM_NAO.values()}
+
+
+def calcular(texto: str) -> str:
+    try:
+        p = _ler(json.loads(texto))
+        sapata = Sapata(p["pilar"], p["solo"], p["concreto"], p["aco"],
+                        gerar_combinacoes(p["casos"]), cobrimento=p["cobrimento"],
+                        opcoes=p["opcoes"])
+        res = conferencia.dimensionar(sapata, p["fyk_arranque"],
+                                      criterios.textos_alterados(_criterios(p)),
+                                      p["pe_arranque"])
+        modelo = construir_modelo_visual(sapata, res, p["pe_arranque"])
+    except Exception as erro:   # noqa: BLE001 — vira mensagem na página
+        nome = "" if isinstance(erro, ValueError) else f"{type(erro).__name__}: "
+        return _json({"erro": _html(f"{nome}{erro}")})
+    _Atual.sapata, _Atual.res, _Atual.modelo = sapata, res, modelo
+    _Atual.casos, _Atual.memorial = p["casos"], None
+    _Atual.versao += 1
+    ok = conferencia.aprovado(res)
+    if res.tensoes:
+        critica = max(res.tensoes, key=lambda t: t.sigma_max / max(t.limite, 1e-9)
+                      ).combinacao
+    return _json({
+        "aprovada": ok,
+        "medidas": decimal(f"{res.a:.2f} × {res.b:.2f} × {res.h:.2f} m"),
+        "aba": decimal(f"aba {res.h0:.2f} m") if res.h0 != res.h else "",
+        "modo": "Geometria imposta: só verificação" if res.modo_verificacao
+        else "Dimensionamento automático",
+        "geometria": {"a": res.a, "b": res.b, "h": res.h, "h0": res.h0},
+        "armaduras": {ar.direcao: {"phi_mm": ar.phi_mm, "n_barras": ar.n_barras,
+                                   "espacamento": ar.espacamento}
+                      for ar in res.armaduras},
+        "combinacoes": f"{len(sapata.combinacoes)} combinações"
+        + (f", crítica: {decimal(critica)}" if res.tensoes else ""),
+        "tabelas": {str(todas).lower(): _br({
+            "resumo": [asdict(x) for x in leitura.linhas_do_resumo(res, todas)],
+            "tensoes": leitura.tabela_de_tensoes(res, todas),
+            "estabilidade": leitura.tabela_de_estabilidade(res, todas),
+            "puncao": leitura.tabela_de_puncao(res, todas)})
+            for todas in (False, True)},
+        "colunas": _br({"tensoes": leitura.COLUNAS_TENSOES,
+                    "estabilidade": leitura.COLUNAS_ESTABILIDADE,
+                    "puncao": leitura.COLUNAS_PUNCAO,
+                    "recalques": leitura.COLUNAS_RECALQUE}),
+        "transversal": _br(leitura.armadura_transversal(res)),
+        "quadro_armaduras": _br([asdict(x) for x in
+                                   leitura.quadro_de_armaduras(res)]),
+        "direcoes": [f"Direção {ar.direcao}" for ar in res.armaduras],
+        "recalque": None if res.recalques is None else {
+            "resumo": _br(leitura.resumo_do_recalque(res)),
+            "ok": res.recalques.aprovado,
+            "parcelas": _br(leitura.tabela_de_recalque(res))},
+        "sem_recalque": leitura.SEM_RECALQUE,
+        "reprovacoes": _br(res.reprovacoes), "alertas": _br(res.alertas),
+        "legenda": _br(Peca(modelo).legenda()),
+    })
+
+
+# --------------------------------------------------------------------------- #
+#  Desenhos
+# --------------------------------------------------------------------------- #
+class _Desenho:
+    """Um desenho do programa num canvas anotado."""
+
+    def __init__(self, papel: bool = True) -> None:
+        c = tk.Canvas()
+        self.canvas = visualizacao.fundo_branco(c) if papel else c
+        self.versao = -1
+        self.opcoes: dict[str, Any] = {}
+
+    def atualizar(self) -> None:
+        raise NotImplementedError
+
+    def opcao(self, chave: str, valor: Any) -> None:
+        self.cena.alternar(chave, valor)
+
+    def mostrar(self, pedido: dict) -> list:
+        c = self.canvas
+        mudou = (c.largura, c.altura) != (pedido["w"], pedido["h"])
+        c.largura, c.altura = pedido["w"], pedido["h"]
+        if self.versao != _Atual.versao:
+            self.atualizar()
+            self.versao = _Atual.versao
+        if mudou:
+            self.redimensionar()
+        for chave, valor in pedido.get("opcoes", {}).items():
+            if self.opcoes.get(chave) != valor:
+                self.opcoes[chave] = valor
+                self.opcao(chave, valor)
+        if "vista" in pedido:
+            self.cena.vista(pedido["vista"])
+        if "gesto" in pedido:
+            dx, dy, zoom = pedido["gesto"]
+            controle = self.cena.controle
+            if zoom != 1:
+                controle.cam.dist = max(1.0, min(400.0, controle.cam.dist / zoom))
+            if dx or dy:
+                c.gerar("<ButtonPress-1>")
+                c.gerar("<B1-Motion>", dx, dy)
+                c.gerar("<ButtonRelease-1>")
+            else:
+                controle.ao_aproximar()
+        return c.exportar()
+
+    def redimensionar(self) -> None:
+        self.canvas.gerar("<Configure>")
+
+
+class _Cena(_Desenho):
+    def __init__(self, classe: type) -> None:
+        super().__init__()
+        self.cena = classe(self.canvas)
+
+    def atualizar(self) -> None:
+        self.cena.definir_modelo(_Atual.modelo)
+
+    def redimensionar(self) -> None:
+        self.cena.enquadrar()
+        self.cena.desenhar()
+
+    def opcao(self, chave: str, valor: Any) -> None:
+        if chave == "separar":
+            self.cena.separar(valor)
+        elif chave == "planos":
+            self.cena.mover_corte(*valor)
+        else:
+            super().opcao(chave, valor)
+
+
+class _Corte(_Desenho):
+    def __init__(self, corte: str) -> None:
+        super().__init__(papel=False)
+        self.planos = visualizacao.Planos(None)
+        self.desenho = visualizacao.PainelCortes.__init__.__globals__[
+            "DesenhoCorte"](self.canvas, corte, self.planos)
+
+    def atualizar(self) -> None:
+        self.desenho.definir(Peca(_Atual.modelo))
+
+    def opcao(self, _chave: str, valor: Any) -> None:
+        self.planos.x.set(valor[0])
+        self.planos.y.set(valor[1])
+
+
+class _DoNucleo(_Desenho):
+    """Mapas, superfícies e perfil, que o núcleo já traz desenhados."""
+
+    def __init__(self, nome: str) -> None:
+        super().__init__()
+        self.nome = nome
+        self.cena = visualizacao.suavizar({
+            "momentos2d": visualizacao.MapaMomentos,
+            "momentos3d": visualizacao.SuperficieMomentos3D,
+            "reacao2d": visualizacao.ReacaoSolo,
+            "reacao3d": visualizacao.SuperficieTensoes3D,
+            "perfil": visualizacao.PerfilCortes}[nome](self.canvas))
+        if nome == "perfil":
+            del self.cena.pool
+
+    def atualizar(self) -> None:
+        res, modelo, cena = _Atual.res, _Atual.modelo, self.cena
+        if self.nome == "perfil":
+            cena.definir_modelo(modelo)
+            return
+        if self.nome == "reacao2d":
+            cena.definir(res.reacoes, res.classificacao, modelo)
+            return
+        campo, da_grelha = visualizacao._campos_momento(_Atual.sapata, res)
+        if self.nome == "momentos2d":
+            if campo is not None:
+                cena.definir(campo, da_grelha, res.rigida)
+        elif self.nome == "momentos3d":
+            cena.definir(campo, da_grelha, modelo, res.rigida)
+        else:
+            cena.definir(
+                None if campo is None
+                else visualizacao.grade_de_campo_momentos(campo),
+                None if res.grelha is None else visualizacao.grade_de_grelha(
+                    res.grelha, res.grelha.ap, res.grelha.bp), modelo, res.rigida)
+        # Com dado novo, o núcleo escolhe a fonte; a página pede a dela depois.
+        self.opcoes.pop("fonte", None)
+
+    def opcao(self, chave: str, valor: Any) -> None:
+        if chave == "direcao":
+            self.cena.definir_direcao(valor)
+        elif chave == "espraiamento":
+            self.cena.definir_fonte_espraiamento(valor)
+        elif chave == "fonte" and self.nome == "momentos3d":
+            self.cena.definir_modo("grelha" if valor == "grelha" else "superficie")
+        elif chave == "fonte":
+            self.cena.definir_fonte(valor)
+        else:
+            super().opcao(chave, valor)
+
+
+class _Posicoes(_Desenho):
+    def __init__(self) -> None:
+        super().__init__(papel=False)
+        self.esquema = visualizacao.EsquemaDeBarras(None)
+        self.canvas = self.esquema.canvas
+
+    def atualizar(self) -> None:
+        self.esquema.mostrar(Peca(_Atual.modelo))
+
+
+class _Entrada(_Desenho):
+    """Desenhos das telas de dados: mostram o que está digitado."""
+
+    def __init__(self, nome: str) -> None:
+        super().__init__(papel=False)
+        self.nome = nome
+
+    def mostrar(self, pedido: dict) -> list:
+        c, d = self.canvas, pedido.get("dados", {})
+        c.largura, c.altura = pedido["w"], pedido["h"]
+        if self.nome == "esforcos":
+            desenhar_esforcos(c)
+        elif self.nome == "croqui":
+            desenhar_geometria(c, d["medidas"], d["imposta"], d.get("ativa"))
+        else:
+            camadas = []
+            with contextlib.suppress(ValueError, TypeError):
+                camadas = [projeto._dict_para_camada(x, i)
+                           for i, x in enumerate(d["camadas"])]
+            desenhar_terreno(c, PerfilGeotecnico(camadas=camadas,
+                                                 nivel_agua=d["na"]), d["hf"])
+        return c.exportar()
+
+
+_CRIAR = {
+    "armacao": lambda: _Cena(cena3d.CenaArmacao),
+    "modelo3d": lambda: _Cena(cena3d.Cena3D),
+    "corteX": lambda: _Corte("X"), "corteY": lambda: _Corte("Y"),
+    "posicoes": _Posicoes,
+    **{n: (lambda n=n: _DoNucleo(n)) for n in (
+        "momentos2d", "momentos3d", "reacao2d", "reacao3d", "perfil")},
+    **{n: (lambda n=n: _Entrada(n)) for n in ("croqui", "esforcos", "terreno")}}
+_desenhos: dict[str, _Desenho] = {}
+
+
+def desenho(texto: str) -> str:
+    """As formas de um desenho no tamanho pedido. `opcoes`, `vista` e `gesto`
+    (arrasto em x e y e ampliação) são os mesmos comandos da versão de mesa."""
+    pedido = json.loads(texto)
+    nome = pedido["nome"]
+    if _Atual.res is None and nome not in ("croqui", "esforcos", "terreno"):
+        return _json([])
+    if nome not in _desenhos:
+        _desenhos[nome] = _CRIAR[nome]()
+    formas = _desenhos[nome].mostrar(pedido)
+    return _json([[f[0], [round(v, 1) for v in f[1]], *f[2:]]
+                  if f[0] in "plb" else f for f in formas])
+
+
+# --------------------------------------------------------------------------- #
+#  Memorial
+# --------------------------------------------------------------------------- #
+def memorial(texto: str) -> str:
+    """Monta as folhas. Devolve o tamanho de cada uma."""
+    d = json.loads(texto)
+    _Atual.memorial = memorial_opcoes.gerar(
+        memorial_opcoes.OpcoesMemorial.de_dict(d["documento"]), _Atual.sapata,
+        _Atual.res, _Atual.modelo, _Atual.casos, None, d["enviados"])
+    return _json({
+        "folhas": [[f.largura, f.altura] for f in _Atual.memorial.folhas.paginas],
+        "em_branco": _Atual.memorial.opcoes.em_branco(),
+        "arquivo": memorial_opcoes.nome_de_arquivo(
+            _Atual.memorial.opcoes.identificacao)})
+
+
+def _cor(c: Any) -> str:
+    return "" if c is None else "#" + "".join(
+        f"{round(min(max(v, 0), 1) * 255):02x}" for v in c)
+
+
+def folha(numero: int) -> str:
+    """Os traços de uma folha, em milímetros, com a origem no alto."""
+    if _Atual.memorial is None:         # os dados mudaram; virá outro memorial
+        return _json([])
+    f = _Atual.memorial.folhas.paginas[numero]
+    saida = []
+
+    def pontos(pts: Any) -> list[float]:
+        return [round(v, 2) for x, y in pts for v in (x, f.altura - y)]
+    for i in f.itens:
+        if isinstance(i, Texto):
+            saida.append(["t", *pontos([(i.x, i.y)]), _cor(i.cor), i.rotacao, [
+                [t.texto, t.fonte, round(t.dx, 2), round(t.dy, 2), t.tamanho]
+                for t in i.trechos]])
+        elif isinstance(i, Linha):
+            saida.append(["l", pontos(i.pontos), _cor(i.cor), i.espessura,
+                          list(i.tracejado)])
+        elif isinstance(i, Area):
+            saida.append(["p", pontos(i.pontos), _cor(i.preenchimento),
+                          _cor(i.contorno), i.espessura])
+        elif isinstance(i, Circulo):
+            saida.append(["o", *pontos([(i.x, i.y)]), i.raio,
+                          _cor(i.preenchimento), _cor(i.contorno), i.espessura])
+        elif isinstance(i, Imagem):
+            saida.append(["i", i.nome, *pontos([(i.x, i.y + i.altura)]),
+                          i.largura, i.altura])
+    return _json(saida)
+
+
+def arquivo(tipo: str) -> bytes:
+    """O memorial em `pdf` ou `docx`."""
+    return _Atual.memorial.pdf() if tipo == "pdf" else _Atual.memorial.docx()

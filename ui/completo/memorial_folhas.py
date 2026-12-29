@@ -19,6 +19,7 @@ from .folhas import (
     NORMAL,
     SERIFA,
     Folhas,
+    Linha,
     compor,
     compor_partes,
     largura,
@@ -449,6 +450,21 @@ def diagramar(documento: doc.Documento, sapata, res, modelo: dict,
     return d.f, d.paginas
 
 
+PE_DO_NUCLEO = 0.12      # o que `prancha_armacao` desenha sempre [m]
+
+
+def _pe_do_projeto(f: Folhas, pe: float | None) -> None:
+    """Troca o pé dos arranques da prancha pelo do projeto, virado para fora
+    como nos outros desenhos."""
+    for i, item in enumerate(f.atual.itens):
+        if (isinstance(item, Linha) and item.cor == pranchas.ACO
+                and len(item.pontos) == 3):
+            topo, dobra, ponta = item.pontos
+            x = dobra[0] - (ponta[0] - dobra[0]) * (pe or 0.0) / PE_DO_NUCLEO
+            f.atual.itens[i] = item._replace(pontos=(
+                (topo, dobra, (x, ponta[1])) if pe else (topo, dobra)))
+
+
 def _pranchas(f: Folhas, documento: doc.Documento, sapata, res,
               modelo: dict) -> None:
     """As pranchas A3 do núcleo, depois do texto."""
@@ -474,4 +490,6 @@ def _pranchas(f: Folhas, documento: doc.Documento, sapata, res,
         f, res, modelo, obra, quem, n)))
     for k, (nome, desenhar) in enumerate(desenhos, start=1):
         desenhar(f"{k}/{total}")
+        if nome == "Prancha de armação":
+            _pe_do_projeto(f, modelo.get("pe_arranque"))
         f.atual.marcas.append((nome, A3_PAISAGEM[1]))

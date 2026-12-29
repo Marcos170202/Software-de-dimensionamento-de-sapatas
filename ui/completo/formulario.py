@@ -42,8 +42,12 @@ from .simbolos import com_simbolos, rotular
 
 TIPOS_SUBSTRATO = [t.value for t in TipoSubstrato]
 BITOLAS_TXT = [f"{b:g}" for b in BITOLAS_COMERCIAIS]
-MODELOS_REACAO = ["rigido", "elastico", "grelha", "envoltoria"]
-MODELOS_ARMADURA = ["bielas", "flexao", "envoltoria"]
+MODELOS_REACAO = {"rigido": "Linear (placa rígida)",
+                  "elastico": "Molas de Winkler",
+                  "grelha": "Grelha sobre molas de Winkler",
+                  "envoltoria": "Envoltória dos modelos"}
+MODELOS_ARMADURA = {"bielas": "Bielas e tirantes", "flexao": "Flexão",
+                    "envoltoria": "Envoltória dos dois"}
 
 # REQ-UI-CAMADA-05, Exigência 1: quando `_remover_camada` esvazia
 # `self._camadas` estando a proveniência válida, γ_solo troca de papel —
@@ -382,6 +386,21 @@ class PainelEntrada(ttk.Notebook):
                                                  padx=(0, 8), pady=2)
         return var
 
+    def _combo_de_nomes(self, pai: ttk.Frame, row: int, rotulo: str,
+                        nomes: dict[str, str], padrao: str) -> tk.StringVar:
+        """Lista que mostra o nome por extenso; a variável guarda a chave."""
+        chave = tk.StringVar(value=padrao)
+        visivel = self._combo(pai, row, rotulo, nomes.values(), nomes[padrao], 30)
+        por_nome = {v: k for k, v in nomes.items()}
+
+        def igualar(de: tk.StringVar, para: tk.StringVar, mapa: dict) -> None:
+            valor = mapa.get(de.get())
+            if valor is not None and para.get() != valor:
+                para.set(valor)
+        chave.trace_add("write", lambda *_: igualar(chave, visivel, nomes))
+        visivel.trace_add("write", lambda *_: igualar(visivel, chave, por_nome))
+        return chave
+
     # ------------------------------------------------------------------ pilar
     def _medida(self, pai: ttk.Frame, row: int, nome: str, simbolo: str,
                 unidade: str, padrao: str = "", *, opcional: bool = False,
@@ -429,9 +448,17 @@ class PainelEntrada(ttk.Notebook):
         # DIFERENTE (de fundação, engastado na sapata) e a verificação lá
         # é STANDALONE: este botão só ABRE a janela, nunca lê nem escreve
         # nenhum campo daqui (ver `_abrir_janela_pilarete` abaixo).
+        self.v_com_pe = tk.BooleanVar(value=True)
+        ttk.Checkbutton(f, text="Arranques com pé dobrado (patinha)",
+                        variable=self.v_com_pe).grid(
+            row=3, column=0, columnspan=4, sticky="w", padx=8, pady=(4, 0))
+        self.v_pe, entrada_pe = self._medida(f, 4, "Comprimento do pé", "", "cm",
+                                             "15")
+        self.v_com_pe.trace_add("write", lambda *_: entrada_pe.configure(
+            state="normal" if self.v_com_pe.get() else "disabled"))
         ttk.Button(f, text="Verificar pilarete de concreto (NBR 6118)...",
                    command=self._abrir_janela_pilarete).grid(
-            row=3, column=0, columnspan=4, sticky="w", padx=8, pady=(4, 8))
+            row=5, column=0, columnspan=4, sticky="w", padx=8, pady=(4, 8))
 
     def _abrir_janela_pilarete(self) -> None:
         """Delega a abertura/foco da janela do pilarete à janela principal
@@ -1051,10 +1078,15 @@ class PainelEntrada(ttk.Notebook):
     def _secao_opcoes(self, pai: ttk.Frame, row: int) -> None:
         f = ttk.LabelFrame(pai, text="Opções do modelo (avançado)")
         f.grid(row=row, column=0, sticky="ew", padx=8, pady=(4, 12))
-        self.v_modelo_reacao = self._combo(f, 0, "Reação do solo", MODELOS_REACAO,
-                                           "rigido")
-        self.v_modelo_armadura = self._combo(f, 1, "Armadura (sapata rígida)",
-                                             MODELOS_ARMADURA, "bielas")
+        self.v_modelo_reacao = self._combo_de_nomes(
+            f, 0, "Reação do solo", MODELOS_REACAO, "rigido")
+        self.v_modelo_armadura = self._combo_de_nomes(
+            f, 1, "Armadura (sapata rígida)", MODELOS_ARMADURA, "bielas")
+        molas = ttk.Frame(f, style="Painel.TFrame")
+        molas.grid(row=2, column=0, columnspan=2, sticky="w")
+        self.v_kv, _ = self._medida(molas, 0, "Coeficiente das molas", "k_v",
+                                    "kN/m³", opcional=True,
+                                    dica="(vazio = σ_adm ÷ 1 cm)")
 
     # ------------------------------------------------------------------------
     # Estado do último dimensionamento automático (para os botões "Copiar")
@@ -1124,6 +1156,11 @@ class PainelEntrada(ttk.Notebook):
         self.v_ap.set(f"{pilar.ap:.10g}")
         self.v_bp.set(f"{pilar.bp:.10g}")
         self.v_phi_arranque.set(f"{pilar.phi_arranque_mm:.10g}")
+
+    def preencher_pe_arranque(self, pe: float | None) -> None:
+        self.v_com_pe.set(pe is not None)
+        if pe is not None:
+            self.v_pe.set(f"{pe * 100:.10g}")
 
     def preencher_materiais(self, concreto: Concreto, aco: Aco,
                             cobrimento: float,
@@ -1276,6 +1313,7 @@ class PainelEntrada(ttk.Notebook):
     def preencher_opcoes(self, opcoes: OpcoesProjeto) -> None:
         self.v_modelo_reacao.set(opcoes.modelo_reacao)
         self.v_modelo_armadura.set(opcoes.modelo_armadura_rigida)
+        self.v_kv.set("" if opcoes.kv is None else f"{opcoes.kv:.10g}")
         self.criterios.preencher("opcoes", opcoes)
 
         imposta = opcoes.geometria_imposta
@@ -1311,6 +1349,12 @@ class PainelEntrada(ttk.Notebook):
                      bp=_exigido(self.v_bp, "lado b_p do pilar"),
                      phi_arranque_mm=_exigido(self.v_phi_arranque,
                                               "Ø das barras de arranque"))
+
+    def ler_pe_arranque(self) -> float | None:
+        """Comprimento do pé dos arranques [m]; `None` se a barra é reta."""
+        if not self.v_com_pe.get():
+            return None
+        return _exigido(self.v_pe, "comprimento do pé dos arranques") / 100
 
     def ler_materiais(self) -> tuple[Concreto, Aco, float]:
         concreto = Concreto(fck=_exigido(self.v_fck, "f_ck do concreto"),
@@ -1371,6 +1415,7 @@ class PainelEntrada(ttk.Notebook):
         kwargs: dict = {
             "modelo_reacao": self.v_modelo_reacao.get(),
             "modelo_armadura_rigida": self.v_modelo_armadura.get(),
+            "kv": _float_opt(self.v_kv.get()),
             **self.criterios.ler("opcoes"),
         }
         if self.modo_verificacao.get():

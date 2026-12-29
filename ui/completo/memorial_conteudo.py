@@ -60,8 +60,8 @@ CAPITULOS = {
 """Capítulos que podem ser retirados. Introdução, dados de entrada e
 considerações finais (com os avisos) sempre entram."""
 _REACAO = {"rigido": "o de distribuição linear (sapata rígida)",
-           "elastico": "o de molas (Winkler)",
-           "grelha": "o de grelha sobre molas",
+           "elastico": "o de molas de Winkler",
+           "grelha": "o de grelha sobre molas de Winkler",
            "envoltoria": "a envoltória entre o linear e o de molas"}
 
 ESCOPO = (
@@ -75,14 +75,15 @@ ESCOPO = (
 def montar(identificacao: Identificacao, sapata: Sapata, res: ResultadoSapata,
            casos: Sequence[CasoCarga] = (), proveniencia: dict | None = None,
            enviados: Collection[str] = (),
-           retirados: Collection[str] = ()) -> Documento:
+           retirados: Collection[str] = (),
+           pe_arranque: float | None = None) -> Documento:
     if not identificacao.data.strip():
         identificacao = replace(
             identificacao, data=f"{datetime.now().astimezone():%d/%m/%Y}")
     capitulos = [
         Capitulo("introducao", "Introdução e premissas", _introducao(sapata, res)),
         Capitulo("dados", "Dados de entrada",
-                 _dados(sapata, casos, proveniencia))]
+                 _dados(sapata, casos, proveniencia, pe_arranque))]
     for chave, titulo in CAPITULOS.items():
         blocos = [] if chave in retirados else _CAPITULOS[chave](sapata, res)
         if blocos:
@@ -144,7 +145,7 @@ def _introducao(sapata: Sapata, res: ResultadoSapata) -> list:
 #  2. Dados de entrada
 # --------------------------------------------------------------------------- #
 def _dados(sapata: Sapata, casos: Sequence[CasoCarga],
-           proveniencia: dict | None) -> list:
+           proveniencia: dict | None, pe_arranque: float | None) -> list:
     p, s, c, a = sapata.pilar, sapata.solo, sapata.concreto, sapata.aco
     blocos: list = [
         Tabela("Materiais", ("Material", "Propriedade", "Valor"), (
@@ -158,7 +159,9 @@ def _dados(sapata: Sapata, casos: Sequence[CasoCarga],
             ("", "Escoamento de cálculo f_yd", u(a.fyd, 1, "MPa")),
             ("Detalhamento", "Cobrimento nominal",
              u(sapata.cobrimento * 100, 1, "cm")),
-            ("", "Diâmetro dos arranques do pilar", f"Ø {n(p.phi_arranque_mm, 1)} mm")),
+            ("", "Diâmetro dos arranques do pilar", f"Ø {n(p.phi_arranque_mm, 1)} mm"),
+            ("", "Pé dos arranques", u(pe_arranque * 100, 1, "cm") if pe_arranque
+             else "sem pé (barra reta)")),
             (30, 72, 30), (0, 1)),
         Tabela("Solo de apoio", ("Grandeza", "Valor"), (
             ("Tensão admissível σ_adm", u(s.sigma_adm, 1, "kPa")),

@@ -82,13 +82,15 @@ def test_barras_sao_as_do_calculo_com_dobra_e_cobrimento():
     for b in x:
         (xa, _, topo), (xb, _, _) = b.pontos[0], b.pontos[-1]
         pe = min(z for *_, z in b.pontos)
-        assert (xa, xb) == pytest.approx((-0.95, 0.95))
-        assert topo - pe == pytest.approx(0.16)
+        # Pelo eixo: por fora são 1,90 m e 16 cm.
+        assert (xa, xb) == pytest.approx((-0.94375, 0.94375))
+        assert topo - pe == pytest.approx(0.16 - 0.0125 / 2)
         assert pe - 0.0125 / 2 == pytest.approx(p.z_base + 0.05)
     # A camada Y apoia na X, sem se atravessarem.
     fundo = [min(z for *_, z in b[0].pontos) for b in (x, y)]
     assert fundo[1] - fundo[0] == pytest.approx((0.0125 + 0.010) / 2)
-    assert {b.pontos[0][1] for b in x} >= {-0.75, 0.75}
+    assert max(b.pontos[0][1] for b in x) == pytest.approx(
+        0.75 - 3.5 * 0.010 - 0.0125 / 2)     # onde a barra Y ainda é reta
 
 
 def test_cada_camada_tem_a_sua_cor_e_o_nivel_dagua_muda_o_tom():

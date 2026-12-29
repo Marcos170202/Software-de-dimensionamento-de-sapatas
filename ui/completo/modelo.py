@@ -17,8 +17,10 @@ from __future__ import annotations
 from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
 
 
-def construir_modelo_visual(sapata: Sapata, res: ResultadoSapata) -> dict:
-    """Dicionário de geometria/estratigrafia para os visualizadores e o PDF."""
+def construir_modelo_visual(sapata: Sapata, res: ResultadoSapata,
+                            pe_arranque: float | None = None) -> dict:
+    """Dicionário de geometria/estratigrafia para os visualizadores e o PDF.
+    `pe_arranque` [m] é construtivo: só entra nos desenhos e no memorial."""
     # _geometria_volumes é privada, mas é a própria rotina do núcleo que
     # produziu res.volume_concreto — reaproveitada aqui só para expor "at"/
     # "bt" (dimensões do topo do tronco) aos desenhos.
@@ -50,6 +52,7 @@ def construir_modelo_visual(sapata: Sapata, res: ResultadoSapata) -> dict:
         "at": geo["at"], "bt": geo["bt"],
         "ap": sapata.pilar.ap, "bp": sapata.pilar.bp,
         "phi_arranque_mm": sapata.pilar.phi_arranque_mm,
+        "pe_arranque": pe_arranque,
         "hf": sapata.solo.hf,
         "cobrimento": sapata.cobrimento,
         "camadas": camadas,

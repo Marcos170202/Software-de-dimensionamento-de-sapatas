@@ -144,7 +144,7 @@ class DesenhoCorte:
             else:
                 secoes.append(b)
         # As barras de canto do pilar só existem no corte que passa por ele.
-        vistas = {round(b.pontos[0][corre], 6): b for b in arranques}
+        vistas = {round(b.pontos[-1][corre], 6): b for b in arranques}
         for b in vistas.values() if no_pilar else ():
             self._barra(b, px, pz, esc, corre)
         if ao_longo:        # a barra mais próxima do plano

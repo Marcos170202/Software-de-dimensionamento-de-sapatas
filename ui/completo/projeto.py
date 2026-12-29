@@ -678,7 +678,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
                    opcoes: OpcoesProjeto,
                    fyk_arranque: float | None = None,
                    memorial: list[str] | None = None,
-                   documento: OpcoesMemorial | None = None) -> None:
+                   documento: OpcoesMemorial | None = None,
+                   pe_arranque: float | None = None) -> None:
     """Salva o estado do formulário num arquivo `.s7proj` (JSON com cabeçalho).
 
     Não salva `ResultadoSapata` — só os dados de entrada. `cobrimento` é
@@ -698,6 +699,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
     }
     if fyk_arranque is not None:      # ausente = mesmo aço da sapata
         dados["fyk_arranque"] = fyk_arranque
+    if pe_arranque is not None:       # ausente = arranque reto
+        dados["pe_arranque"] = pe_arranque
     if memorial:                      # etapas enviadas para o memorial
         dados["memorial"] = memorial
     if documento is not None:         # identificação e capítulos do memorial
@@ -807,6 +810,10 @@ def carregar_projeto(caminho) -> dict:
         opcoes = _dict_para_opcoes(dados["opcoes"])
         fyk_arranque = _num(dados, "fyk_arranque", "projeto", minimo=0,
                             estrito=True)
+        pe_arranque = _num(dados, "pe_arranque", "projeto", minimo=0,
+                           estrito=True, permite_none=True)
+        if pe_arranque is _AUSENTE:
+            pe_arranque = None
         if fyk_arranque is _AUSENTE:
             fyk_arranque = None
         else:
@@ -828,7 +835,7 @@ def carregar_projeto(caminho) -> dict:
     return {"pilar": pilar, "solo": solo, "concreto": concreto, "aco": aco,
             "cobrimento": cobrimento, "casos": casos, "opcoes": opcoes,
             "fyk_arranque": fyk_arranque, "memorial": memorial,
-            "documento": documento}
+            "documento": documento, "pe_arranque": pe_arranque}
 
 
 # --------------------------------------------------------------------------- #
@@ -852,7 +859,7 @@ CAMPOS_NAO_REPOSTOS: dict[str, tuple[str, ...]] = {
     "opcoes": ("peso_proprio_estimado", "travar_a", "travar_b",
                "ganchos_nas_pontas", "bitolas", "max_iteracoes",
                "verificar_recalque", "vida_util_anos", "divisoes_grelha",
-               "coef_braco_bielas", "kv", "recalque_referencia_kv"),
+               "coef_braco_bielas", "recalque_referencia_kv"),
 }
 # `CasoCarga` é uma LISTA (um por G/Q/W), não um objeto único — tratado à
 # parte em `campos_divergentes_do_default` abaixo.

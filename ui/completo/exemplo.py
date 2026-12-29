@@ -15,6 +15,8 @@ from calc_core.sapata_isolada.geotecnia import (
 )
 from calc_core.sapata_isolada.materiais import Aco, Concreto
 
+PE_ARRANQUE = 0.15      # comprimento do pé dos arranques [m]
+
 
 def dados() -> tuple[Pilar, Solo, Concreto, Aco, float, list[CasoCarga]]:
     perfil = PerfilGeotecnico(camadas=[

@@ -121,51 +121,84 @@ class PaginaArmacao(Pagina):
 
     def atualizar(self, modelo: dict) -> None:
         self.cena.definir_modelo(modelo)
-        self.posicoes.mostrar(modelo["armaduras"])
+        self.posicoes.mostrar(self.cena.peca)
 
 
 class EsquemaDeBarras:
-    """As barras dobradas, com as medidas, o comprimento e o peso do núcleo."""
+    """Cada barra dobrada com as medidas por fora, o comprimento de corte e o
+    peso, que são os do núcleo. Fora de escala."""
 
-    ALTURA = 92
+    ALTURA = 104
 
     def __init__(self, pai: ttk.Frame) -> None:
         self.canvas = suavizar_canvas(com_simbolos(tk.Canvas(
             pai, bg=tema.FUNDO_PAINEL, highlightthickness=0, width=10,
-            height=2 * self.ALTURA)))
+            height=3 * self.ALTURA)))
         self.canvas.pack(fill="x")
-        self._armaduras: list[dict] = []
+        self._peca: Peca | None = None
         self.canvas.bind("<Configure>", lambda _e: self._desenhar())
 
-    def mostrar(self, armaduras: list[dict]) -> None:
-        self._armaduras = armaduras
+    def mostrar(self, peca: Peca | None) -> None:
+        self._peca = peca
         self._desenhar()
 
     def _desenhar(self) -> None:
         c = self.canvas
         c.delete("all")
+        if self._peca is None:
+            return
         largura = max(c.winfo_width(), 160)
-        for i, x in enumerate(self._armaduras):
-            y = i * self.ALTURA
-            cor = CORES_ARMADURA[x["direcao"]]
-            c.create_text(0, y + 9, anchor="w", fill=cor, font=tema.FONTE_SECAO,
-                          text=f"N{i + 1}   {x['n']} Ø {x['phi_mm']:g} c/ "
-                               f"{x['espacamento'] * 100:.0f} cm")
-            x0, x1, base = 26, largura - 26, y + 46
-            dobra = 18 if x["gancho"] > 0 else 0
-            c.create_line(x0, base - dobra, x0, base, x1, base, x1, base - dobra,
-                          fill=cor, width=3, joinstyle="round", capstyle="round")
-            if dobra:
-                for px, lado in ((x0 - 5, "e"), (x1 + 5, "w")):
-                    c.create_text(px, base - dobra / 2, anchor=lado,
-                                  fill=tema.TEXTO_FRACO, font=tema.FONTE_PEQUENA,
-                                  text=f"{x['gancho'] * 100:.0f}")
-            c.create_text((x0 + x1) / 2, base - 9, fill=tema.TEXTO_FRACO,
-                          font=tema.FONTE_PEQUENA, text=f"{x['reto'] * 100:.0f}")
-            c.create_text(0, y + 64, anchor="w", fill=tema.TEXTO,
-                          font=tema.FONTE_PEQUENA,
-                          text=f"C = {x['comprimento']:.2f} m     "
-                               f"{x['peso']:.1f} kg no total")
+        for i, x in enumerate(self._peca.m["armaduras"]):
+            self._da_malha(i, x, largura)
+        if self._peca.m.get("phi_arranque_mm"):
+            self._arranque(len(self._peca.m["armaduras"]) * self.ALTURA)
+
+    def _cota(self, x0: float, y0: float, x1: float, y1: float, texto: str) -> None:
+        c = self.canvas
+        c.create_line(x0, y0, x1, y1, fill=tema.PETROLEO)
+        for x, y in ((x0, y0), (x1, y1)):
+            c.create_line(x - 3, y + 3, x + 3, y - 3, fill=tema.PETROLEO, width=2)
+        em_pe = x0 == x1
+        c.create_text((x0 + x1) / 2 + (6 if em_pe else 0),
+                      (y0 + y1) / 2 + (0 if em_pe else 9),
+                      anchor="w" if em_pe else "center", text=texto,
+                      fill=tema.TEXTO, font=tema.FONTE_PEQUENA)
+
+    def _da_malha(self, i: int, x: dict, largura: int) -> None:
+        c, y, cor = self.canvas, i * self.ALTURA, CORES_ARMADURA[x["direcao"]]
+        c.create_text(0, y + 9, anchor="w", fill=cor, font=tema.FONTE_SECAO,
+                      text=f"N{i + 1}   {x['n']} Ø {x['phi_mm']:g} c/ "
+                           f"{x['espacamento'] * 100:.0f} cm")
+        x0, x1, base = 30, largura - 30, y + 48
+        dobra = 22 if x["gancho"] > 0 else 0
+        c.create_line(x0, base - dobra, x0, base, x1, base, x1, base - dobra,
+                      fill=cor, width=4, joinstyle="round", capstyle="round")
+        if dobra:
+            for px, lado in ((x0 - 8, "e"), (x1 + 8, "w")):
+                c.create_text(px, base - dobra / 2, anchor=lado, fill=tema.TEXTO,
+                              font=tema.FONTE_PEQUENA,
+                              text=f"{x['gancho'] * 100:.0f}")
+        self._cota(x0, base + 11, x1, base + 11, f"{x['reto'] * 100:.0f} cm")
+        c.create_text(0, y + 84, anchor="w", fill=tema.TEXTO,
+                      font=tema.FONTE_PEQUENA,
+                      text=f"C = {x['comprimento']:.2f} m     "
+                           f"{x['peso']:.1f} kg no total")
+
+    def _arranque(self, y: float) -> None:
+        c, p, cor = self.canvas, self._peca, CORES_ARMADURA["arranque"]
+        pe = p.m.get("pe_arranque")
+        c.create_text(0, y + 9, anchor="w", fill=cor, font=tema.FONTE_SECAO,
+                      text=f"Arranque Ø {p.m['phi_arranque_mm']:g}")
+        alto, base, x = y + 24, y + 78, 40
+        pontos = (x, alto, x, base) + ((x + 52, base) if pe else ())
+        c.create_line(*pontos, fill=cor, width=4, joinstyle="round",
+                      capstyle="round")
+        self._cota(x - 14, alto + 6, x - 14, base, "")
+        c.create_text(x + 12, y + 42, anchor="w", fill=tema.TEXTO,
+                      font=tema.FONTE_PEQUENA,
+                      text=f"{p.embutido * 100:.0f} cm dentro da sapata")
+        if pe:
+            self._cota(x, base + 10, x + 52, base + 10, f"{pe * 100:g} cm")
 
 
 class PaginaModelo3D(Pagina):
@@ -407,7 +440,7 @@ class PainelVisualizacao(ttk.Notebook):
                 pool.limpar()
         for cena in (self.aba_armacao.cena, self.aba_3d.visualizador):
             cena.modelo = cena.peca = None
-        self.aba_armacao.posicoes.mostrar([])
+        self.aba_armacao.posicoes.mostrar(None)
         self.aba_cortes.limpar()
         for cobertura in self._coberturas:
             cobertura.destroy()

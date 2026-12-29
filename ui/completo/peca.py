@@ -3,8 +3,9 @@ peca.py
 -------
 A sapata, o pilar, o solo e as barras como sólidos e linhas no espaço, para a
 cena 3D e para os cortes. É só geometria de desenho: dimensões, bitolas,
-quantidades e dobras chegam prontas do núcleo (`modelo.py`), e as barras ficam
-nas mesmas posições das pranchas (`pranchas.prancha_armacao`).
+quantidades e dobras chegam prontas do núcleo (`modelo.py`). As barras ocupam o
+lugar que teriam na obra: nenhuma atravessa outra e o comprimento de cada uma é o
+do cálculo, medido por fora (`tests/test_ui_barras.py`).
 
 Eixos: x e y no plano, z para cima, com z = 0 no nível do terreno.
 """
@@ -218,36 +219,54 @@ class Peca:
                 saida += [(z0, -na, molhada), (-na, z1, c["cor"])]
         return saida
 
+    @property
+    def embutido(self) -> float:
+        """Altura do arranque dentro da sapata, do topo dela até a malha."""
+        return self.z_topo - self.z_malha
+
     def _barras(self) -> list[Barra]:
         m, cob = self.m, self.m["cobrimento"]
         barras: list[Barra] = []
         ar = {x["direcao"]: x for x in m["armaduras"]}
         phi_x = ar["X"]["phi_mm"] / 1000 if "X" in ar else 0.0
-        topo_malha = self.z_base + cob + phi_x
+        phis = {d: x["phi_mm"] / 1000 for d, x in ar.items()}
+        self.z_malha = self.z_base + cob + sum(phis.values())
         for direcao, x in ar.items():
             phi, dobra = x["phi_mm"] / 1000, x.get("gancho", 0.0)
             em_x = direcao == "X"
             comp, larg = (self.a, self.b) if em_x else (self.b, self.a)
-            z = (self.z_base + cob if em_x else topo_malha) + phi / 2
-            meio, util = comp / 2 - cob, larg - 2 * cob
+            z = self.z_base + cob + (0.0 if em_x else phi_x) + phi / 2
+            meio = comp / 2 - cob - phi / 2     # eixo; a face fica no cobrimento
+            # A primeira barra apoia onde a outra direção ainda é reta: mais
+            # para fora, atravessaria a dobra dela.
+            outra = phis.get("Y" if em_x else "X", 0.0)
+            util = larg - 2 * (cob + (RAIO_DOBRA + 0.5) * outra + phi / 2)
             for i in range(x["n"]):
                 t = -util / 2 + util * i / max(x["n"] - 1, 1)
                 linha = [(-meio, z), (meio, z)]
                 if dobra > 0:
-                    linha = [(-meio, z + dobra), *linha, (meio, z + dobra)]
+                    ponta = z - phi / 2 + dobra
+                    linha = [(-meio, ponta), *linha, (meio, ponta)]
                 barras.append(Barra(tuple(
                     (s, t, h) if em_x else (t, s, h) for s, h in linha),
                     phi, direcao))
-            topo_malha = max(topo_malha, z + phi / 2)
         phi = m.get("phi_arranque_mm", 0.0) / 1000
         if phi > 0:
             # A quantidade não é dado de projeto: mostram-se as de canto.
             dx, dy = (max(lado / 2 - cob - phi / 2, lado / 4)
                       for lado in (m["ap"], m["bp"]))
-            barras += [Barra(((sx * dx, sy * dy, topo_malha),
-                              (sx * dx, sy * dy, self.z_pilar + SOBRA_ARRANQUE)),
-                             phi, "arranque")
-                       for sx in (-1, 1) for sy in (-1, 1)]
+            pe = m.get("pe_arranque") or 0.0
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    x, y = sx * dx, sy * dy
+                    linha = [(x, y, self.z_malha),
+                             (x, y, self.z_pilar + SOBRA_ARRANQUE)]
+                    if pe:
+                        # Para fora e na direção X: atravessa as barras de cima
+                        # da malha, e por isso fica apoiado nelas.
+                        z = self.z_malha + phi / 2
+                        linha[:1] = [(x + sx * (pe - phi / 2), y, z), (x, y, z)]
+                    barras.append(Barra(tuple(linha), phi, "arranque"))
         return barras
 
     def legenda(self) -> list[tuple[str, str]]:
@@ -267,6 +286,8 @@ class Peca:
                      if x.get("espacamento") else ""))
                  for x in self.m["armaduras"]]
         if self.m.get("phi_arranque_mm"):
+            pe = self.m.get("pe_arranque")
             itens.append((CORES_ARMADURA["arranque"],
-                          f"Arranques Ø {self.m['phi_arranque_mm']:g}"))
+                          f"Arranques Ø {self.m['phi_arranque_mm']:g}"
+                          + (f", pé de {pe * 100:g} cm" if pe else "")))
         return itens

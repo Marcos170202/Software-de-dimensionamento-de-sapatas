@@ -10,6 +10,7 @@ Os avisos vêm da leitura da NBR 6118:2023 (p. 131, 161, 163 e 167) contra
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 from calc_core.sapata_isolada.materiais import Aco
@@ -24,6 +25,21 @@ def aprovado(res: ResultadoSapata) -> bool:
     """`ResultadoSapata.aprovado` não olha a ancoragem dos arranques, que o
     próprio núcleo lista em `reprovacoes` (NBR 6118:2023, 22.6.4.1.2)."""
     return res.aprovado and not res.reprovacoes
+
+
+def dimensionar(sapata: Sapata, fyk_arranque: float | None = None,
+                criterios: Sequence[str] = (),
+                pe_arranque: float | None = None) -> ResultadoSapata:
+    """O cálculo do núcleo com os avisos da interface no começo dos alertas, de
+    onde vão para a tela, o memorial, o PDF e o Excel. `criterios` são os
+    textos dos critérios que saíram do padrão."""
+    res = sapata.dimensionar()
+    limites = [*avisos(sapata, res), *de_montagem(sapata, res, pe_arranque)]
+    if fyk_arranque not in (None, sapata.aco.fyk):
+        limites.append(trocar_aco_do_arranque(sapata, res, replace(
+            sapata.aco, fyk=fyk_arranque, categoria=None)))
+    res.alertas[:0] = [*criterios, *limites]
+    return res
 
 
 def avisos(sapata: Sapata, res: ResultadoSapata) -> list[str]:
@@ -49,6 +65,21 @@ def avisos(sapata: Sapata, res: ResultadoSapata) -> list[str]:
             "Confira à parte: no cisalhamento, τ_Rd deve ficar limitado ao "
             "valor de f_ck = 60 MPa (NBR 6118:2023, 19.4.1), e o programa não "
             "aplica esse limite.")
+    return textos
+
+
+def de_montagem(sapata: Sapata, res: ResultadoSapata,
+                pe_arranque: float | None) -> list[str]:
+    """O que não cabe no concreto do jeito que foi detalhado."""
+    cob = sapata.cobrimento
+    textos = [
+        f"Direção {ar.direcao}: a dobra de {ar.gancho * 100:.0f} cm não cabe na "
+        f"aba de {res.h0 * 100:.0f} cm com o cobrimento. Aumente a aba ou use "
+        "bitola menor."
+        for ar in res.armaduras if ar.gancho > res.h0 - 2 * cob + 1e-6]
+    if pe_arranque and sapata.pilar.ap / 2 + pe_arranque > res.a / 2:
+        textos.append(f"O pé de {pe_arranque * 100:g} cm dos arranques passa da "
+                      "borda da sapata. Diminua o pé.")
     return textos
 
 

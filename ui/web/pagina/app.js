@@ -1,0 +1,743 @@
+// A tela do SAPATA-7 no navegador: monta os módulos, lê o que é digitado e
+// mostra o que o programa devolve. Nenhuma conta é feita aqui.
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const ICONES = {
+  geometria: '<path d="M4 8h16v12H4z"/><path d="M10 12h4v4h-4z"/><path class="o" d="M4 4.5h16M4 3v3M20 3v3"/>',
+  cargas: '<path class="o" d="M12 2.5v9M9 8.5l3 3 3-3"/><path d="M10 14h4l6 3.5V20H4v-2.5z"/>',
+  solo: '<path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path class="o" d="M3 12.5L12 17l9-4.5"/><path d="M3 16.5L12 21l9-4.5"/>',
+  armaduras: '<path d="M4 4h16v16H4z"/><path class="o" d="M8.5 4v16M12 4v16M15.5 4v16M4 8.5h16M4 12h16M4 15.5h16"/>',
+  resultados: '<path d="M4 20V4M4 20h16"/><path class="o" d="M8 20v-6M12 20V8M16 20v-9M20 20V6"/>',
+  desenhos: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path class="o" d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  memorial: '<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5"/><path class="o" d="M9 12h7M9 15h7M9 18h4"/>',
+  criterios: '<path d="M5 11h14v9.5H5z"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
+};
+const NOMES = {
+  geometria: 'Geometria', cargas: 'Cargas', solo: 'Solo', armaduras: 'Armaduras', resultados: 'Resultados',
+  desenhos: 'Desenhos', memorial: 'Memorial', criterios: 'Critérios',
+};
+const PAGINAS = {
+  geometria: 'Pilar, medidas da sapata e croqui', cargas: 'Ações por caso de carga',
+  solo: 'Solo na base e perfil em camadas', armaduras: 'Arranjo das barras e opções do modelo',
+  resultados: ['Resumo', 'Solo e estabilidade', 'Punção e cisalhamento', 'Armaduras', 'Recalques', 'Alertas'],
+  desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos', 'Reação do solo', 'Perfil do solo'],
+  memorial: ['Folhas', 'Identificação', 'Conteúdo'],
+  criterios: [],
+};
+const DE_RESULTADO = ['resultados', 'desenhos', 'memorial'];
+
+let D = {};              // o que o programa informa ao abrir (listas, textos, padrões)
+let E = {};              // o que a pessoa digitou: { projeto, usar, enviados, arranjo, medidas }
+let R = null;            // último resultado
+let ruins = {};          // campos com texto que não é número, por caminho
+let modulo = 'geometria';
+let pagina = {};
+let atual = false;       // o resultado corresponde ao que está digitado
+let calculando = false, pendente = false, espera = 0;
+let todas = false, travado = true;
+let vista = {            // opções dos desenhos
+  armacao: { X: true, Y: true, arranque: true, concreto: true, chamadas: innerWidth > 600, separar: 0 },
+  modelo3d: { solo: true, concreto: true, armaduras: true, cotas: true },
+  momentos: { tipo: '2d', direcao: 'X', fonte: 'analitico', mostrar_isolinhas: true, mostrar_grade: false },
+  reacao: { tipo: '2d', direcao: 'X', fonte: 'analitico' },
+  perfil: { direcao: 'X', mostrar_bulbo: true, mostrar_espraiamento: false, espraiamento: 'boussinesq' },
+  planos: [0, 0], cortes: 'os dois',
+};
+
+// ------------------------------------------------------------------ programa
+let obreiro, seguinte = 0;
+const esperas = new Map();
+function chamar(funcao, ...args) {
+  return new Promise((ok, falha) => {
+    esperas.set(++seguinte, [ok, falha]);
+    obreiro.postMessage({ id: seguinte, funcao, args });
+  });
+}
+const pedir = async (funcao, dados) => JSON.parse(await chamar(funcao, JSON.stringify(dados)));
+
+function abrirPrograma() {
+  obreiro = new Worker('obreiro.js');
+  obreiro.onerror = e => falhou(e.message || 'o navegador não abriu o programa');
+  obreiro.onmessage = ({ data }) => {
+    if (data.progresso !== undefined) { $('#carga-barra').value = data.progresso * 0.8; return; }
+    if (data.texto) { $('#carga-texto').textContent = data.texto; $('#carga-barra').removeAttribute('value'); return; }
+    const [ok, falha] = esperas.get(data.id);
+    esperas.delete(data.id);
+    data.erro ? falha(new Error(data.erro)) : ok(data.valor);
+  };
+  return fetch('tamanhos.json').then(r => r.json()).then(t => chamar('iniciar', document.baseURI, t)).then(JSON.parse);
+}
+function falhou(texto) {
+  $('#carga').hidden = false;
+  $('#carga-texto').textContent = `Não foi possível abrir o programa (${texto}). Recarregue a página para tentar de novo.`;
+  $('#carga-barra').hidden = true;
+}
+
+// ------------------------------------------------------------------- projeto
+const novoCaso = nome => {
+  const psi = Object.fromEntries(['psi0', 'psi1', 'psi2'].map(k => [k, padrao(`Q.${k}`)]));
+  return { nome, N: 0, Mx: 0, My: 0, Hx: 0, Hy: 0, tipo: nome === 'Q' ? 'variavel' : 'vento', ...(nome === 'Q' ? psi : { psi0: padrao('W.psi0'), psi1: padrao('W.psi1'), psi2: padrao('W.psi2') }), reversivel: nome === 'W' };
+};
+const criterios = () => D.grupos.flatMap(g => g[1]);
+const padrao = chave => criterios().find(c => c.chave === chave)?.padrao ?? 0;
+
+function receber(projeto) {
+  E.projeto = projeto;
+  E.usar = { Q: false, W: false };
+  const casos = {};
+  for (const c of projeto.casos) { casos[c.nome] = c; if (c.nome !== 'G') E.usar[c.nome] = true; }
+  E.casos = { G: casos.G, Q: casos.Q || novoCaso('Q'), W: casos.W || novoCaso('W') };
+  const o = projeto.opcoes;
+  E.imposta = !!o.geometria_imposta;
+  E.medidas = o.geometria_imposta || { a: null, b: null, h: null, h0: null };
+  E.arranjo = {};
+  for (const d of 'XY') E.arranjo[d] = { impor: !!o.armaduras_impostas[d], phi_mm: 12.5, n_barras: null, espacamento: null, ...o.armaduras_impostas[d] };
+  E.comPe = projeto.pe_arranque != null;
+  E.pe = projeto.pe_arranque ?? D.exemplo.pe_arranque;
+  E.enviados ??= [];
+  ruins = {};
+  const quem = lerGuardado();
+  const i = projeto.documento.identificacao;
+  if (!D.do_profissional.some(k => i[k])) for (const k of D.do_profissional) i[k] = quem[k] || '';
+}
+function lerGuardado() { try { return JSON.parse(localStorage.getItem('sapata7.responsavel')) || {}; } catch { return {}; } }
+
+// O projeto como o programa o lê (o mesmo formato do arquivo .s7proj).
+function montar() {
+  const p = structuredClone(E.projeto);
+  p.casos = [E.casos.G, ...['Q', 'W'].filter(k => E.usar[k]).map(k => E.casos[k])];
+  p.opcoes.geometria_imposta = E.imposta ? E.medidas : null;
+  p.pe_arranque = E.comPe ? E.pe : null;
+  p.opcoes.armaduras_impostas = {};
+  for (const d of 'XY') if (E.arranjo[d].impor) {
+    const { phi_mm, n_barras, espacamento } = E.arranjo[d];
+    p.opcoes.armaduras_impostas[d] = { phi_mm, n_barras, espacamento };
+  }
+  return p;
+}
+const vale = c => !(c.startsWith('casos.') && c[6] !== 'G' && !E.usar[c[6]]) && !(c.startsWith('medidas.') && !E.imposta) && !(c === 'pe' && !E.comPe)
+  && !(c.startsWith('arranjo.') && !E.arranjo[c[8]].impor);
+function faltas() {
+  const f = Object.keys(ruins).filter(vale);
+  if (E.imposta) for (const k of ['a', 'b', 'h']) if (E.medidas[k] === null) f.push(`medidas.${k}`);
+  for (const d of 'XY') { const a = E.arranjo[d]; if (a.impor && !a.n_barras && !a.espacamento) f.push(`arranjo.${d}.n_barras`); }
+  return [...new Set(f)];
+}
+
+// ------------------------------------------------------------------- cálculo
+function mudou({ soMemorial = false } = {}) {
+  if (soMemorial) { memorial = null; return; }
+  atual = false;
+  situar();
+  clearTimeout(espera);
+  if ($('#auto').checked) espera = setTimeout(calcular, 450);
+}
+async function calcular() {
+  clearTimeout(espera);
+  const f = faltas();
+  if (f.length) return avisar(`Falta corrigir ${f.length} campo${f.length > 1 ? 's' : ''} em vermelho: ${nomesDosModulos(f)}.`, 'erro');
+  if (calculando) { pendente = true; return; }
+  calculando = true;
+  const texto = JSON.stringify(montar());
+  avisar('Calculando…');
+  let r;
+  try { r = JSON.parse(await chamar('calcular', texto)); } catch (e) { r = { erro: esc(e.message) }; }
+  calculando = false;
+  if (pendente) { pendente = false; return calcular(); }
+  if (r.erro) { avisar(r.erro, 'erro', true); return; }
+  R = r;
+  if (!r.combinacoes) throw new Error('resultado incompleto');
+  if (!E.imposta) R.automatico = true; else R.automatico = false;
+  if (R.automatico) E.automatico = { geometria: r.geometria, armaduras: r.armaduras };
+  memorial = null;
+  atual = texto === JSON.stringify(montar());
+  avisar('Atualizado', 'ok');
+  situar();
+  if (DE_RESULTADO.includes(modulo)) mostrar(true);
+  else if (modulo === 'armaduras' || modulo === 'geometria') ligarCopias();
+}
+const DONO = [['casos.', 'cargas'], ['projeto.solo.f', 'criterios'], ['projeto.solo.coef', 'criterios'], ['projeto.solo', 'solo'], ['arranjo', 'armaduras'],
+  ['projeto.opcoes.kv', 'armaduras'], ['projeto.pilar', 'geometria'], ['medidas', 'geometria'], ['pe', 'geometria'], ['', 'criterios']];
+const nomesDosModulos = f => [...new Set(f.map(c => NOMES[DONO.find(([k]) => c.startsWith(k))[1]]))].join(', ');
+function avisar(texto, classe = '', html = false) {
+  const e = $('#estado');
+  e.className = classe;
+  html ? e.innerHTML = texto : e.textContent = texto;
+  e.title = e.textContent;
+}
+function situar() {
+  const s = $('#situacao');
+  s.innerHTML = !R ? '<b>Sem cálculo</b>' : !atual ? '<b>Desatualizado</b><span>Dimensione de novo.</span>'
+    : `<b style="color:${R.aprovada ? '#9ccc9e' : '#ff9e8f'}">${R.aprovada ? 'Aprovada' : 'Reprovada'}</b><span>${esc(R.medidas)}</span>`;
+  if (R && !atual && !calculando) avisar($('#auto').checked ? 'Atualizando…' : 'Desatualizado: toque em Dimensionar');
+}
+
+// -------------------------------------------------------------------- campos
+const pegar = c => c.split('.').reduce((o, k) => o[k], E);
+const por = (c, v) => { const k = c.split('.'), u = k.pop(); k.reduce((o, x) => o[x], E)[u] = v; };
+const comoTexto = v => v === null || v === undefined ? '' : String(+(+v).toPrecision(10)).replace('.', ',');
+function lerNumero(texto) {
+  const t = texto.trim().replace(',', '.');
+  return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t) ? +t : NaN;
+}
+// `op`: vazio (aceita em branco), menor (mínimo), estrito (tem de ser maior), desligado, fator (unidade de tela)
+function num(caminho, nome, op = {}) {
+  const v = caminho in ruins ? ruins[caminho] : comoTexto(pegar(caminho) === null ? null : pegar(caminho) * (op.fator || 1));
+  return `<input type="text" inputmode="${op.negativo ? 'text' : 'decimal'}" class="num${caminho in ruins ? ' ruim' : ''}" data-num="${caminho}" data-op='${JSON.stringify(op)}' value="${esc(v)}" aria-label="${esc(nome)}"${op.desligado ? ' disabled' : ''} autocomplete="off">`;
+}
+const campo = (rotulo, simbolo, caminho, unidade, op) =>
+  `<label class="campo"><span style="color:inherit;font-size:inherit">${rotulo}</span><i>${simbolo}</i>${num(caminho, rotulo.replace(/<[^>]+>/g, ''), op)}<span>${unidade}</span></label>`;
+const lista = (rotulo, caminho, opcoes, op = {}) =>
+  `<label class="campo sem-u"><b>${rotulo}</b><select data-lista="${caminho}"${op.desligado ? ' disabled' : ''}>${opcoes.map(o => {
+    const [v, t] = Array.isArray(o) ? o : [o, o];
+    return `<option value="${esc(v)}"${String(pegar(caminho)) === String(v) ? ' selected' : ''}>${esc(t)}</option>`;
+  }).join('')}</select></label>`;
+const marca = (rotulo, caminho, op = {}) =>
+  `<label class="escolha${op.apagada ? ' apagada' : ''}"><input type="checkbox" data-marca="${caminho}"${pegar(caminho) ? ' checked' : ''}${op.apagada || op.desligado ? ' disabled' : ''}>${rotulo}</label>`;
+
+document.addEventListener('input', ev => {
+  const e = ev.target;
+  if (e.dataset.num) {
+    const c = e.dataset.num, op = JSON.parse(e.dataset.op), v = lerNumero(e.value), vazio = !e.value.trim();
+    const bom = vazio ? op.vazio : !Number.isNaN(v) && (op.negativo || v >= (op.menor ?? 0)) && !(op.estrito && v <= (op.menor ?? 0));
+    e.classList.toggle('ruim', !bom);
+    if (bom) { delete ruins[c]; por(c, vazio ? null : +(v / (op.fator || 1)).toPrecision(12)); } else ruins[c] = e.value;
+    depois(c);
+    mudou();
+  } else if (e.dataset.texto) {
+    por(e.dataset.texto, e.value);
+    if (e.dataset.texto.includes('camadas')) { depois('projeto.solo.perfil'); mudou(); } else { guardar(e.dataset.texto); mudou({ soMemorial: true }); }
+  } else if (e.dataset.faixa) mudarVista(e.dataset.faixa, +e.value, e);
+});
+document.addEventListener('change', ev => {
+  const e = ev.target;
+  if (e.dataset.lista) {
+    const v = e.value, antes = pegar(e.dataset.lista);
+    por(e.dataset.lista, v === '' ? null : typeof antes === 'number' || e.dataset.lista.includes('fyk') ? +v : v);
+    if (e.dataset.lista === 'projeto.aco.fyk') E.projeto.aco.categoria = `CA-${+v / 10}`;
+    depois(e.dataset.lista);
+    mudou();
+  } else if (e.dataset.marca) {
+    por(e.dataset.marca, e.checked);
+    if (e.dataset.marca.startsWith('especial')) { if (e.checked) avisoSoloEspecial(); return; }
+    const doMemorial = e.dataset.marca.startsWith('projeto.documento');
+    mudou({ soMemorial: doMemorial });
+    if (!doMemorial) mostrar(true);
+  } else if (e.dataset.vista) mudarVista(e.dataset.vista, e.type === 'checkbox' ? e.checked : e.value, e);
+});
+document.addEventListener('focusin', ev => { if (ev.target.dataset.num) { ev.target.select(); depois(ev.target.dataset.num, true); } });
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-acao]');
+  if (b) ACOES[b.dataset.acao](b.dataset.valor, b);
+});
+
+// O que acompanha a digitação: croqui, corte do terreno, camada na cota da base, materiais.
+let sequencia = 0;
+async function depois(c, soFoco) {
+  if (modulo === 'geometria') croqui(c);
+  if (soFoco) return;
+  if (modulo === 'criterios') {
+    const s = document.querySelector(`[data-situacao="${c}"]`);
+    if (s) situarCriterio(s, c);
+    if (/concreto|aco/.test(c)) mostrarMateriais();
+  }
+  if (modulo !== 'solo') return;
+  desenharEntrada('terreno');
+  if (!/hf|nivel_agua|camadas|perfil/.test(c)) { if (/gamma_solo|phi|coesao/.test(c)) $('#de-onde').textContent = ''; return; }
+  await derivar();
+}
+async function derivar() {
+  const n = ++sequencia, s = E.projeto.solo;
+  const d = await pedir('solo_da_camada', { camadas: s.perfil?.camadas || [], na: s.perfil?.nivel_agua ?? null, hf: 'projeto.solo.hf' in ruins ? null : s.hf });
+  if (n !== sequencia) return;
+  if (d.gamma_solo !== undefined) {
+    Object.assign(s, { gamma_solo: d.gamma_solo, phi: d.phi, coesao: d.coesao });
+    for (const k of ['gamma_solo', 'phi', 'coesao']) {
+      delete ruins[`projeto.solo.${k}`];
+      const e = document.querySelector(`[data-num="projeto.solo.${k}"]`);
+      if (e) { e.value = comoTexto(s[k]); e.classList.remove('ruim'); }
+    }
+    mudou();
+  }
+  if ($('#de-onde')) $('#de-onde').innerHTML = d.aviso || '';
+}
+function guardar(caminho) {
+  const k = caminho.split('.').pop();
+  if (D.do_profissional.includes(k)) try {
+    localStorage.setItem('sapata7.responsavel', JSON.stringify(Object.fromEntries(D.do_profissional.map(x => [x, E.projeto.documento.identificacao[x]]))));
+  } catch { /* navegação privada: vale só para esta visita */ }
+}
+
+// ------------------------------------------------------------------- módulos
+const cartao = (titulo, corpo, classe = '') => `<section class="cartao ${classe}"><h2>${titulo}</h2>${corpo}</section>`;
+const tela = (nome, classe = '') => `<div class="tela ${classe}" data-desenho="${nome}"><canvas role="img" aria-label="Desenho: ${nome}"></canvas></div>`;
+
+const TELAS = {
+  geometria() {
+    const imp = E.imposta, op = { desligado: !imp, estrito: true };
+    const radio = (v, t) => `<label class="escolha"><input type="radio" name="modo" data-acao="modo" data-valor="${v}"${(v === 'sim') === imp ? ' checked' : ''}>${t}</label>`;
+    return `<div class="grade geo">${cartao('Pilar', campo('Lado na direção X', 'a<sub>p</sub>', 'projeto.pilar.ap', 'm', { estrito: true })
+      + campo('Lado na direção Y', 'b<sub>p</sub>', 'projeto.pilar.bp', 'm', { estrito: true })
+      + campo('Barras de arranque', 'Ø', 'projeto.pilar.phi_arranque_mm', 'mm', { estrito: true })
+      + marca('Arranques com pé dobrado (patinha)', 'comPe')
+      + campo('Comprimento do pé', '', 'pe', 'cm', { estrito: true, fator: 100, desligado: !E.comPe }))}
+    ${cartao('Sapata', radio('nao', 'Dimensionar automaticamente') + radio('sim', 'Verificar as medidas que eu informar')
+      + campo('Lado na direção X', 'a', 'medidas.a', 'm', op) + campo('Lado na direção Y', 'b', 'medidas.b', 'm', op)
+      + campo('Altura total', 'h', 'medidas.h', 'm', op) + campo('Altura da aba (ou vazio)', 'h<sub>0</sub>', 'medidas.h0', 'm', { ...op, vazio: true })
+      + '<div class="botoes"><button data-acao="copiarGeometria" data-copia>Copiar do cálculo automático</button></div>')}
+    ${cartao('Croqui do que foi digitado', tela('croqui', 'croqui'), 'alta')}</div>`;
+  },
+  cargas() {
+    const linha = (c, nome) => `<tr><th scope="row">${c === 'G' ? nome : marca(nome, `usar.${c}`)}</th>${['N', 'Mx', 'My', 'Hx', 'Hy'].map(k =>
+      `<td>${num(`casos.${c}.${k}`, `${k} de ${c}`, { negativo: true, desligado: c !== 'G' && !E.usar[c] })}</td>`).join('')}</tr>`;
+    return `<div class="grade">${cartao('Ações características no topo da sapata', `<div class="rola"><table class="entrada" style="min-width:560px"><thead><tr><th style="width:27%">Caso de carga</th>
+      <th>N [kN]</th><th>M<sub>x</sub> [kN·m]</th><th>M<sub>y</sub> [kN·m]</th><th>H<sub>x</sub> [kN]</th><th>H<sub>y</sub> [kN]</th></tr></thead><tbody>
+      ${linha('G', 'Permanente (G)')}${linha('Q', 'Acidental (Q)')}${linha('W', 'Vento (W)')}</tbody></table></div>
+      <p>Só entram no cálculo os casos marcados. O vento é reversível. As combinações são montadas pelo programa.</p>`, 'larga')}
+      ${cartao('Sentido positivo dos esforços', tela('esforcos', 'baixa'), 'larga')}</div>`;
+  },
+  solo() {
+    const s = E.projeto.solo, cam = s.perfil?.camadas || [];
+    const colunas = [['espessura', 'e [m]', { estrito: true }], ['gamma_nat', 'γ<sub>nat</sub>', { estrito: true }], ['gamma_sat', 'γ<sub>sat</sub>', { estrito: true }], ['phi', 'φ\' [°]', {}], ['coesao', 'c\' [kPa]', {}], ['nspt', 'N<sub>SPT</sub>', { vazio: true }]];
+    const linhas = cam.map((c, i) => `<tr><td><input type="text" data-texto="projeto.solo.perfil.camadas.${i}.nome" value="${esc(c.nome)}" aria-label="Nome da camada ${i + 1}"></td>
+      <td><select data-lista="projeto.solo.perfil.camadas.${i}.tipo" aria-label="Tipo da camada ${i + 1}">${D.tipos_solo.map(t => `<option${t === c.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
+      ${colunas.map(([k, t, op]) => `<td>${num(`projeto.solo.perfil.camadas.${i}.${k}`, `${t.replace(/<[^>]+>/g, '')} da camada ${i + 1}`, op)}</td>`).join('')}
+      <td><button data-acao="tirarCamada" data-valor="${i}" aria-label="Remover a camada ${i + 1}">Remover</button></td></tr>`).join('');
+    return `<div class="grade igual">${cartao('Solo na cota da base', campo('Tensão admissível', 'σ<sub>adm</sub>', 'projeto.solo.sigma_adm', 'kPa', { estrito: true })
+      + campo('Cota da base', 'h<sub>f</sub>', 'projeto.solo.hf', 'm', { estrito: true })
+      + (cam.length ? campo('Nível d\'água (vazio = ausente)', 'N.A.', 'projeto.solo.perfil.nivel_agua', 'm', { vazio: true }) : '')
+      + campo('Peso do solo', 'γ<sub>solo</sub>', 'projeto.solo.gamma_solo', 'kN/m³', { estrito: true }) + campo('Ângulo de atrito na base', 'φ\'', 'projeto.solo.phi', 'graus')
+      + campo('Coesão na base', 'c\'', 'projeto.solo.coesao', 'kPa') + '<p class="nota aviso" id="de-onde"></p>')}
+    ${cartao('Corte do terreno', tela('terreno', 'croqui'))}
+    ${cartao('Perfil em camadas, de cima para baixo (habilita os recalques)', `<div class="rola"><table class="entrada" style="min-width:780px"><thead><tr><th style="width:21%">Nome</th><th style="width:15%">Tipo</th>${colunas.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${linhas}</tbody></table></div>
+      <div class="botoes"><button data-acao="porCamada">Adicionar camada</button></div>`, 'larga')}
+    ${cartao('Solo especial', marca('Solo expansivo (NBR 6122, 7.5.2)', 'especial.expansivo') + marca('Solo colapsível (NBR 6122, 7.5.3)', 'especial.colapsivel'), 'larga')}</div>`;
+  },
+  armaduras() {
+    const dir = d => {
+      const op = { desligado: !E.arranjo[d].impor };
+      return cartao(`Direção ${d}`, marca('Impor arranjo', `arranjo.${d}.impor`) + lista('Bitola Ø [mm]', `arranjo.${d}.phi_mm`, D.bitolas.map(b => [b, comoTexto(b)]), op)
+        + campo('Número de barras', 'n', `arranjo.${d}.n_barras`, '', { ...op, vazio: true, menor: 1 }) + campo('Espaçamento', 's', `arranjo.${d}.espacamento`, 'm', { ...op, vazio: true, estrito: true })
+        + `<div class="botoes"><button data-acao="copiarArmadura" data-valor="${d}" data-copia>Copiar do cálculo automático</button></div>`);
+    };
+    return `<div class="grade">${dir('X')}${dir('Y')}${cartao('Opções do modelo (avançado)', lista('Reação do solo', 'projeto.opcoes.modelo_reacao', D.reacao)
+      + lista('Armadura (sapata rígida)', 'projeto.opcoes.modelo_armadura_rigida', D.armadura)
+      + campo('Coeficiente das molas (vazio = σ<sub>adm</sub> ÷ 1 cm)', 'k<sub>v</sub>', 'projeto.opcoes.kv', 'kN/m³', { vazio: true, estrito: true }))}${cartao('Como funciona', '<p style="margin:0">Sem arranjo imposto, o programa escolhe bitola e espaçamento. Preencha o número de barras ou o espaçamento; se os dois estiverem preenchidos, vale o número de barras.</p><p>Nas molas de Winkler, o solo reage na proporção do quanto cada ponto afunda: pressão = k<sub>v</sub> × recalque. O resultado aparece em Desenhos, Reação do solo.</p>')}</div>`;
+  },
+  resultados() { return RESULTADO[pagina.resultados](); },
+  desenhos() { return DESENHO[pagina.desenhos](); },
+  memorial() { return MEMORIAL[pagina.memorial](); },
+  criterios() { return `<div class="trava${travado ? '' : ' aberta'}"><b>${travado ? 'Travado: os valores não podem ser editados' : 'Destravado: edição liberada'}</b><button data-acao="padroes"${travado ? ' disabled' : ''}>Voltar aos padrões</button><button data-acao="trava" class="${travado ? '' : 'ouro'}">${travado ? 'Destravar para editar' : 'Travar'}</button></div><div class="grade">${CRITERIO[pagina.criterios]()}</div>`; },
+};
+
+// ---------------------------------------------------------------- resultados
+const situacao = s => `<td class="${s === 'OK' ? 'ok' : 'nao'}">${s}</td>`;
+const tabela = (colunas, linhas) => `<div class="rola"><table class="tabela"><thead><tr>${colunas.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${linhas.map(l =>
+  `<tr>${l.map((v, i) => i === l.length - 1 && colunas[i] === 'Situação' ? situacao(v) : `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const bloco = (titulo, nota, corpo) => `<div class="bloco"><h2>${titulo}</h2><p>${nota}</p>${corpo}</div>`;
+const verTodas = () => `<label class="marca-op"><input type="checkbox" data-vista="todas"${todas ? ' checked' : ''}> Todas as combinações</label>`;
+const T = () => R.tabelas[todas];
+const RESULTADO = [
+  () => {
+    let grupo = '';
+    const linhas = T().resumo.map(l => {
+      const g = l.grupo !== grupo ? `<tr class="grupo"><th colspan="5">${grupo = l.grupo}</th></tr>` : '';
+      return `${g}<tr><td>${l.nome}</td><td>${l.valor}</td><td>${l.limite}</td><td>${l.uso === null ? '' : `<div class="uso${l.uso > 1 ? ' passou' : ''}" title="${Math.round(l.uso * 100)}%"><b style="width:${Math.min(l.uso * 80, 100)}%"></b></div>`}</td>
+        <td class="${l.ok === null ? '' : l.ok ? 'ok' : 'nao'}">${l.ok === null ? '' : l.ok ? '✓ Atende' : '✗ Não atende'}</td></tr>`;
+    }).join('');
+    return `<div class="veredito"><span class="selo${R.aprovada ? '' : ' nao'}">${R.aprovada ? 'APROVADA' : 'REPROVADA'}</span><strong>${esc(R.medidas)}</strong><span>${esc(R.aba)}</span>${verTodas()}</div>
+      <div class="bloco"><p style="margin:0 0 8px;color:var(--fraco)">${esc(R.modo)}. ${esc(R.combinacoes)}.</p><div class="rola"><table class="tabela resumo"><thead><tr><th>Verificação</th><th>Valor</th><th>Limite</th><th style="width:22%">Uso (traço = limite)</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`;
+  },
+  () => `<div class="veredito">${verTodas()}</div>${bloco('Tensões no solo', D.itens.tensoes, tabela(R.colunas.tensoes, T().tensoes))}${bloco('Fatores de segurança', D.itens.estabilidade, tabela(R.colunas.estabilidade, T().estabilidade))}`,
+  () => `<div class="veredito">${verTodas()}</div>${bloco('Punção e cisalhamento', D.itens.puncao, `<p style="margin:0 0 10px">${R.transversal}</p>${tabela(R.colunas.puncao, T().puncao)}`)}`,
+  () => bloco('Armaduras inferiores', D.itens.armaduras, `<div class="rola"><table class="tabela"><thead><tr><th></th>${R.direcoes.map(d => `<th>${esc(d)}</th>`).join('')}</tr></thead><tbody>${R.quadro_armaduras.map(l =>
+    l.valores.length ? `<tr><td>${l.rotulo}</td>${l.valores.map(v => l.ok === null ? `<td>${v}</td>` : situacao(v)).join('')}</tr>` : `<tr class="grupo"><th colspan="${R.direcoes.length + 1}">${l.rotulo}</th></tr>`).join('')}</tbody></table></div>`),
+  () => !R.recalque ? `<p class="falta">${esc(R.sem_recalque)}</p>` : bloco('Recalques', D.itens.recalques, `<table class="tabela" style="max-width:560px;margin-bottom:16px"><tbody>${R.recalque.resumo.map(([a, b], i, t) =>
+    `<tr><td>${a}</td><td class="${i === t.length - 1 ? (R.recalque.ok ? 'ok' : 'nao') : ''}">${b}</td></tr>`).join('')}</tbody></table>${tabela(R.colunas.recalques, R.recalque.parcelas)}`),
+  () => `<div class="bloco"><h2>Alertas</h2><ul class="lista">${R.reprovacoes.map(r => `<li class="nao">Não atende: ${r}</li>`).join('')}${R.alertas.map(a => `<li>${a}</li>`).join('') || (R.reprovacoes.length ? '' : '<li>Nenhum alerta para esta geometria.</li>')}</ul></div>`,
+];
+
+// ------------------------------------------------------------------ desenhos
+const grupoOp = (titulo, corpo) => `<section><h2>${titulo}</h2>${corpo}</section>`;
+const caixa = (v, k, t, apagada) => `<label class="escolha${apagada ? ' apagada' : ''}"><input type="checkbox" data-vista="${v}.${k}"${vista[v][k] ? ' checked' : ''}${apagada ? ' disabled' : ''}>${t}</label>`;
+const radios = (v, k, itens, apagada) => itens.map(([valor, t]) => `<label class="escolha${apagada ? ' apagada' : ''}"><input type="radio" name="${v}.${k}" value="${valor}" data-vista="${v}.${k}"${vista[v][k] === valor ? ' checked' : ''}${apagada ? ' disabled' : ''}>${t}</label>`).join('');
+const camera = (apagada, quais = [['Perspectiva', 'iso'], ['Planta', 'topo'], ['Frente', 'frente'], ['Lado', 'lado']]) => grupoOp('Vista', `<div class="vistas">${quais.map(([t, v]) => `<button data-acao="camera" data-valor="${v}"${apagada ? ' disabled' : ''}>${t}</button>`).join('')}</div>`);
+const regua = (rotulo, k, valor, lim, sufixo) => `<div class="regua"><span>${rotulo}</span><span data-valor-de="${k}">${sufixo}</span></div><input type="range" data-faixa="${k}" min="${-lim}" max="${lim}" step="0.01" value="${valor}" aria-label="${rotulo}">`;
+const metros = v => `${(Math.round(v * 100) / 100 + 0).toFixed(2).replace('.', ',')} m`;
+const planos = () => grupoOp('Posição dos cortes', regua('Corte X, plano em y', 'plano.1', vista.planos[1], R.geometria.b / 2, metros(vista.planos[1]))
+  + regua('Corte Y, plano em x', 'plano.0', vista.planos[0], R.geometria.a / 2, metros(vista.planos[0])) + '<button data-acao="centrar">Voltar ao centro</button>');
+const paginaDes = (telas, opcoes) => `<div class="pagina-des"><div class="telas"${/repeat/.test(telas) ? '' : ''}>${telas}</div><aside class="opcoes" aria-label="Opções do desenho">${opcoes}</aside></div>`;
+const legenda = () => grupoOp('Legenda', `<ul class="legenda">${R.legenda.map(([cor, t]) => `<li><i style="background:${esc(cor)}"></i>${t}</li>`).join('')}</ul>`);
+const dica = '<p class="nota">Arraste para girar. Dois dedos, ou a roda do mouse, para aproximar.</p>';
+const tipos = (v, plana, solida) => grupoOp('Desenho', radios(v, 'tipo', [['2d', plana], ['3d', solida]]));
+const DIRECOES = [['X', 'Direção X'], ['Y', 'Direção Y']], FONTES_CALCULO = [['analitico', 'Placa rígida'], ['grelha', 'Grelha']];
+const DESENHO = [
+  () => paginaDes(tela('armacao', 'gira'), camera() + grupoOp('Mostrar', [['X', 'N1, direção X'], ['Y', 'N2, direção Y'], ['arranque', 'Arranques do pilar'], ['concreto', 'Concreto'], ['chamadas', 'Chamadas']].map(([k, t]) => caixa('armacao', k, t)).join(''))
+    + grupoOp('Separar as camadas', `<input type="range" data-faixa="armacao.separar" min="0" max="1" step="0.02" value="${vista.armacao.separar}" aria-label="Separar as camadas">`)
+    + grupoOp('Posições', `<div style="height:312px">${tela('posicoes')}</div>`) + dica),
+  () => paginaDes(tela('modelo3d', 'gira'), camera(false, [['Perspectiva', 'iso'], ['Planta', 'topo'], ['Corte X', 'frente'], ['Corte Y', 'lado']])
+    + grupoOp('Mostrar', [['solo', 'Solo'], ['concreto', 'Concreto'], ['armaduras', 'Armaduras'], ['cotas', 'Cotas']].map(([k, t]) => caixa('modelo3d', k, t)).join('')) + planos() + legenda() + dica),
+  () => paginaDes(['X', 'Y'].filter(c => vista.cortes === 'os dois' || vista.cortes === c).map(c => tela(`corte${c}`)).join(''),
+    grupoOp('Cortes', ['os dois', 'X', 'Y'].map(v => `<label class="escolha"><input type="radio" name="cortes" value="${v}" data-vista="cortes"${vista.cortes === v ? ' checked' : ''}>${v === 'os dois' ? 'Os dois' : `Só o corte ${v}`}</label>`).join('')) + planos() + legenda()),
+  () => {
+    const v = vista.momentos, plano = v.tipo === '2d';
+    return paginaDes(tela(`momentos${v.tipo}`, plano ? '' : 'gira'), tipos('momentos', 'Mapa em planta', 'Superfície 3D') + grupoOp('Momento que arma', radios('momentos', 'direcao', DIRECOES))
+      + grupoOp('Cálculo', radios('momentos', 'fonte', FONTES_CALCULO)) + grupoOp('No mapa', caixa('momentos', 'mostrar_isolinhas', 'Isolinhas', !plano) + caixa('momentos', 'mostrar_grade', 'Grade', !plano)) + camera(plano));
+  },
+  () => {
+    const v = vista.reacao, plano = v.tipo === '2d';
+    return paginaDes(tela(`reacao${v.tipo}`, plano ? '' : 'gira'), tipos('reacao', 'Diagrama em corte', 'Superfície 3D') + grupoOp('Corte na direção', radios('reacao', 'direcao', DIRECOES, !plano))
+      + grupoOp('Cálculo da superfície', radios('reacao', 'fonte', FONTES_CALCULO, plano)) + camera(plano));
+  },
+  () => paginaDes(tela('perfil'), grupoOp('Corte na direção', radios('perfil', 'direcao', DIRECOES)) + grupoOp('Mostrar', caixa('perfil', 'mostrar_bulbo', 'Bulbo de tensões') + caixa('perfil', 'mostrar_espraiamento', 'Espraiamento por camada'))
+    + grupoOp('Método do espraiamento', radios('perfil', 'espraiamento', D.fontes_espraiamento.map(([t, v]) => [v, t]), !vista.perfil.mostrar_espraiamento))),
+];
+function opcoesDe(nome) {
+  if (nome === 'armacao') return vista.armacao;
+  if (nome === 'modelo3d') return { ...vista.modelo3d, planos: vista.planos };
+  if (nome.startsWith('corte')) return { planos: vista.planos };
+  if (nome.startsWith('momentos')) {
+    const { direcao, fonte, mostrar_isolinhas, mostrar_grade } = vista.momentos;
+    return nome.endsWith('2d') ? { fonte, direcao, mostrar_isolinhas, mostrar_grade } : { fonte, direcao };
+  }
+  if (nome === 'reacao2d') return { direcao: vista.reacao.direcao };
+  if (nome === 'reacao3d') return { fonte: vista.reacao.fonte };
+  if (nome === 'perfil') return vista.perfil;
+  return {};
+}
+function dadosDe(nome) {
+  if (nome === 'croqui') {
+    const bom = c => c in ruins ? null : pegar(c);
+    const m = { a_p: bom('projeto.pilar.ap'), b_p: bom('projeto.pilar.bp') };
+    if (E.imposta) for (const k of ['a', 'b', 'h', 'h0']) m[k] = bom(`medidas.${k}`);
+    return { medidas: m, imposta: E.imposta, ativa: cotaAtiva };
+  }
+  if (nome === 'terreno') return { camadas: E.projeto.solo.perfil?.camadas || [], na: E.projeto.solo.perfil?.nivel_agua ?? null, hf: 'projeto.solo.hf' in ruins ? null : E.projeto.solo.hf };
+  return undefined;
+}
+let cotaAtiva = null;
+function croqui(c) {
+  cotaAtiva = { 'projeto.pilar.ap': 'a_p', 'projeto.pilar.bp': 'b_p', 'medidas.a': 'a', 'medidas.b': 'b', 'medidas.h': 'h', 'medidas.h0': 'h0' }[c] ?? null;
+  desenharEntrada('croqui');
+}
+
+// Um pedido por vez para cada desenho; o que muda enquanto ele não volta é somado ao próximo.
+const fila = new Map();
+function desenhar(div, extra = {}) {
+  const f = fila.get(div) || { ocupado: false, junto: null };
+  fila.set(div, f);
+  const j = f.junto || {};
+  if (extra.gesto) j.gesto = j.gesto ? [j.gesto[0] + extra.gesto[0], j.gesto[1] + extra.gesto[1], j.gesto[2] * extra.gesto[2]] : extra.gesto;
+  if (extra.vista) { j.vista = extra.vista; delete j.gesto; }
+  f.junto = j;
+  if (!f.ocupado) proximo(div, f);
+}
+async function proximo(div, f) {
+  const j = f.junto, w = div.clientWidth, h = div.clientHeight, nome = div.dataset.desenho;
+  if (!div.isConnected || w < 40 || h < 40) { f.junto = null; return; }
+  f.junto = null;
+  f.ocupado = true;
+  try {
+    const formas = await pedir('desenho', { nome, w, h, opcoes: opcoesDe(nome), dados: dadosDe(nome), ...j });
+    if (div.isConnected) pintar(div.firstElementChild, w, h, formas, D);
+  } catch (e) { avisar(`O desenho falhou: ${e.message}`, 'erro'); }
+  f.ocupado = false;
+  if (f.junto) requestAnimationFrame(() => proximo(div, f));
+}
+const desenharEntrada = nome => { const d = document.querySelector(`[data-desenho="${nome}"]`); if (d) desenhar(d); };
+const redesenhar = () => document.querySelectorAll('[data-desenho]').forEach(d => desenhar(d));
+const medidor = new ResizeObserver(es => es.forEach(e => desenhar(e.target)));
+
+function ligarGestos(div) {
+  const dedos = new Map();
+  const centro = () => { const p = [...dedos.values()]; return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length, p.length > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0]; };
+  div.addEventListener('pointerdown', e => { div.setPointerCapture(e.pointerId); dedos.set(e.pointerId, [e.clientX, e.clientY]); });
+  div.addEventListener('pointermove', e => {
+    if (!dedos.has(e.pointerId)) return;
+    const a = centro();
+    dedos.set(e.pointerId, [e.clientX, e.clientY]);
+    const b = centro();
+    desenhar(div, { gesto: dedos.size > 1 ? [0, 0, a[2] ? b[2] / a[2] : 1] : [b[0] - a[0], b[1] - a[1], 1] });
+  });
+  for (const t of ['pointerup', 'pointercancel']) div.addEventListener(t, e => dedos.delete(e.pointerId));
+  div.addEventListener('wheel', e => { e.preventDefault(); desenhar(div, { gesto: [0, 0, Math.exp(-e.deltaY / 500)] }); }, { passive: false });
+}
+function mudarVista(k, v, e) {
+  if (k === 'todas') { todas = v; return mostrar(true); }
+  if (k === 'cortes') { vista.cortes = v; return mostrar(true); }
+  if (k.startsWith('plano.')) {
+    vista.planos[+k.slice(6)] = v;
+    document.querySelector(`[data-valor-de="${k}"]`).textContent = metros(v);
+    return redesenhar();
+  }
+  const [a, b] = k.split('.');
+  vista[a][b] = v;
+  if (b === 'tipo' || b === 'mostrar_espraiamento') mostrar(true); else redesenhar();
+  if (e.type !== 'range') document.querySelector(`[data-vista="${k}"]${e.type === 'radio' ? `[value="${v}"]` : ''}`)?.focus({ preventScroll: true });
+}
+
+// ------------------------------------------------------------------ memorial
+let memorial = null, baixar = null, imagens = {};
+const texto = (rotulo, k) => `<label class="campo sem-u">${esc(rotulo)}<input type="text" data-texto="projeto.documento.identificacao.${k}" value="${esc(E.projeto.documento.identificacao[k])}"></label>`;
+const MEMORIAL = [
+  () => `<div class="barra-mem"><button data-acao="exportar" data-valor="pdf"${baixar ? '' : ' hidden'}>Baixar PDF</button><button data-acao="exportar" data-valor="docx"${baixar ? '' : ' hidden'}>Baixar Word</button><span id="n-folhas">Montando as folhas…</span></div><div class="folhas"></div>`,
+  () => `<div class="grade">${cartao('Projeto', Object.keys(D.rotulos).filter(k => !D.do_profissional.includes(k)).map(k => texto(D.rotulos[k], k)).join(''))}${cartao('Responsável técnico', D.do_profissional.map(k => texto(D.rotulos[k], k)).join('')
+    + '<p>Campo em branco sai em amarelo no memorial. Data em branco: vale o dia da emissão. Os dados do responsável ficam guardados só neste navegador.</p>')}</div>`,
+  () => {
+    const d = E.projeto.documento;
+    const c = (k, t) => `<label class="escolha"><input type="checkbox" data-acao="capitulo" data-valor="${k}"${d.retirados.includes(k) ? '' : ' checked'}>${esc(t)}</label>`;
+    return `<div class="grade">${cartao('Capítulos', Object.entries(D.capitulos).map(([k, t]) => c(k, t)).join('') + '<p>Introdução, dados de entrada e considerações finais, com os avisos, sempre entram.</p>')}
+      ${cartao('Dados das etapas, em anexo', D.modulos.map(m => `<label class="escolha"><input type="checkbox" data-acao="enviarModulo" data-valor="${m}"${E.enviados.includes(m) ? ' checked' : ''}>${m}</label>`).join(''))}
+      ${cartao('Formato', marca('Sumário', 'projeto.documento.sumario') + marca('Cada capítulo em folha nova', 'projeto.documento.capitulo_em_folha_nova') + marca('Pranchas A3 no fim (só no PDF)', 'projeto.documento.com_pranchas'))}</div>`;
+  },
+];
+const montarMemorial = () => pedir('memorial', { documento: E.projeto.documento, enviados: D.modulos.filter(m => E.enviados.includes(m)) });
+async function mostrarFolhas() {
+  const c = $('.folhas');
+  if (!c) return;
+  memorial = memorial || await montarMemorial();
+  if (!c.isConnected) return;
+  const n = memorial.folhas.length;
+  $('#n-folhas').textContent = `${n} folhas${memorial.em_branco ? `, ${memorial.em_branco} campos por preencher em Identificação` : ''}`;
+  c.innerHTML = memorial.folhas.map(([w, h], i) => `<canvas data-folha="${i}" style="aspect-ratio:${w}/${h}" role="img" aria-label="Folha ${i + 1} de ${n}"></canvas>`).join('');
+  const deste = memorial;
+  const ver = new IntersectionObserver(es => es.forEach(async e => {
+    if (!e.isIntersecting || deste !== memorial) return;
+    ver.unobserve(e.target);
+    const i = +e.target.dataset.folha, itens = JSON.parse(await chamar('folha', i));
+    if (deste === memorial && e.target.isConnected) pintarFolha(e.target, e.target.clientWidth, memorial.folhas[i], itens, imagens);
+  }), { root: $('#conteudo'), rootMargin: '600px' });
+  c.querySelectorAll('canvas').forEach(x => ver.observe(x));
+}
+
+// ----------------------------------------------------------------- critérios
+const doCriterio = c => ({ concreto: 'projeto.concreto', aco: 'projeto.aco', solo: 'projeto.solo', opcoes: 'projeto.opcoes', Q: 'casos.Q', W: 'casos.W' })[c.objeto] + `.${c.campo}`;
+function situarCriterio(e, caminho) {
+  const c = criterios().find(x => doCriterio(x) === caminho), v = pegar(caminho);
+  const [t, k] = caminho in ruins ? ['valor inválido', 'pior'] : v === c.padrao ? ['padrão', ''] : c.seguro && (v - c.padrao) * c.seguro < 0
+    ? [`menos seguro que o padrão ${comoTexto(+c.texto)}`, 'pior'] : [`alterado (padrão ${comoTexto(+c.texto)})`, 'mudou'];
+  e.textContent = t;
+  e.className = k;
+}
+const linhaCriterio = c => { const k = doCriterio(c); return `<label class="crit"><b>${c.rotulo}</b>${num(k, c.rotulo.replace(/<[^>]+>/g, ''), { menor: c.minimo, estrito: c.estrito, desligado: travado })}<span>${c.unidade}</span><small data-situacao="${k}"></small></label>`; };
+function grupoCriterios(i, antes = '', depois_ = '') {
+  const [titulo, cs] = D.grupos[i];
+  const corpo = cs.map((c, j) => linhaCriterio(c) + (cs[j + 1]?.base === c.base ? '' : `<p class="origem">${c.base}</p>`)).join('');
+  return cartao(titulo, antes + corpo + depois_);
+}
+const simNao = t => { const s = D.sim_nao[t]; return marca(s.rotulo, `projeto.opcoes.${s.campo}`, { desligado: travado }) + `<p class="origem">${s.base}</p>`; };
+const fixo = (a, b) => `<div class="campo sem-u"><span style="color:inherit;font-size:inherit">${a}</span><span>${b}</span></div>`;
+const CRITERIO = [
+  () => cartao('Concreto e aço', lista('Concreto, f_ck [MPa]'.replace('f_ck', 'f<sub>ck</sub>'), 'projeto.concreto.fck', D.fck, { desligado: travado }) + lista('Agregado graúdo', 'projeto.concreto.agregado', D.agregados, { desligado: travado })
+      + lista('Aço da sapata, f<sub>yk</sub> [MPa]', 'projeto.aco.fyk', D.fyk, { desligado: travado }) + campo('Cobrimento', 'c', 'projeto.cobrimento', 'cm', { fator: 100, estrito: true, desligado: travado }) + '<p class="sobra" id="materiais"></p>')
+    + grupoCriterios(0)
+    + cartao('Aço de cada elemento', fixo('Barras inferiores, direção X', 'principal: o aço da sapata') + fixo('Barras inferiores, direção Y', 'o mesmo da direção X')
+      + lista('Arranques do pilar, f<sub>yk</sub> [MPa]', 'projeto.fyk_arranque', [['', 'igual à sapata'], ...D.fyk], { desligado: travado }) + fixo('Punção e cisalhamento', 'sem armadura transversal')
+      + '<p>Na sapata as duas direções são principais: a NBR 6118:2023, 22.6.2, exige flexão calculada em ambas.</p>', 'larga'),
+  () => grupoCriterios(1, `<label class="campo sem-u">Preencher pelo uso<select data-acao="uso"${travado ? ' disabled' : ''}><option value="">Escolher…</option>${Object.keys(D.psi_por_uso).map(u => `<option>${esc(u)}</option>`).join('')}</select></label>`)
+    + cartao('Coeficientes das ações', D.gamas.map(([a, b]) => fixo(a, `${b.replace('.', ',')} (fixo nesta versão)`)).join('')),
+  () => grupoCriterios(2),
+  () => cartao('O que o programa verifica', D.verificacoes.map(([a, b, c]) => `<p style="margin:0 0 2px;color:inherit"><b>${a}</b></p><p style="margin:0;color:inherit">${b}</p><p class="origem">${c}</p>`).join('') + simNao('Punção'), 'larga')
+    + cartao('Quando há armadura transversal', D.transversal.map(([a, b]) => `<p style="margin:0 0 10px;color:inherit"><b>${a}.</b> ${b}</p>`).join(''), 'larga'),
+  () => grupoCriterios(3) + grupoCriterios(4, '', simNao('Armaduras')),
+];
+async function mostrarMateriais() {
+  if (!$('#materiais')) return;
+  const m = await pedir('materiais', montar());
+  if ($('#materiais')) $('#materiais').innerHTML = [m.concreto, m.aco].filter(Boolean).join('\n');
+}
+
+// --------------------------------------------------------------------- ações
+const ACOES = {
+  modulo(m) { modulo = m; mostrar(); },
+  pagina(i) { pagina[modulo] = +i; mostrar(); },
+  modo(v) { E.imposta = v === 'sim'; mudou(); mostrar(true); },
+  copiarGeometria() {
+    const { a, b, h, h0 } = E.automatico.geometria;
+    E.medidas = { a, b, h, h0 };
+    for (const k of 'a b h h0'.split(' ')) delete ruins[`medidas.${k}`];
+    E.imposta = true;
+    mudou();
+    mostrar(true);
+  },
+  copiarArmadura(d) {
+    const { phi_mm, n_barras } = E.automatico.armaduras[d];
+    E.arranjo[d] = { impor: true, phi_mm, n_barras, espacamento: null };
+    for (const k of ['n_barras', 'espacamento']) delete ruins[`arranjo.${d}.${k}`];
+    mudou();
+    mostrar(true);
+  },
+  porCamada() {
+    const s = E.projeto.solo;
+    s.perfil ??= { camadas: [], nivel_agua: null };
+    s.perfil.camadas.push({ nome: `Camada ${s.perfil.camadas.length + 1}`, espessura: 2, tipo: 'granular', gamma_nat: 18, gamma_sat: 20, phi: 28, coesao: 0, nspt: null });
+    mostrar(true);
+    mudou();
+    derivar();
+  },
+  tirarCamada(i) {
+    const s = E.projeto.solo;
+    s.perfil.camadas.splice(+i, 1);
+    for (const k of Object.keys(ruins)) if (k.startsWith('projeto.solo.perfil')) delete ruins[k];
+    if (!s.perfil.camadas.length) s.perfil = null;
+    mostrar(true);
+    mudou();
+    derivar();
+  },
+  camera(v) { document.querySelectorAll('.tela.gira').forEach(d => desenhar(d, { vista: v })); },
+  centrar() { vista.planos = [0, 0]; mostrar(true); },
+  async trava() {
+    if (travado && !await perguntar(`<h2>Destravar critérios</h2>${esc(D.aviso_destravar)}`, 'Destravar')) return;
+    travado = !travado;
+    mostrar(true);
+  },
+  padroes() {
+    for (const c of criterios()) { por(doCriterio(c), c.padrao); delete ruins[doCriterio(c)]; }
+    for (const s of Object.values(D.sim_nao)) por(`projeto.opcoes.${s.campo}`, s.padrao);
+    mudou();
+    mostrar(true);
+  },
+  uso() { },
+  capitulo(k, e) {
+    const d = E.projeto.documento;
+    d.retirados = e.checked ? d.retirados.filter(x => x !== k) : [...d.retirados, k];
+    memorial = null;
+  },
+  enviarModulo(m, e) { E.enviados = e.checked ? [...E.enviados, m] : E.enviados.filter(x => x !== m); memorial = null; },
+  async exportar(tipo, b) {
+    b.disabled = true;
+    const rotulo = b.textContent;
+    b.textContent = 'Gerando…';
+    try {
+      memorial = memorial || await montarMemorial();
+      const nome = `${memorial.arquivo}.${tipo}`;
+      await salvar(nome, await chamar('arquivo', tipo));
+    } catch (e) { avisar(`Não foi possível gerar o arquivo: ${e.message}`, 'erro'); }
+    b.disabled = false;
+    b.textContent = rotulo;
+  },
+};
+document.addEventListener('change', ev => {
+  if (ev.target.dataset.acao !== 'uso' || !ev.target.value) return;
+  D.psi_por_uso[ev.target.value].forEach((v, i) => { E.casos.Q[`psi${i}`] = v; delete ruins[`casos.Q.psi${i}`]; });
+  mudou();
+  mostrar(true);
+});
+async function salvar(filename, data) {
+  try { await baixar.save({ filename, data }); avisar(`${filename} salvo`, 'ok'); } catch (e) {
+    if (e.code !== 'declined') avisar(e.code === 'rate_limited' ? 'Já há um arquivo esperando confirmação.' : 'Este navegador não deixou salvar o arquivo.', 'erro');
+  }
+}
+function perguntar(html, sim) {
+  const d = $('#dialogo');
+  $('#d-texto').innerHTML = html;
+  $('#d-sim').textContent = sim || 'Fechar';
+  $('#d-nao').hidden = !sim;
+  d.showModal();
+  d.scrollTop = 0;
+  return new Promise(ok => {
+    const fim = v => { d.onclose = null; d.close(); ok(v); };
+    $('#d-sim').onclick = () => fim(true);
+    $('#d-nao').onclick = () => fim(false);
+    d.onclose = () => ok(false);
+  });
+}
+// O brasão do papel timbrado tem fundo branco: tira só o branco de fora do escudo.
+function semFundo(img) {
+  const t = document.createElement('canvas'), w = t.width = img.naturalWidth, h = t.height = img.naturalHeight, c = t.getContext('2d');
+  c.drawImage(img, 0, 0);
+  const d = c.getImageData(0, 0, w, h), p = d.data, resto = [0, w - 1, (h - 1) * w, h * w - 1];
+  while (resto.length) {
+    const i = resto.pop(), k = i * 4;
+    if (!p[k + 3] || p[k + 2] < 170) continue;
+    p[k + 3] = 0;
+    if (i % w) resto.push(i - 1);
+    if (i % w < w - 1) resto.push(i + 1);
+    if (i >= w) resto.push(i - w);
+    if (i < (h - 1) * w) resto.push(i + w);
+  }
+  c.putImageData(d, 0, 0);
+  return t.toDataURL();
+}
+const avisoSoloEspecial = () => perguntar('<h2>Solo especial</h2>A NBR 6122, itens 7.5.2 e 7.5.3, exige tratamento específico da fundação (alívio de pressão, controle de umidade, radier ou estaca). Este programa não dimensiona esse caso. Não use o resultado como fundação final.');
+
+// ---------------------------------------------------------------------- tela
+function ligarCopias() {
+  document.querySelectorAll('[data-copia]').forEach(b => { b.disabled = !E.automatico; b.title = E.automatico ? '' : 'Rode primeiro um cálculo automático'; });
+}
+function mostrar(mesma) {
+  const c = $('#conteudo'), rolagem = mesma ? c.scrollTop : 0, lado = mesma ? document.querySelector('.opcoes')?.scrollTop : 0;
+  const ativo = mesma && document.activeElement?.dataset?.marca;
+  document.querySelectorAll('#modulos button').forEach(b => b.dataset.valor === modulo ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('#titulo').textContent = NOMES[modulo];
+  const ps = PAGINAS[modulo];
+  $('#paginas').innerHTML = Array.isArray(ps) ? ps.map((p, i) => `<button role="tab" aria-selected="${pagina[modulo] === i}" data-acao="pagina" data-valor="${i}">${esc(p)}</button>`).join('') : `<p>${ps}</p>`;
+  if (!mesma) $('#paginas [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  botaoEnviar();
+  medidor.disconnect();
+  c.innerHTML = DE_RESULTADO.includes(modulo) && !R ? '<p class="falta">Ainda não há resultado. Confira os dados e toque em Dimensionar.</p>' : TELAS[modulo]();
+  c.scrollTop = rolagem;
+  if (lado) document.querySelector('.opcoes').scrollTop = lado;
+  if (ativo) document.querySelector(`[data-marca="${ativo}"]`)?.focus({ preventScroll: true });
+  c.querySelectorAll('[data-desenho]').forEach(d => medidor.observe(d));
+  c.querySelectorAll('.gira').forEach(ligarGestos);
+  c.querySelectorAll('[data-situacao]').forEach(s => situarCriterio(s, s.dataset.situacao));
+  ligarCopias();
+  mostrarMateriais();
+  if (modulo === 'memorial' && pagina.memorial === 0 && R) mostrarFolhas().catch(e => { $('#n-folhas').textContent = `O memorial falhou: ${e.message}`; });
+}
+function botaoEnviar() {
+  const b = $('#b-enviar'), nome = NOMES[modulo], serve = D.modulos.includes(nome), foi = E.enviados.includes(nome);
+  b.style.visibility = serve ? '' : 'hidden';
+  b.className = foi ? 'feito' : '';
+  b.textContent = foi ? '✓ No memorial' : 'Enviar ao memorial';
+  b.setAttribute('aria-pressed', foi);
+}
+
+$('#b-enviar').onclick = () => { ACOES.enviarModulo(NOMES[modulo], { checked: !E.enviados.includes(NOMES[modulo]) }); botaoEnviar(); };
+$('#b-calcular').onclick = calcular;
+$('#auto').onchange = () => { if (!atual) mudou(); };
+$('#b-escopo').onclick = () => perguntar(`<h2>Escopo do programa</h2>${D.aviso_completo}\n\nO cálculo roda em Python dentro do navegador, com o Pyodide (licença MPL 2.0) e a biblioteca padrão do Python (licença PSF). Nada do que você digita sai deste aparelho.`);
+$('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Os dados digitados serão trocados pelos do exemplo.', 'Carregar')) { receber(structuredClone(D.exemplo)); mudou(); mostrar(); calcular(); } };
+$('#b-abrir').onclick = () => $('#arquivo').click();
+$('#arquivo').onchange = async ev => {
+  const f = ev.target.files[0];
+  ev.target.value = '';
+  if (!f) return;
+  const r = JSON.parse(await chamar('abrir', await f.text()));
+  if (r.erro) return avisar(r.erro, 'erro');
+  receber(r.projeto);
+  mudou();
+  mostrar();
+  calcular();
+};
+$('#b-salvar').onclick = async () => {
+  if (faltas().length) return avisar('Corrija os campos em vermelho antes de salvar.', 'erro');
+  const obra = E.projeto.documento.identificacao.obra.trim().replace(/[\\/:*?"<>|]/g, '-');
+  await salvar(`${obra || 'projeto'}.s7proj.json`, JSON.stringify(montar(), null, 2));
+};
+
+async function comecar(guardado) {
+  $('#modulos').innerHTML = Object.keys(NOMES).map(m => `<button data-acao="modulo" data-valor="${m}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICONES[m]}</svg>${NOMES[m]}</button>`).join('');
+  try { D = await abrirPrograma(); } catch (e) { return falhou(e.message); }
+  $('#aviso').textContent = D.aviso;
+  PAGINAS.criterios = D.paginas_criterios;
+  pagina = { resultados: 0, desenhos: 0, memorial: 0, criterios: 0 };
+  for (const [k, v] of Object.entries(D.imagens)) { imagens[k] = new Image(); imagens[k].src = `data:image/png;base64,${v}`; }
+  await Promise.all(Object.values(imagens).map(i => i.decode()));
+  $('#brasao').src = semFundo(imagens.brasao);
+  receber(structuredClone(D.exemplo));
+  E.especial = { expansivo: false, colapsivel: false };
+  if (guardado?.E) { E = guardado.E; ({ modulo, pagina, vista, ruins } = guardado); }
+  $('#carga').hidden = true;
+  mostrar();
+  calcular();
+  window.claude?.hot?.snapshot?.(() => ({ E, modulo, pagina, vista, ruins }));
+  baixar = await (window.claude?.use?.('downloads') ?? null);
+  $('#b-salvar').hidden = !baixar;
+  if (modulo === 'memorial') mostrar(true);
+}
+$('#b-salvar').hidden = true;
+const quente = window.claude?.hot;
+quente?.ready ? quente.ready(comecar) : comecar(quente?.data);

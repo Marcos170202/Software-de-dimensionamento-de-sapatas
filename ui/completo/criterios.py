@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import inspect
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from dataclasses import fields as dc_fields
 from tkinter import messagebox, ttk
@@ -204,6 +204,17 @@ AVISO_DESTRAVAR = (
 
 def texto_numero(valor: float) -> str:
     return f"{valor:.4g}"
+
+
+def textos_alterados(valores: Mapping[str, float | bool]) -> list[str]:
+    """Um texto por critério de `valores` (por chave) que saiu do padrão."""
+    return [f"Critério alterado pelo projetista: {c.rotulo} = "
+            f"{valores[c.chave]:.10g} {c.unidade}".rstrip()
+            + f" (padrão {texto_numero(c.padrao)}; {c.base})."
+            for c in CRITERIOS if valores[c.chave] != c.padrao] + [
+        f"Critério alterado pelo projetista: {s.rotulo} = "
+        f"{'sim' if valores[s.chave] else 'não'} ({s.base})."
+        for s in SIM_NAO.values() if valores[s.chave] != s.padrao]
 
 
 class BarraTrava(ttk.Frame):
@@ -553,11 +564,6 @@ class PainelCriterios:
 
     def alterados(self) -> list[str]:
         """Um texto por critério fora do padrão, para os alertas e o memorial."""
-        textos = [f"Critério alterado pelo projetista: {c.rotulo} = "
-                  f"{self._valor(c):.10g} {c.unidade}".rstrip()
-                  + f" (padrão {texto_numero(c.padrao)}; {c.base})."
-                  for c in CRITERIOS if self._valor(c) != c.padrao]
-        return textos + [
-            f"Critério alterado pelo projetista: {s.rotulo} = "
-            f"{'sim' if self.vars[s.chave].get() else 'não'} ({s.base})."
-            for s in SIM_NAO.values() if self.vars[s.chave].get() != s.padrao]
+        return textos_alterados(
+            {c.chave: self._valor(c) for c in CRITERIOS}
+            | {s.chave: self.vars[s.chave].get() for s in SIM_NAO.values()})

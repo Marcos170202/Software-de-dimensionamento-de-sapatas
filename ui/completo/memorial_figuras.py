@@ -12,6 +12,7 @@ from __future__ import annotations
 from calc_core.sapata_isolada import pranchas
 
 from .folhas import Folhas, compor
+from .peca import Peca
 
 TRACO = (0.15, 0.20, 0.21)
 FRACO = (0.45, 0.50, 0.50)
@@ -116,13 +117,14 @@ def armacao(f: Folhas, x: float, y: float, larg: float, alt: float, res,
     _titulo(f, v.cx, y + alt - 4, "MALHA INFERIOR", v)
     _planta(f, v, m, simples=True)
 
-    def posicoes(n: int, livre: float) -> list[float]:
-        return [-livre / 2 + livre * i / max(n - 1, 1) for i in range(n)]
+    # Mesmas posições do 3D e dos cortes: nenhuma barra atravessa outra.
+    onde = {d: [b.pontos[0]["YX".index(d)] for b in Peca(m).barras
+                if b.grupo == d] for d in "XY"}
 
-    for t in posicoes(ax.n_barras, m["b"] - 2 * cob):
+    for t in onde["X"]:
         f.linha(v.px(-m["a"] / 2 + cob), v.py(t), v.px(m["a"] / 2 - cob),
                 v.py(t), 0.25, BARRA_X)
-    for t in posicoes(ay.n_barras, m["a"] - 2 * cob):
+    for t in onde["Y"]:
         f.linha(v.px(t), v.py(-m["b"] / 2 + cob), v.px(t),
                 v.py(m["b"] / 2 - cob), 0.25, BARRA_Y)
     for i, (nome, ar, cor) in enumerate((("N1", ax, BARRA_X),
@@ -151,15 +153,16 @@ def armacao(f: Folhas, x: float, y: float, larg: float, alt: float, res,
         f.polilinha([v.p(-ponta, alto + barra.gancho), v.p(-ponta, alto),
                      v.p(ponta, alto), v.p(ponta, alto + barra.gancho)], 0.45, cor)
         alto2 = cob + ax.phi_mm / 1000 if direcao == "X" else cob
-        for t in posicoes(outra.n_barras, dim - 2 * cob):
+        for t in onde[outra.direcao]:
             f.circulo(v.px(t), v.py(alto2) + (0.5 if direcao == "X" else -0.1),
                       0.42, cor2, None)
         pilar = m["ap"] if direcao == "X" else m["bp"]
         for s in (-1, 1):
             t = s * (pilar / 2 - min(cob, pilar / 4))
-            pe = alto + ax.phi_mm / 1000 + 0.02
-            f.polilinha([v.p(t, m["h"] + 0.3), v.p(t, pe),
-                         v.p(t + s * 0.12, pe)], 0.35, TRACO)
+            z = cob + (ax.phi_mm + ay.phi_mm) / 1000
+            pe = m.get("pe_arranque") if direcao == "X" else None
+            f.polilinha([v.p(t, m["h"] + 0.3), v.p(t, z)]
+                        + ([v.p(t + s * pe, z)] if pe else []), 0.35, TRACO)
 
 
 FIGURAS = {"formas": formas, "armacao": armacao}

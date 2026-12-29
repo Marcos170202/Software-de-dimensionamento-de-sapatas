@@ -426,6 +426,7 @@ class AppSapataCompleto(tk.Tk):
         self.formulario.preencher_casos(casos)
         self.formulario.preencher_pilar(pilar)
         self.formulario.preencher_solo(solo)
+        self.formulario.preencher_pe_arranque(exemplo.PE_ARRANQUE)
         self.formulario.preencher_materiais(concreto, aco, cobrimento)
         self.formulario.preencher_opcoes(OpcoesProjeto())
         self.formulario.solo_expansivo.set(False)
@@ -495,17 +496,10 @@ class AppSapataCompleto(tk.Tk):
         self._aplicar(sapata, casos, resultado)
 
     def _dimensionar(self, sapata: Sapata) -> ResultadoSapata:
-        resultado = sapata.dimensionar()
-        aco = sapata.aco
-        limites = conferencia.avisos(sapata, resultado)
-        fyk_arranque = self.formulario.criterios.fyk_arranque()
-        if fyk_arranque not in (None, aco.fyk):
-            limites.append(conferencia.trocar_aco_do_arranque(
-                sapata, resultado, replace(aco, fyk=fyk_arranque,
-                                           categoria=None)))
-        # Os alertas vão para a tela, o memorial, o PDF e o Excel.
-        resultado.alertas[:0] = self.formulario.criterios.alterados() + limites
-        return resultado
+        criterios = self.formulario.criterios
+        return conferencia.dimensionar(sapata, criterios.fyk_arranque(),
+                                       criterios.alterados(),
+                                       self.formulario.ler_pe_arranque())
 
     def _aplicar(self, sapata: Sapata, casos: list,
                  resultado: ResultadoSapata) -> None:
@@ -513,7 +507,8 @@ class AppSapataCompleto(tk.Tk):
         self._sapata = sapata
         self._casos = casos
         self._resultado = resultado
-        self._modelo = construir_modelo_visual(sapata, resultado)
+        self._modelo = construir_modelo_visual(
+            sapata, resultado, self.formulario.ler_pe_arranque())
         # D-02 do GATE 2, rodada 3: snapshot da proveniência de σ_adm NO
         # MOMENTO deste cálculo — `PainelEntrada.ultimo_sigma_adm_calculado`
         # já é `None` sempre que `v_sigma_adm` não é mais o que o diálogo
@@ -576,7 +571,8 @@ class AppSapataCompleto(tk.Tk):
                                    self.formulario.criterios.fyk_arranque(),
                                    [m for m, v in self.memorial.enviados.items()
                                     if v.get()],
-                                   self.memorial.opcoes())
+                                   self.memorial.opcoes(),
+                                   self.formulario.ler_pe_arranque())
         except ValueError as erro:
             messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
@@ -588,7 +584,8 @@ class AppSapataCompleto(tk.Tk):
 
     def _abrir_projeto(self) -> None:
         caminho = filedialog.askopenfilename(
-            title="Abrir projeto", filetypes=[("Projeto SAPATA-7", "*.s7proj")])
+            title="Abrir projeto", filetypes=[
+                ("Projeto SAPATA-7", ("*.s7proj", "*.s7proj.json"))])
         if not caminho:
             return
         try:
@@ -612,6 +609,7 @@ class AppSapataCompleto(tk.Tk):
         try:
             self.formulario.preencher_casos(dados["casos"])
             self.formulario.preencher_pilar(dados["pilar"])
+            self.formulario.preencher_pe_arranque(dados["pe_arranque"])
             self.formulario.preencher_solo(dados["solo"])
             self.formulario.preencher_materiais(dados["concreto"], dados["aco"],
                                                 dados["cobrimento"],

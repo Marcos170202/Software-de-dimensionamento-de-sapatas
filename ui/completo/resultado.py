@@ -10,31 +10,33 @@ Nada aqui soma, multiplica ou compara com um limite normativo: o que se escolhe
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable
 from tkinter import ttk
 
-from calc_core.sapata_isolada.sapata import (
-    ArmaduraDirecao,
-    ResultadoSapata,
-)
+from calc_core.sapata_isolada.sapata import ResultadoSapata
 
 from . import tema
 from .conferencia import aprovado
 from .leitura import (
+    COLUNAS_ESTABILIDADE,
+    COLUNAS_PUNCAO,
+    COLUNAS_RECALQUE,
+    COLUNAS_TENSOES,
     ITEM_ARMADURAS,
     ITEM_ESTABILIDADE,
     ITEM_PUNCAO,
     ITEM_RECALQUES,
     ITEM_TENSOES,
+    SEM_RECALQUE,
     Linha,
-    _contorno_curto,
-    _escolher,
-    _pior_estabilidade,
-    _pior_tensao,
-    _piores_por_contorno,
     _status,
     armadura_transversal,
     linhas_do_resumo,
+    quadro_de_armaduras,
+    resumo_do_recalque,
+    tabela_de_estabilidade,
+    tabela_de_puncao,
+    tabela_de_recalque,
+    tabela_de_tensoes,
 )
 from .simbolos import (
     com_simbolos,
@@ -221,13 +223,11 @@ class PainelResultado(ttk.Frame):
         self._montar_todas(topo)
         self.tab_tensoes = _tabela(
             self._cartao(aba, "Tensões no solo", ITEM_TENSOES, row=1, column=0),
-            ("Combinação", "σ máx [kPa]", "σ mín [kPa]", "Limite [kPa]",
-             "Situação"), (240, 120, 120, 120, 90))
+            COLUNAS_TENSOES, (240, 120, 120, 120, 90))
         self.tab_estabilidade = _tabela(
             self._cartao(aba, "Fatores de segurança", ITEM_ESTABILIDADE,
                          row=2, column=0),
-            ("Combinação", "Deslizamento", "Tombamento X", "Tombamento Y",
-             "Situação"), (240, 120, 120, 120, 90))
+            COLUNAS_ESTABILIDADE, (240, 120, 120, 120, 90))
 
     def _montar_puncao(self, aba: ttk.Frame) -> None:
         aba.columnconfigure(0, weight=1)
@@ -241,8 +241,7 @@ class PainelResultado(ttk.Frame):
         self.lbl_transversal.pack(anchor="w", padx=6, pady=(0, 6))
         _quebrar_na_largura(f, self.lbl_transversal)
         self.tab_puncao = _tabela(
-            f, ("Combinação", "Contorno", "Atuante", "Limite", "Uso",
-                "Situação"), (230, 190, 90, 90, 70, 90))
+            f, COLUNAS_PUNCAO, (230, 190, 90, 90, 70, 90))
 
     def _mudar_combinacoes(self) -> None:
         if self._ultimo:
@@ -327,26 +326,12 @@ class PainelResultado(ttk.Frame):
             # O Tk alarga as colunas ao esticar a tabela, mas não as devolve.
             for coluna, largura in arv.larguras.items():
                 arv.column(coluna, width=largura)
-        for t in _escolher(res.tensoes, _pior_tensao(res), todas):
-            self.tab_tensoes.insert("", "end", values=(
-                t.combinacao, f"{t.sigma_max:.1f}", f"{t.sigma_min:.1f}",
-                f"{t.limite:.0f}", _status(t.ok)), tags=(_status(t.ok),))
-
-        def fmt(v: float) -> str:
-            return "∞" if v == float("inf") else f"{v:.2f}"
-
-        for e in _escolher(res.estabilidade, _pior_estabilidade(res), todas):
-            self.tab_estabilidade.insert("", "end", values=(
-                e.combinacao, fmt(e.fs_deslizamento), fmt(e.fs_tombamento_x),
-                fmt(e.fs_tombamento_y), _status(e.ok)), tags=(_status(e.ok),))
-        piores = _piores_por_contorno(res)
-        for p in res.puncao:
-            if not (todas or p.ok is False or any(p is x for x in piores)):
-                continue
-            self.tab_puncao.insert("", "end", values=(
-                p.combinacao, _contorno_curto(p.contorno), f"{p.tau_sd:.1f}",
-                f"{p.tau_rd:.1f}", f"{p.aproveitamento:.2f}", _status(p.ok)),
-                tags=(_status(p.ok),))
+        for arv, linhas in (
+                (self.tab_tensoes, tabela_de_tensoes(res, todas)),
+                (self.tab_estabilidade, tabela_de_estabilidade(res, todas)),
+                (self.tab_puncao, tabela_de_puncao(res, todas))):
+            for valores in linhas:
+                arv.insert("", "end", values=valores, tags=(valores[-1],))
 
         # Do tamanho do que mostram; as muito longas rolam.
         for arv, maximo in ((self.tab_tensoes, 6), (self.tab_estabilidade, 6),
@@ -367,67 +352,23 @@ class PainelResultado(ttk.Frame):
         arv.tag_configure("grupo", foreground=tema.DESTAQUE,
                           background=tema.FUNDO, font=tema.FONTE_SECAO)
 
-        def grupo(titulo: str) -> None:
-            arv.insert("", "end", values=(titulo,), tags=("grupo",))
-
-        def linha(rotulo: str, valor: Callable[[ArmaduraDirecao], str]) -> None:
-            arv.insert("", "end", values=(rotulo, *map(valor, res.armaduras)))
-
-        def veredito(rotulo: str,
-                     valor: Callable[[ArmaduraDirecao], bool]) -> None:
-            oks = [valor(ar) for ar in res.armaduras]
-            arv.insert("", "end", values=(rotulo, *map(_status, oks)),
-                       tags=(_status(all(oks)),))
-
-        grupo("Barras")
-        linha("Detalhamento", lambda ar: (
-            f"{ar.n_barras} Ø {ar.phi_mm:g} c/ {ar.espacamento*100:.0f} cm"
-            + ("  [imposto]" if ar.imposta else "")))
-        linha("Comprimento da barra [m]",
-              lambda ar: f"{ar.comprimento_barra:.2f}")
-        linha("Peso total [kg]", lambda ar: f"{ar.peso_total:.1f}")
-        veredito("Espaçamento", lambda ar: ar.espacamento_ok)
-        grupo("Flexão")
-        linha("Momento de cálculo [kN·m]", lambda ar: f"{ar.Md:.1f}")
-        linha("Altura útil d [m]", lambda ar: f"{ar.d:.3f}")
-        linha("Linha neutra x/d", lambda ar: f"{ar.x_d:.3f}")
-        linha("Modelo adotado", lambda ar: ar.modelo)
-        veredito("Domínio (x/d)", lambda ar: ar.dominio_ok)
-        grupo("Área de aço")
-        linha("Armadura calculada [cm²]", lambda ar: f"{ar.As_calc*1e4:.2f}")
-        linha("Armadura mínima [cm²]", lambda ar: f"{ar.As_min*1e4:.2f}")
-        linha("Armadura adotada [cm²]", lambda ar: f"{ar.As_adot*1e4:.2f}")
-        linha("Armadura efetiva [cm²]", lambda ar: f"{ar.As_efetiva*1e4:.2f}")
-        veredito("Armadura suficiente", lambda ar: ar.as_suficiente)
-        grupo("Ancoragem")
-        linha("Ancoragem necessária [cm]", lambda ar: f"{ar.lb_necessario*100:.0f}")
-        linha("Ancoragem disponível [cm]", lambda ar: f"{ar.lb_disponivel*100:.0f}")
-        veredito("Ancoragem", lambda ar: ar.ancoragem_ok)
+        for x in quadro_de_armaduras(res):
+            tags = (("grupo",) if not x.valores
+                    else () if x.ok is None else (_status(x.ok),))
+            arv.insert("", "end", values=(x.rotulo, *x.valores), tags=tags)
 
     def _atualizar_recalques(self, res: ResultadoSapata) -> None:
         for filho in self.frame_recalques.winfo_children():
             filho.destroy()
         r = res.recalques
         if r is None:
-            rotular(self.frame_recalques,
-                     text="Recalque não avaliado: nenhum perfil geotécnico foi "
-                          "informado (ou a verificação de recalque está "
-                          "desativada nas opções). Preencha o perfil em camadas "
-                          "na etapa Solo para habilitar esta análise.",
-                     style="PainelFraco.TLabel", wraplength=380,
-                     justify="left").pack(anchor="w", padx=6, pady=6)
+            rotular(self.frame_recalques, text=SEM_RECALQUE,
+                    style="PainelFraco.TLabel", wraplength=380,
+                    justify="left").pack(anchor="w", padx=6, pady=6)
             return
         resumo = ttk.Frame(self.frame_recalques, style="Painel.TFrame")
         resumo.pack(side="left", anchor="n", padx=(4, 16), pady=4)
-        linhas = [
-            ("Tensão líquida na base [kPa]", f"{r.q_liquido:.1f}"),
-            ("Profundidade de influência [m]", f"{r.profundidade_influencia:.2f}"),
-            ("Recalque imediato [mm]", f"{r.recalque_imediato_mm:.1f}"),
-            ("Recalque por adensamento [mm]", f"{r.recalque_adensamento_mm:.1f}"),
-            ("Compressão secundária [mm]", f"{r.recalque_secundario_mm:.1f}"),
-            ("TOTAL estimado [mm]",
-             f"{r.recalque_total_mm:.1f}  (limite {r.limite_mm:.0f})"),
-        ]
+        linhas = resumo_do_recalque(res)
         for i, (rot, val) in enumerate(linhas):
             rotular(resumo, text=rot, style="PainelFraco.TLabel").grid(
                 row=i, column=0, sticky="w", padx=4, pady=4)
@@ -441,13 +382,10 @@ class PainelResultado(ttk.Frame):
         tabela_frame = ttk.Frame(self.frame_recalques, style="Painel.TFrame")
         tabela_frame.pack(side="left", fill="both", expand=True, padx=4, pady=4)
         arv = _tabela(tabela_frame,
-                     ("Camada", "z [m]", "σ'v0", "Δσ", "recalque [mm]"),
+                     COLUNAS_RECALQUE,
                      (110, 80, 60, 60, 90))
-        for pc in r.parcelas:
-            arv.insert("", "end", values=(
-                pc.camada, f"{pc.z_topo:.2f}–{pc.z_base:.2f}",
-                f"{pc.sigma_v0:.1f}", f"{pc.delta_sigma:.1f}",
-                f"{pc.recalque_mm:.2f}"))
+        for valores in tabela_de_recalque(res):
+            arv.insert("", "end", values=valores)
 
     def _atualizar_alertas(self, res: ResultadoSapata) -> None:
         self.texto_alertas.configure(state="normal")

@@ -329,7 +329,7 @@ class Cena3D(Visualizador3D):
                     trechos.append((sum(p[2] for p in pr) / len(pr), pr, barra))
         self._pintar_barras(trechos)
         for barra in self._em_ponta:        # de topo, um círculo
-            x, y, d = self.projetar(barra.pontos[0])
+            x, y, d = self.projetar(barra.pontos[-1])
             r = max(4.0, barra.phi * self.focal / d / 2)
             self.pool.poligono(
                 [v for k in range(12) for v in (
@@ -459,11 +459,19 @@ ALTURA_PILAR = 0.45         # do pilar mostrado na cena da armação, em metros
 CORPO, MIUDO = ("Segoe UI Semibold", 10), ("Segoe UI", 9)
 
 
+def detalhe_do_arranque(p: Peca) -> str:
+    pe = p.m.get("pe_arranque")
+    return (f"{p.embutido * 100:.0f} cm dentro da sapata"
+            + (f", pé de {pe * 100:g} cm" if pe else ", sem pé"))
+
+
 class CenaArmacao(Cena3D):
     """Só o aço, com o concreto em vidro. Cada posição tem a sua chamada e
     `separar` afasta as camadas para vê-las uma a uma."""
 
-    _lados = 430
+    @property
+    def _lados(self) -> int:
+        return 430 if self.opcoes["chamadas"] else 60
 
     def __init__(self, canvas) -> None:
         super().__init__(canvas)
@@ -481,7 +489,7 @@ class CenaArmacao(Cena3D):
                          p.pilar.cor, "pilar")
         topo = p.z_pilar + SOBRA_ARRANQUE
         p.barras = [b if b.grupo != "arranque" else Barra(
-            (b.pontos[0], (*b.pontos[-1][:2], topo)), b.phi, b.grupo)
+            (*b.pontos[:-1], (*b.pontos[-1][:2], topo)), b.phi, b.grupo)
             for b in p.barras]
         return p
 
@@ -558,7 +566,7 @@ class CenaArmacao(Cena3D):
                 f"N{n}   {x['n']} Ø {x['phi_mm']:g} c/ {x['espacamento'] * 100:.0f} cm",
                 f"direção {x['direcao']}, C = {x['comprimento']:.2f} m")
         textos["arranque"] = (f"Arranques Ø {m.get('phi_arranque_mm', 0):g}",
-                              "barras de canto do pilar")
+                              detalhe_do_arranque(self.peca))
         return textos
 
     def _chamadas(self, barras: list[Barra]) -> None:

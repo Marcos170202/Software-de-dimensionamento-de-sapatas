@@ -6,7 +6,7 @@ o trabalho continua.
 
 ## O que o Marcos pediu
 
-1. Melhorar a interface do módulo de sapata isolada. Programa instalável, não web.
+1. Melhorar a interface do módulo de sapata isolada. Programa instalável; em 2026-12-29 pediu também uma versão web.
 2. Deixar a interface parecida com a do **VeigaStruct**, o programa de estruturas
    metálicas que ele está fazendo.
 3. Enviar para o GitHub **sem gerar executável**.
@@ -146,6 +146,37 @@ trazem os números do núcleo; `tests/test_memorial.py` refaz cada uma. Os dados
 responsável ficam em `~/.sapata7/responsavel.json` e nunca no repositório, que é
 público.
 
+### Versão web (`ui/web/`, 2026-12-29)
+
+O Marcos trabalha no iPad e pediu para usar o programa no navegador. A página
+roda **o mesmo Python** (Pyodide): núcleo, desenhos e memorial são os da versão
+de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho e
+`pagina/` é o HTML. O estado da página é um projeto `.s7proj`.
+
+- Montar: `npm pack pyodide@0.29.3`, descompactar, e
+  `python tools/montar_web.py SAIDA --pyodide PASTA`. Os arquivos do Pyodide não
+  entram no repositório.
+- Mudou um desenho ou um texto em `ui/completo`? A web acompanha ao remontar.
+  Campo novo precisa entrar também em `pagina/app.js`.
+- Ainda não tem: calculadora de σ_adm por SPT, janela do pilarete, planilhas do
+  Excel. O projeto salvo sai como `.s7proj.json`, que a versão de mesa também
+  abre.
+- Está publicada como artefato privado do Claude, na conta do Marcos.
+
+### Barras, pé dos arranques e molas (2026-12-29)
+
+- **Barras sem conflito** (`peca.Peca._barras`): a camada Y apoia na X, a
+  primeira barra de cada direção fica onde a outra ainda é reta, e o comprimento
+  medido por fora é o C do núcleo. `tests/test_ui_barras.py` mede a distância
+  entre todas as barras. A primeira barra fica 3,5 Ø mais para dentro que o
+  cobrimento; o espaçamento escrito continua o do cálculo.
+- **Pé dos arranques** ("patinha"): opção em Geometria, `pe_arranque` [m] no
+  `.s7proj` (ausente = barra reta). É construtivo: entra nos desenhos e no
+  memorial, e **não** reduz a ancoragem calculada. A prancha A3 do núcleo desenha
+  sempre 12 cm; `memorial_folhas._pe_do_projeto` troca pelo valor escolhido.
+- **Molas de Winkler**: o núcleo já tinha. As listas agora mostram o nome por
+  extenso e k_v pode ser digitado (vazio = σ_adm ÷ 1 cm).
+
 `ruleset.yaml` não foi alterado.
 
 ## O que falta
@@ -174,7 +205,12 @@ público.
      regra aprovada no ruleset.
    - O aviso fixo da tela e o ruleset dizem que punção e cisalhamento foram
      auditados; rever quando isto for corrigido.
-5. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
+5. **Método do Bastos** (momento pela área de trapézios e retângulos), pedido
+   pelo Marcos. A fonte está na raiz, `Sapatas.pdf`. É conta nova: precisa do
+   ciclo A1 → A2 → A5 → A6 → A7 antes de aparecer na tela.
+6. O desenho "Reação do solo" ainda é o do núcleo; o Marcos pediu esquemas
+   melhores.
+7. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 
 ## Testes
@@ -185,7 +221,7 @@ público.
 estão em `tests/test_ui_abas_numeradas.py`; os de índices, aço por elemento e
 punção, em `tests/test_ui_simbolos.py`; os do 3D e dos cortes, em
 `tests/test_ui_desenhos.py`; os de atualização e envio, em
-`tests/test_ui_atualizacao.py`.
+`tests/test_ui_atualizacao.py`; os da versão web, em `tests/test_ui_web.py`.
 
 ## Cuidados
 
