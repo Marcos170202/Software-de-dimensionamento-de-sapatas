@@ -52,7 +52,7 @@ class AbaModelo3D(ttk.Frame):
         barra = _barra_ferramentas(self)
         for rotulo, nome in (("ISO", "iso"), ("Corte X", "frente"),
                              ("Corte Y", "lado"), ("Planta", "topo")):
-            ttk.Button(barra, text=rotulo,
+            ttk.Button(barra, text=rotulo, style="Barra.TButton",
                        command=lambda n=nome: self.visualizador.vista(n)).pack(
                 side="left", padx=2)
         ttk.Separator(barra, orient="vertical").pack(side="left", fill="y",
@@ -105,10 +105,10 @@ class AbaMomentos(ttk.Frame):
         sub.add(aba3d, text="Superfície 3D")
 
         barra2d = _barra_ferramentas(aba2d)
-        ttk.Button(barra2d, text="Direção X",
+        ttk.Button(barra2d, text="Direção X", style="Barra.TButton",
                    command=lambda: self._mudar_direcao_2d("X")).pack(
             side="left", padx=2)
-        ttk.Button(barra2d, text="Direção Y",
+        ttk.Button(barra2d, text="Direção Y", style="Barra.TButton",
                    command=lambda: self._mudar_direcao_2d("Y")).pack(
             side="left", padx=2)
         ttk.Separator(barra2d, orient="vertical").pack(side="left", fill="y",
@@ -125,35 +125,35 @@ class AbaMomentos(ttk.Frame):
             side="left", padx=4)
         ttk.Separator(barra2d, orient="vertical").pack(side="left", fill="y",
                                                           padx=6)
-        ttk.Button(barra2d, text="Analítico",
+        ttk.Button(barra2d, text="Analítico", style="Barra.TButton",
                    command=lambda: self.mapa2d.definir_fonte("analitico")).pack(
             side="left", padx=2)
-        ttk.Button(barra2d, text="Grelha",
+        ttk.Button(barra2d, text="Grelha", style="Barra.TButton",
                    command=lambda: self.mapa2d.definir_fonte("grelha")).pack(
             side="left", padx=2)
         canvas2d = _canvas(aba2d)
         self.mapa2d = MapaMomentos(canvas2d)
 
         barra3d = _barra_ferramentas(aba3d)
-        ttk.Button(barra3d, text="Direção X",
+        ttk.Button(barra3d, text="Direção X", style="Barra.TButton",
                    command=lambda: self._mudar_direcao_3d("X")).pack(
             side="left", padx=2)
-        ttk.Button(barra3d, text="Direção Y",
+        ttk.Button(barra3d, text="Direção Y", style="Barra.TButton",
                    command=lambda: self._mudar_direcao_3d("Y")).pack(
             side="left", padx=2)
         ttk.Separator(barra3d, orient="vertical").pack(side="left", fill="y",
                                                           padx=6)
-        ttk.Button(barra3d, text="Grelha",
+        ttk.Button(barra3d, text="Grelha", style="Barra.TButton",
                    command=lambda: self.superficie3d.definir_modo("grelha")).pack(
             side="left", padx=2)
-        ttk.Button(barra3d, text="Superfície",
+        ttk.Button(barra3d, text="Superfície", style="Barra.TButton",
                    command=lambda: self.superficie3d.definir_modo(
                        "superficie")).pack(side="left", padx=2)
         ttk.Separator(barra3d, orient="vertical").pack(side="left", fill="y",
                                                           padx=6)
         for rotulo, nome in (("ISO", "iso"), ("Frente", "frente"),
                              ("Lado", "lado"), ("Topo", "topo")):
-            ttk.Button(barra3d, text=rotulo,
+            ttk.Button(barra3d, text=rotulo, style="Barra.TButton",
                        command=lambda n=nome: self.superficie3d.vista(n)).pack(
                 side="left", padx=2)
         canvas3d = _canvas(aba3d)
@@ -208,27 +208,27 @@ class AbaReacaoSolo(ttk.Frame):
         sub.add(aba3d, text="Superfície 3D")
 
         barra2d = _barra_ferramentas(aba2d)
-        ttk.Button(barra2d, text="Direção X",
+        ttk.Button(barra2d, text="Direção X", style="Barra.TButton",
                    command=lambda: self._mudar_direcao("X")).pack(side="left",
                                                                     padx=2)
-        ttk.Button(barra2d, text="Direção Y",
+        ttk.Button(barra2d, text="Direção Y", style="Barra.TButton",
                    command=lambda: self._mudar_direcao("Y")).pack(side="left",
                                                                     padx=2)
         canvas2d = _canvas(aba2d)
         self.painel = ReacaoSolo(canvas2d)
 
         barra3d = _barra_ferramentas(aba3d)
-        ttk.Button(barra3d, text="Analítico",
+        ttk.Button(barra3d, text="Analítico", style="Barra.TButton",
                    command=lambda: self.superficie3d.definir_fonte(
                        "analitico")).pack(side="left", padx=2)
-        ttk.Button(barra3d, text="Grelha",
+        ttk.Button(barra3d, text="Grelha", style="Barra.TButton",
                    command=lambda: self.superficie3d.definir_fonte(
                        "grelha")).pack(side="left", padx=2)
         ttk.Separator(barra3d, orient="vertical").pack(side="left", fill="y",
                                                           padx=6)
         for rotulo, nome in (("ISO", "iso"), ("Frente", "frente"),
                              ("Lado", "lado"), ("Topo", "topo")):
-            ttk.Button(barra3d, text=rotulo,
+            ttk.Button(barra3d, text=rotulo, style="Barra.TButton",
                        command=lambda n=nome: self.superficie3d.vista(n)).pack(
                 side="left", padx=2)
         canvas3d = _canvas(aba3d)
@@ -258,10 +258,10 @@ class AbaPerfilGeologico(ttk.Frame):
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master, style="Painel.TFrame")
         barra = _barra_ferramentas(self)
-        ttk.Button(barra, text="Corte X",
+        ttk.Button(barra, text="Corte X", style="Barra.TButton",
                    command=lambda: self._mudar_direcao("X")).pack(side="left",
                                                                     padx=2)
-        ttk.Button(barra, text="Corte Y",
+        ttk.Button(barra, text="Corte Y", style="Barra.TButton",
                    command=lambda: self._mudar_direcao("Y")).pack(side="left",
                                                                     padx=2)
         ttk.Separator(barra, orient="vertical").pack(side="left", fill="y",
@@ -321,7 +321,7 @@ class PainelVisualizacao(ttk.Notebook):
     """Metade esquerda da aba Resultados: as quatro abas de desenho."""
 
     def __init__(self, master: tk.Misc) -> None:
-        super().__init__(master)
+        super().__init__(master, width=650)
         self.aba_3d = AbaModelo3D(self)
         self.aba_momentos = AbaMomentos(self)
         self.aba_reacao = AbaReacaoSolo(self)

@@ -11,7 +11,7 @@ automaticamente em função do SUBSTRATO de cada camada:
 
 Referências
 -----------
-ABNT NBR 6122:2019, itens 6.2 e 7 (deslocamentos e sua verificação)
+ABNT NBR 6122:2022, itens 6.2.2.2 e 7.4 (deslocamentos e sua verificação)
 Terzaghi (1943); Schmertmann, Hartman & Brown (1978)
 Perloff (1975) / Bowles (1996) - fatores de influência I_w
 Skempton & MacDonald (1956); Burland & Wroth (1974) - limites de distorção

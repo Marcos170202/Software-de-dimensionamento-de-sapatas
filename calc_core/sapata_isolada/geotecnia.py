@@ -4,7 +4,7 @@ geotecnia.py
 Parâmetros de projeto do solo, perfil estratigráfico (substrato), tensões
 geostáticas e propagação de tensões no maciço.
 
-Referências: ABNT NBR 6122:2019 (Projeto e execução de fundações),
+Referências: ABNT NBR 6122:2022 (Projeto e execução de fundações),
 NBR 6484 (SPT), Boussinesq (1885) / Newmark (1935).
 """
 from __future__ import annotations
@@ -329,7 +329,7 @@ def acrescimo_tensao(fonte: str, q: float, a: float, b: float,
 @dataclass
 class Solo:
     """
-    Parâmetros de projeto do solo de apoio da sapata (NBR 6122:2019).
+    Parâmetros de projeto do solo de apoio da sapata (NBR 6122:2022).
 
     sigma_adm : tensão admissível [kPa] - obtida de prova de carga, métodos
                 semiempíricos ou teoria de capacidade de carga com FS >= 3.

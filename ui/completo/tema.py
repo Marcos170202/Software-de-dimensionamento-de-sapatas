@@ -78,6 +78,9 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     style.configure("TButton", background=FUNDO_CAMPO, foreground=TEXTO,
                      bordercolor=BORDA, padding=(8, 4))
     style.map("TButton", background=[("active", "#e3ecf7")])
+    # Botões das barras de desenho: largura do próprio texto (o 'clam' impõe um
+    # mínimo de 11 caracteres), para a barra caber na janela mínima.
+    style.configure("Barra.TButton", width=-5, padding=(8, 4))
     style.configure("Acento.TButton", background=DESTAQUE, foreground="#ffffff",
                      bordercolor=DESTAQUE, padding=(10, 5), font=FONTE_SECAO)
     style.map("Acento.TButton", background=[("active", "#1e78d6")])

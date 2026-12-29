@@ -1,6 +1,8 @@
 """Testes da janela em abas numeradas (`ui/completo/app.py`)."""
 from __future__ import annotations
 
+import re
+import zlib
 from unittest import mock
 
 import pytest
@@ -92,3 +94,77 @@ def test_exemplo_nao_apaga_dados_digitados_sem_perguntar(app):
         app._carregar_exemplo()
     pergunta.assert_called_once()
     assert app.formulario.v_fck.get() == "40"
+
+
+def _mostrar_abas_ate(widget) -> None:
+    """Seleciona, em cada notebook acima do widget, a aba que o contém."""
+    while widget.master is not None:
+        if widget.master.winfo_class() == "TNotebook":
+            widget.master.select(widget)
+        widget = widget.master
+
+
+def _larguras_das_abas(notebook) -> dict[str, int]:
+    larguras: dict[str, int] = {}
+    for x in range(notebook.winfo_width()):
+        try:
+            aba = notebook.tab(notebook.index(f"@{x},12"), "text")
+        except tk.TclError:
+            continue
+        larguras[aba] = larguras.get(aba, 0) + 1
+    return larguras
+
+
+@pytest.mark.parametrize("abertura", ["1180x700", "1360x860"])
+def test_nada_sai_cortado_na_janela_minima(abertura):
+    """Mede ANTES de alargar: a divisão guarda a proporção com que nasceu.
+    A referência é a janela larga, em que tudo cabe — não depende da fonte."""
+    from ui.completo.app import AppSapataCompleto
+    try:
+        app = AppSapataCompleto()
+    except tk.TclError:
+        pytest.skip("sem display")
+    try:
+        app.geometry(abertura)
+        app.update()
+        app._carregar_exemplo()
+        app._calcular()
+        app.update()
+        app.geometry("1180x700")
+        app.update()
+        assert app.winfo_width() == 1180
+        livros = (app.resultado.abas, app.visualizacao)
+        apertadas = [_larguras_das_abas(n) for n in livros]
+        for canvas in app.visualizacao._canvases():
+            barra = canvas.master.winfo_children()[0]
+            _mostrar_abas_ate(canvas)
+            app.update()
+            for item in barra.winfo_children():
+                if item.winfo_class() != "TSeparator":
+                    assert item.winfo_width() >= item.winfo_reqwidth(), (
+                        item.cget("text"))
+        app.geometry("1900x860")
+        app.update()
+        assert apertadas == [_larguras_das_abas(n) for n in livros]
+    finally:
+        app.destroy()
+
+
+def test_saidas_citam_a_nbr_6122_da_edicao_do_acervo(app, tmp_path):
+    """O acervo é a edição de 2022; a de 2019 não existe nele."""
+    from calc_core.sapata_isolada.pranchas import gerar_memorial_pdf
+    from ui.completo import resultado
+
+    app._carregar_exemplo()
+    app._calcular()
+    texto = app.resultado.texto_memorial.get("1.0", "end")
+    assert "ABNT NBR 6122:2022" in texto
+    assert "6122:2019" not in texto
+    pdf = tmp_path / "memorial.pdf"
+    gerar_memorial_pdf(str(pdf), app._sapata, app._resultado, app._modelo)
+    folhas = b"".join(zlib.decompress(s) for s in re.findall(
+        rb"stream\r?\n(.*?)\r?\nendstream", pdf.read_bytes(), re.DOTALL))
+    assert b"NBR 6118:2023 / NBR 6122:2022" in folhas
+    assert b"6122:2019" not in folhas
+    itens = [v for k, v in vars(resultado).items() if k.startswith("ITEM_")]
+    assert itens and not [i for i in itens if "6122:2019" in i]

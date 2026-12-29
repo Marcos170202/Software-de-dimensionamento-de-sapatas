@@ -2,7 +2,7 @@
 sapata.py
 ---------
 Dimensionamento geotécnico e estrutural de SAPATA ISOLADA conforme
-ABNT NBR 6118:2023 e ABNT NBR 6122:2019.
+ABNT NBR 6118:2023 e ABNT NBR 6122:2022.
 
 Roteiro implementado
 --------------------

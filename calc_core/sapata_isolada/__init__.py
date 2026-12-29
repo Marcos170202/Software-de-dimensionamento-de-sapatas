@@ -2,7 +2,7 @@
 sapata_isolada
 ==============
 Rotina de dimensionamento geotécnico e estrutural de sapatas isoladas
-conforme ABNT NBR 6118:2023 e ABNT NBR 6122:2019, com análise de recalques
+conforme ABNT NBR 6118:2023 e ABNT NBR 6122:2022, com análise de recalques
 em função do substrato.
 
 Uso mínimo

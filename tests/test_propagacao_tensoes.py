@@ -356,8 +356,8 @@ def test_delta_sigma_medio_usa_a_meia_altura_do_trecho_e_nao_da_camada_cheia():
     a = b = 2.0
     r = propagacao_em_profundidade(solo, a, b, 300.0, z_max=4.0)
     assert [c.nome for c in r.camadas] == ["Areia média", "Argila mole"]
-    assert [(c.z_topo, c.z_base) for c in r.camadas] == pytest.approx(
-        [(0.0, 1.5), (1.5, 4.0)], abs=1e-9)
+    assert [z for c in r.camadas for z in (c.z_topo, c.z_base)] == pytest.approx(
+        [0.0, 1.5, 1.5, 4.0], abs=1e-9)
 
     esperados = {0.75: r.camadas[0], 2.75: r.camadas[1]}
     for z_meio, c in esperados.items():

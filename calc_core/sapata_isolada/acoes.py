@@ -130,7 +130,7 @@ def gerar_combinacoes(casos: Iterable[CasoCarga],
     ELU normal (NBR 6118, eq. 11.3):
         Fd = gamma_g * Fgk + gamma_q * (Fq1k + sum(psi0j * Fqjk))
     ELS rara (eq. 11.6) - usada na verificação da tensão admissível do solo,
-    conforme prática consagrada e NBR 6122:2019, item 6.2:
+    conforme prática consagrada e NBR 6122:2022, item 6.2:
         Fd,ser = Fgk + Fq1k + sum(psi1j * Fqjk)
     ELS quase permanente (eq. 11.8) - usada na estimativa de recalques:
         Fd,ser = Fgk + sum(psi2j * Fqjk)

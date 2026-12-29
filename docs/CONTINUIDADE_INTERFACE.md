@@ -1,7 +1,8 @@
 # Continuidade: interface do escopo amplo (`ui/completo/`)
 
-Passagem de trabalho de 2026-12-28. Ramo: `claude/interface-sapata7`, criado a
-partir de `claude/sapata7-setup-xff4sb` (commit `802136e`).
+Passagem de trabalho de 2026-12-28, atualizada em 2026-12-29. O ramo
+`claude/interface-sapata7` foi incorporado a `claude/sapata7-setup-xff4sb`, onde
+o trabalho continua.
 
 ## O que o Marcos pediu
 
@@ -32,7 +33,17 @@ Defeitos anteriores corrigidos em `ui/completo/visualizacao.py`: modelo 3D
 enquadrado antes de o canvas ter tamanho; desenhos que não voltavam ao
 recalcular depois de abrir outro projeto (ids velhos no `PoolCanvas`).
 
-`calc_core/` e `ruleset.yaml` não foram alterados.
+Em 2026-12-29:
+
+- Citações "NBR 6122:2019" trocadas por 2022, conferidas no PDF do acervo:
+  rótulos da tela, memorial em texto, prancha do PDF e docstrings. Nos recalques
+  o item passou de "§6.2/§7" para "§6.2.2.2/§7.4". Em `calc_core/` só mudou
+  texto; nenhuma fórmula ou valor. A menção que resta em `geotecnia.py` conta a
+  história de uma função removida.
+- Na janela mínima (1180 px), abas e barras de botões dos desenhos cabem
+  inteiras (com teste).
+
+`ruleset.yaml` não foi alterado.
 
 ## O que falta
 
@@ -45,19 +56,17 @@ recalcular depois de abrir outro projeto (ids velhos no `PoolCanvas`).
    não inventar.**
 2. Testar no Windows. Até aqui só rodou em Linux, com Xvfb.
 3. Passar por A6 (GATE 2) e A7 (GATE 3). Esta mudança ainda não passou.
-4. "NBR 6122:2019" ainda é citada, e o acervo é a de 2022: nos rótulos de
-   `ui/completo/resultado.py`, no **memorial em texto** (`relatorio.py:58`), na
-   **prancha do PDF** (`pranchas.py:67`) e em docstrings de `calc_core/`.
-   Conferir os itens antes de trocar o ano.
-5. Na largura mínima (1180 px), os títulos das abas à direita saem cortados.
+4. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
+   varrida. Não trocar o ano sem conferir as combinações nela.
+5. Com a janela em 1360 × 860, a aba "Armaduras" corta o fim da Direção Y (não
+   tem rolagem) e o "Corte 2D" da reação do solo corta o segundo gráfico.
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: 900 passam, 1 falha.
-A falha, `test_delta_sigma_medio_usa_a_meia_altura_do_trecho_e_nao_da_camada_cheia`
-(`tests/test_propagacao_tensoes.py`), já existia antes: o pytest instalado
-recusa `pytest.approx` com tuplas aninhadas. Os testes novos estão em
-`tests/test_ui_abas_numeradas.py`.
+`xvfb-run -a pytest tests/`: 904 passam, nenhuma falha. A falha antiga de
+`tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
+`pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
+estão em `tests/test_ui_abas_numeradas.py`.
 
 ## Cuidados
 
@@ -72,4 +81,5 @@ recusa `pytest.approx` com tuplas aninhadas. Os testes novos estão em
 ## Prévia das telas
 
 `docs/previa_interface/index.html`: abrir no navegador. São capturas do
-programa com abas clicáveis; não calcula nada.
+programa com abas clicáveis; não calcula nada. São de 2026-12-28, anteriores aos
+ajustes do dia 29.

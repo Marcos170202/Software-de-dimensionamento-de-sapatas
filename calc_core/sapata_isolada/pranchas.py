@@ -64,7 +64,7 @@ def moldura(pdf: PDF, titulo: str, subtitulo: str, folha: str,
     pdf.texto(MARGEM + 4, A - MARGEM - 13.5, subtitulo, 8, CINZA)
     pdf.linha(MARGEM, A - MARGEM - 17, L - MARGEM, A - MARGEM - 17, 0.4, PRETO)
     pdf.texto(L - MARGEM - 4, A - MARGEM - 13.5,
-              "ABNT NBR 6118:2023 / NBR 6122:2019", 7, CINZA, ancora="se")
+              "ABNT NBR 6118:2023 / NBR 6122:2022", 7, CINZA, ancora="se")
 
 
 # =========================================================================== #

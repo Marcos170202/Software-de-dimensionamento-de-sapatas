@@ -22,7 +22,7 @@ from calc_core.sapata_isolada.sapata import (
 
 from . import tema
 
-ITEM_TENSOES = "NBR 6122:2019 §7.1/§7.6.1 — tensão admissível na base"
+ITEM_TENSOES = "NBR 6122:2022 §7.1/§7.6.1 — tensão admissível na base"
 ITEM_ESTABILIDADE = ("Deslizamento e tombamento — FS global = 1,5: prática "
                      "consagrada, SEM respaldo normativo direto. A NBR "
                      "6122:2022 §6.2.1.1.2 trata o assunto só por coeficientes "
@@ -32,7 +32,7 @@ ITEM_PUNCAO = ("NBR 6118:2023 §19.5.3.1 (C) · §19.5.3.2 (C') · "
                "§19.4.1 (cisalhamento como laje)")
 ITEM_ARMADURAS = ("NBR 6118:2023 §17.2.2 (flexão) · §19.3.3.2 (A_s,mín) · "
                    "§9.4.2.4 (ancoragem) · §22.6.3 (bielas, sapata rígida)")
-ITEM_RECALQUES = "NBR 6122:2019 §6.2/§7 — deslocamentos e sua verificação"
+ITEM_RECALQUES = "NBR 6122:2022 §6.2.2.2/§7.4 — deslocamentos e sua verificação"
 
 
 def _status(ok: bool) -> str:
@@ -136,7 +136,9 @@ class PainelResultado(ttk.Frame):
 
         # `app.py` insere o painel de desenhos à esquerda deste divisor.
         self.divisor = ttk.PanedWindow(self, orient="horizontal")
-        notebook = ttk.Notebook(self.divisor)
+        # Largura pedida: sem ela os desenhos tomam o espaço e, na janela
+        # mínima, os títulos destas abas saem cortados.
+        notebook = ttk.Notebook(self.divisor, width=450)
         self.divisor.add(notebook, weight=1)
         self.abas = notebook
         self._montar_aba_utilizacao(notebook)

@@ -1,6 +1,6 @@
 # SAPATA-7 — Dimensionamento estrutural e geotécnico de sapatas
 
-## Trabalho em andamento: interface (ramo `claude/interface-sapata7`)
+## Trabalho em andamento: interface (ramo `claude/sapata7-setup-xff4sb`)
 
 Quando o usuário pedir para continuar a interface, leia primeiro
 `docs/CONTINUIDADE_INTERFACE.md`: diz o que foi pedido, o que está pronto e o

@@ -55,7 +55,7 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
     regional chegue ao MEMORIAL, não só à tela do diálogo."""
     L: list[str] = []
     L.append(_titulo("Memorial de cálculo - Sapata isolada"))
-    L.append("Normas: ABNT NBR 6118:2023 e ABNT NBR 6122:2019")
+    L.append("Normas: ABNT NBR 6118:2023 e ABNT NBR 6122:2022")
     if res.modo_verificacao:
         L.append("MODO VERIFICAÇÃO: geometria imposta pelo projetista — a rotina "
                  "não alterou dimensões.")
