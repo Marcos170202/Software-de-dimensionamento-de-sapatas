@@ -1,7 +1,7 @@
 """
 formulario.py
 -------------
-Coluna esquerda: coleta de entrada.
+Abas 1 a 4 da janela: coleta de entrada.
 
 Restrição de a3-interface.md: esta tela não calcula nada. Cada método
 `ler_*` só instancia os objetos de entrada de `calc_core.sapata_isolada`
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from tkinter import messagebox, ttk
 
@@ -220,11 +221,13 @@ class DialogoCamada(tk.Toplevel):
         self.destroy()
 
 
-class PainelEntrada(ttk.Frame):
-    """Coluna esquerda: formulário derivado dos objetos de entrada do núcleo."""
+class PainelEntrada(ttk.Notebook):
+    """Abas 1 a 4: formulário derivado dos objetos de entrada do núcleo."""
+
+    _avisar_alteracao: Callable[[], None] | None = None
 
     def __init__(self, master: tk.Misc) -> None:
-        super().__init__(master, style="Painel.TFrame")
+        super().__init__(master, style="Principal.TNotebook")
         self._camadas: list[Camada] = []
         self._arm: dict[str, dict] = {}
         self._preenchendo_sigma_adm_calculado = False
@@ -246,39 +249,72 @@ class PainelEntrada(ttk.Frame):
         `_ao_editar_solo_derivado`, disparada pelos `.set()` de v_gamma_
         solo/v_phi_solo/v_coesao dentro de `preencher_solo`) tem de correr
         normalmente."""
-        self._montar_scroll()
+        self._montar_abas()
 
     # ------------------------------------------------------------- estrutura
-    def _montar_scroll(self) -> None:
-        canvas = tk.Canvas(self, bg=tema.FUNDO_PAINEL, highlightthickness=0)
-        barra = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        self.interior = ttk.Frame(canvas, style="Painel.TFrame")
+    def _montar_abas(self) -> None:
+        geometria = self._pagina("1. Geometria e materiais", 3)
+        self._secao_pilar(geometria, 0, 0)
+        self._secao_materiais(geometria, 0, 1)
+        self._secao_geometria(geometria, 0, 2)
+        self._secao_croqui(geometria, 1)
 
-        janela = canvas.create_window((0, 0), window=self.interior, anchor="nw")
-        self.interior.bind(
-            "<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(janela, width=e.width))
+        cargas = self._pagina("2. Cargas", 1)
+        self._secao_acoes(cargas, 0)
+
+        solo = self._pagina("3. Solo", 2)
+        self._secao_solo(solo, 0)
+
+        armaduras = self._pagina("4. Armaduras e modelo", 1)
+        self._secao_armaduras(armaduras, 0)
+        self._secao_opcoes(armaduras, 1)
+
+    def _pagina(self, titulo: str, colunas: int) -> ttk.Frame:
+        """Uma aba com rolagem vertical (só aparece se faltar altura)."""
+        aba = ttk.Frame(self, style="Painel.TFrame")
+        self.add(aba, text=titulo)
+        canvas = tk.Canvas(aba, bg=tema.FUNDO_PAINEL, highlightthickness=0)
+        barra = ttk.Scrollbar(aba, orient="vertical", command=canvas.yview)
+        interior = ttk.Frame(canvas, style="Painel.TFrame", padding=(8, 6))
+        janela = canvas.create_window((0, 0), window=interior, anchor="nw")
+
+        def ajustar(_evento: tk.Event | None = None) -> None:
+            canvas.itemconfigure(janela, width=canvas.winfo_width())
+            canvas.configure(scrollregion=canvas.bbox("all"))
+            if interior.winfo_reqheight() > canvas.winfo_height():
+                barra.pack(side="right", fill="y", before=canvas)
+            else:
+                canvas.yview_moveto(0)
+                barra.pack_forget()
+
+        def rolar(evento: tk.Event) -> None:
+            if interior.winfo_reqheight() > canvas.winfo_height():
+                canvas.yview_scroll(-1 if evento.delta > 0 else 1, "units")
+
+        interior.bind("<Configure>", ajustar)
+        canvas.bind("<Configure>", ajustar)
         canvas.configure(yscrollcommand=barra.set)
-
-        def _roda(evento):
-            canvas.yview_scroll(-1 if evento.delta > 0 else 1, "units")
-
-        canvas.bind("<Enter>", lambda e: canvas.bind_all("<MouseWheel>", _roda))
+        canvas.bind("<Enter>", lambda e: canvas.bind_all("<MouseWheel>", rolar))
         canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
-
         canvas.pack(side="left", fill="both", expand=True)
-        barra.pack(side="right", fill="y")
+        for c in range(colunas):
+            interior.columnconfigure(c, weight=1, uniform="secoes")
+        return interior
 
-        self._montar_secoes(self.interior)
+    # ---------------------------------------------------- aviso de alteração
+    def ao_alterar(self, aviso: Callable[[], None]) -> None:
+        """Chama `aviso()` sempre que qualquer campo do formulário mudar."""
+        def variaveis(obj: object) -> Iterator[tk.Variable]:
+            if isinstance(obj, tk.Variable):
+                yield obj
+            elif isinstance(obj, dict):
+                for valor in obj.values():
+                    yield from variaveis(valor)
 
-    def _montar_secoes(self, pai: ttk.Frame) -> None:
-        pai.columnconfigure(0, weight=1)
-        construtores = (self._secao_pilar, self._secao_materiais,
-                        self._secao_acoes, self._secao_solo,
-                        self._secao_geometria, self._secao_armaduras,
-                        self._secao_opcoes)
-        for linha, construtor in enumerate(construtores):
-            construtor(pai, linha)
+        for atributo in list(vars(self).values()):
+            for var in variaveis(atributo):
+                var.trace_add("write", lambda *_: aviso())
+        self._avisar_alteracao = aviso
 
     # ------------------------------------------------------------- utilidades
     def _campo(self, parent: ttk.Frame, row: int, rotulo: str, padrao: str = "",
@@ -307,9 +343,9 @@ class PainelEntrada(ttk.Frame):
         return var
 
     # ------------------------------------------------------------------ pilar
-    def _secao_pilar(self, pai: ttk.Frame, row: int) -> None:
+    def _secao_pilar(self, pai: ttk.Frame, row: int, col: int) -> None:
         f = ttk.LabelFrame(pai, text="Pilar")
-        f.grid(row=row, column=0, sticky="ew", padx=8, pady=(8, 4))
+        f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
         self.v_ap = self._campo(f, 0, "a_p — direção X [m]", "0.20")
         self.v_bp = self._campo(f, 1, "b_p — direção Y [m]", "0.50")
         self.v_phi_arranque = self._campo(f, 2, "Ø arranque [mm]", "16")
@@ -333,55 +369,126 @@ class PainelEntrada(ttk.Frame):
         self.winfo_toplevel()._abrir_janela_pilarete()
 
     # -------------------------------------------------------------- materiais
-    def _secao_materiais(self, pai: ttk.Frame, row: int) -> None:
+    def _secao_materiais(self, pai: ttk.Frame, row: int, col: int) -> None:
         f = ttk.LabelFrame(pai, text="Materiais")
-        f.grid(row=row, column=0, sticky="ew", padx=8, pady=4)
+        f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
         self.v_fck = self._campo(f, 0, "f_ck [MPa]", "30")
         self.v_fyk = self._combo(f, 1, "f_yk [MPa]", CATEGORIAS_FYK, "500")
         self.v_agregado = self._combo(f, 2, "Agregado graúdo", AGREGADOS, "granito")
         self.v_cobrimento = self._campo(f, 3, "Cobrimento [cm]", "4.5")
 
     # ------------------------------------------------------------------ ações
-    def _grupo_esforcos(self, pai: ttk.Frame, row: int, prefixo: str) -> dict:
-        vs = {}
-        rotulos = (("N", "kN"), ("Mx", "kN·m"), ("My", "kN·m"),
-                   ("Hx", "kN"), ("Hy", "kN"))
-        for i, (chave, unid) in enumerate(rotulos):
-            vs[chave] = self._campo(pai, row + i, f"{chave} [{unid}]", "0")
-        return vs
-
     def _secao_acoes(self, pai: ttk.Frame, row: int) -> None:
-        f = ttk.LabelFrame(pai, text="Ações (por caso de carga)")
-        f.grid(row=row, column=0, sticky="ew", padx=8, pady=4)
+        f = ttk.LabelFrame(pai, text="Ações características no topo da sapata, "
+                                     "por caso de carga")
+        f.grid(row=row, column=0, sticky="new", padx=8, pady=8)
+        esforcos = (("N", "kN"), ("Mx", "kN·m"), ("My", "kN·m"),
+                    ("Hx", "kN"), ("Hy", "kN"))
+        ttk.Label(f, text="Caso de carga", style="Secao.TLabel").grid(
+            row=0, column=0, sticky="w", padx=12, pady=(10, 4))
+        for i, (chave, unid) in enumerate(esforcos, start=1):
+            f.columnconfigure(i, weight=1, uniform="esforcos")
+            ttk.Label(f, text=f"{chave} [{unid}]", style="Secao.TLabel").grid(
+                row=0, column=i, sticky="w", padx=6, pady=(10, 4))
+
+        def linha(r: int) -> dict:
+            vs = {}
+            for i, (chave, _unid) in enumerate(esforcos, start=1):
+                vs[chave] = tk.StringVar(value="0")
+                ttk.Entry(f, textvariable=vs[chave], width=10).grid(
+                    row=r, column=i, sticky="ew", padx=6, pady=6)
+            return vs
 
         ttk.Label(f, text="Permanente (G) — sempre incluída",
-                  style="Secao.TLabel").grid(row=0, column=0, columnspan=2,
-                                              sticky="w", padx=8, pady=(4, 2))
-        self.v_G = self._grupo_esforcos(f, 1, "G")
+                  style="Painel.TLabel").grid(row=1, column=0, sticky="w",
+                                              padx=12)
+        self.v_G = linha(1)
         self.v_G["N"].set("600")
         self.v_G["Mx"].set("15")
         self.v_G["My"].set("8")
 
-        r = 6
         self.usar_q = tk.BooleanVar(value=True)
         ttk.Checkbutton(f, text="Acidental (Q)", variable=self.usar_q).grid(
-            row=r, column=0, columnspan=2, sticky="w", padx=8, pady=(8, 2))
-        self.v_Q = self._grupo_esforcos(f, r + 1, "Q")
+            row=2, column=0, sticky="w", padx=12)
+        self.v_Q = linha(2)
         self.v_Q["N"].set("180")
         self.v_Q["Mx"].set("6")
 
-        r = r + 6
         self.usar_w = tk.BooleanVar(value=False)
-        ttk.Checkbutton(f, text="Vento (W, reversível)", variable=self.usar_w).grid(
-            row=r, column=0, columnspan=2, sticky="w", padx=8, pady=(8, 2))
-        self.v_W = self._grupo_esforcos(f, r + 1, "W")
+        ttk.Checkbutton(f, text="Vento (W, reversível)",
+                        variable=self.usar_w).grid(row=3, column=0, sticky="w",
+                                                   padx=12)
+        self.v_W = linha(3)
         self.v_W["My"].set("45")
         self.v_W["Hx"].set("18")
 
+        ttk.Label(f, text="Só entram no cálculo os casos marcados. As "
+                          "combinações são montadas pelo núcleo ao dimensionar.",
+                  style="PainelFraco.TLabel").grid(
+            row=4, column=0, columnspan=6, sticky="w", padx=12, pady=(6, 12))
+
+    # ----------------------------------------------------------------- croqui
+    def _secao_croqui(self, pai: ttk.Frame, row: int) -> None:
+        f = ttk.LabelFrame(pai, text="Croqui em planta (o que foi digitado)")
+        f.grid(row=row, column=0, columnspan=3, sticky="nsew", padx=8, pady=8)
+        self.croqui = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=290,
+                                highlightthickness=0)
+        self.croqui.pack(fill="both", expand=True, padx=8, pady=8)
+        self.croqui.bind("<Configure>", self._desenhar_croqui)
+        for var in (self.v_ap, self.v_bp, self.v_geo_a, self.v_geo_b,
+                    self.modo_verificacao):
+            var.trace_add("write", self._desenhar_croqui)
+
+    def _desenhar_croqui(self, *_args) -> None:
+        """Desenha pilar e sapata imposta em escala, com os textos digitados.
+        A única conta é a de escala de tela; nada volta para o núcleo."""
+        c = self.croqui
+        c.delete("all")
+        larg, alt = c.winfo_width(), c.winfo_height()
+
+        def dims(vx: tk.StringVar, vy: tk.StringVar) -> tuple[float, float] | None:
+            x, y = _hf_valido(vx.get()), _hf_valido(vy.get())
+            return (x, y) if x and y else None
+
+        pilar = dims(self.v_ap, self.v_bp)
+        sapata = (dims(self.v_geo_a, self.v_geo_b)
+                  if self.modo_verificacao.get() else None)
+        if pilar is None or larg < 50:
+            c.create_text(larg / 2, alt / 2, fill=tema.TEXTO_FRACO,
+                          text="Informe a_p e b_p do pilar para ver o croqui.")
+            return
+        maior_x = max(pilar[0], sapata[0] if sapata else 0.0)
+        maior_y = max(pilar[1], sapata[1] if sapata else 0.0)
+        escala = min((larg - 260) / maior_x, (alt - 110) / maior_y)
+        cx, cy = larg / 2, alt / 2
+
+        def ret(d: tuple[float, float], fundo: str, borda: str, rot_x: str,
+                rot_y: str) -> None:
+            dx, dy = d[0] * escala / 2, d[1] * escala / 2
+            c.create_rectangle(cx - dx, cy - dy, cx + dx, cy + dy, fill=fundo,
+                               outline=borda, width=2)
+            c.create_text(cx, cy + dy + 14, text=rot_x, fill=borda)
+            c.create_text(cx + dx + 8, cy, text=rot_y, fill=borda, anchor="w")
+
+        if sapata:
+            ret(sapata, "#e8f0fa", tema.DESTAQUE,
+                f"a = {self.v_geo_a.get()} m", f"b = {self.v_geo_b.get()} m")
+        ret(pilar, "#9e9e9e", tema.TEXTO, f"a_p = {self.v_ap.get()} m",
+            f"b_p = {self.v_bp.get()} m")
+        ox, oy = 30, alt - 30
+        c.create_line(ox, oy, ox + 45, oy, arrow="last", fill=tema.VERMELHO, width=2)
+        c.create_line(ox, oy, ox, oy - 45, arrow="last", fill=tema.VERDE, width=2)
+        c.create_text(ox + 55, oy, text="X", fill=tema.VERMELHO)
+        c.create_text(ox, oy - 55, text="Y", fill=tema.VERDE)
+        if not sapata:
+            c.create_text(larg / 2, 14, fill=tema.TEXTO_FRACO,
+                          text="A sapata será dimensionada pelo programa; o "
+                               "resultado aparece na aba 5.")
+
     # -------------------------------------------------------------------- solo
     def _secao_solo(self, pai: ttk.Frame, row: int) -> None:
-        f = ttk.LabelFrame(pai, text="Solo de apoio")
-        f.grid(row=row, column=0, sticky="ew", padx=8, pady=4)
+        f = ttk.LabelFrame(pai, text="Solo na cota da base")
+        f.grid(row=row, column=0, sticky="nsew", padx=8, pady=8)
         self.v_sigma_adm = self._campo(f, 0, "σ_adm [kPa]", "250")
         # REQ-UI-SIGMA-01, metade "na tela principal" (a outra metade, no
         # memorial exportado, já existia — ver `_atualizar_rotulo_sigma_
@@ -391,9 +498,9 @@ class PainelEntrada(ttk.Frame):
         # do GATE 2, rodada 3).
         self.lbl_sigma_adm_elu = ttk.Label(
             f, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
-            wraplength=250, justify="left")
-        self.lbl_sigma_adm_elu.grid(row=0, column=3, sticky="w", padx=(4, 8),
-                                     pady=2)
+            wraplength=520, justify="left")
+        self.lbl_sigma_adm_elu.grid(row=10, column=0, columnspan=3, sticky="w",
+                                     padx=8, pady=2)
         # D-02 do GATE 2, rodada 3: `ultimo_sigma_adm_calculado` só pode
         # rotular o memorial (ROTULO_ELU/ROTULO_FONTE_NAO_NORMATIVA) se
         # `v_sigma_adm` ainda for EXATAMENTE o que o diálogo calculou — o
@@ -435,7 +542,7 @@ class PainelEntrada(ttk.Frame):
         self.lbl_solo_derivado = ttk.Label(
             f, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
             wraplength=440, justify="left")
-        self.lbl_solo_derivado.grid(row=6, column=0, columnspan=2,
+        self.lbl_solo_derivado.grid(row=6, column=0, columnspan=3,
                                      sticky="w", padx=8, pady=(2, 2))
         # GATILHOS, lista FECHADA (REQ-UI-CAMADA-01): as duas cotas que
         # decidem qual camada vale disparam a derivação...
@@ -455,19 +562,24 @@ class PainelEntrada(ttk.Frame):
                           "\"Calcular σ_adm a partir de SPT...\": o botão só "
                           "PREENCHE este campo, nunca o trava.",
                   style="PainelFraco.TLabel",
-                  wraplength=260, justify="left").grid(
-            row=7, column=0, columnspan=2, sticky="w", padx=8, pady=(2, 6))
+                  wraplength=520, justify="left").grid(
+            row=7, column=0, columnspan=3, sticky="w", padx=8, pady=(2, 6))
 
-        cam = ttk.LabelFrame(f, text="Perfil em camadas (opcional — recalques)")
-        cam.grid(row=8, column=0, columnspan=2, sticky="ew", padx=6, pady=(0, 6))
+        cam = ttk.LabelFrame(pai, text="Perfil em camadas, de cima para baixo "
+                                       "(opcional — habilita recalques)")
+        cam.grid(row=row, column=1, sticky="nsew", padx=8, pady=8)
         cam.columnconfigure(0, weight=1)
-        cols = ("nome", "espessura", "tipo")
+        cam.rowconfigure(0, weight=1)
+        cols = ("nome", "espessura", "tipo", "gamma_nat", "gamma_sat", "phi",
+                "coesao", "nspt")
         self.tree_camadas = ttk.Treeview(cam, columns=cols, show="headings",
-                                          height=4)
-        for c, rot, larg in zip(cols, ("Nome", "e [m]", "Tipo"), (90, 55, 78)):
+                                          height=12)
+        rotulos = ("Nome", "e [m]", "Tipo", "γ nat", "γ sat", "φ' [°]",
+                   "c' [kPa]", "N_SPT")
+        for c, rot, larg in zip(cols, rotulos, (130, 55, 80, 55, 55, 55, 65, 60)):
             self.tree_camadas.heading(c, text=rot)
             self.tree_camadas.column(c, width=larg, anchor="w")
-        self.tree_camadas.grid(row=0, column=0, sticky="ew", padx=6, pady=(6, 2))
+        self.tree_camadas.grid(row=0, column=0, sticky="nsew", padx=6, pady=(6, 2))
         # Duplo-clique numa linha edita a camada daquela posição (padrão
         # usual de Treeview no Tk); o botão "editar" cobre o mesmo caminho
         # para quem prefere/precisa de mouse sem duplo-clique (acessibilidade
@@ -476,11 +588,11 @@ class PainelEntrada(ttk.Frame):
         self.tree_camadas.bind("<Double-1>", self._editar_camada)
         botoes = ttk.Frame(cam)
         botoes.grid(row=1, column=0, sticky="w", padx=6, pady=(0, 6))
-        ttk.Button(botoes, text="+ camada", command=self._adicionar_camada).pack(
+        ttk.Button(botoes, text="+ adicionar camada", command=self._adicionar_camada).pack(
             side="left", padx=(0, 4))
-        ttk.Button(botoes, text="editar", command=self._editar_camada).pack(
+        ttk.Button(botoes, text="editar selecionada", command=self._editar_camada).pack(
             side="left", padx=(0, 4))
-        ttk.Button(botoes, text="- remover", command=self._remover_camada).pack(
+        ttk.Button(botoes, text="- remover selecionada", command=self._remover_camada).pack(
             side="left")
 
         expansivo_colapsivel = ttk.Frame(f)
@@ -769,12 +881,17 @@ class PainelEntrada(ttk.Frame):
         self.tree_camadas.delete(*self.tree_camadas.get_children())
         for c in self._camadas:
             self.tree_camadas.insert(
-                "", "end", values=(c.nome, f"{c.espessura:.2f}", c.tipo.value))
+                "", "end", values=(
+                    c.nome, f"{c.espessura:.2f}", c.tipo.value,
+                    f"{c.gamma_nat:g}", f"{c.gamma_sat:g}", f"{c.phi:g}",
+                    f"{c.coesao:g}", "—" if c.nspt is None else f"{c.nspt:g}"))
+        if self._avisar_alteracao is not None:
+            self._avisar_alteracao()
 
     # -------------------------------------------------------------- geometria
-    def _secao_geometria(self, pai: ttk.Frame, row: int) -> None:
+    def _secao_geometria(self, pai: ttk.Frame, row: int, col: int) -> None:
         f = ttk.LabelFrame(pai, text="Geometria da sapata")
-        f.grid(row=row, column=0, sticky="ew", padx=8, pady=4)
+        f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
         self.modo_verificacao = tk.BooleanVar(value=False)
         ttk.Checkbutton(f, text="Definir eu mesmo (modo verificação)",
                         variable=self.modo_verificacao,

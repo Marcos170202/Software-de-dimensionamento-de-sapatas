@@ -29,9 +29,9 @@ if __package__ in (None, ""):
 from calc_core.sapata_isolada.acoes import gerar_combinacoes
 from calc_core.sapata_isolada.geotecnia import PerfilGeotecnico
 from calc_core.sapata_isolada.pranchas import gerar_memorial_pdf
-from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
+from calc_core.sapata_isolada.sapata import OpcoesProjeto, ResultadoSapata, Sapata
 
-from . import avisos, projeto, tema
+from . import avisos, exemplo, projeto, tema
 from .formulario import PainelEntrada, _camada_e_abaixo_na, _hf_valido
 from .janela_pilarete import JanelaPilarete
 from .modelo import construir_modelo_visual
@@ -106,13 +106,14 @@ class AppSapataCompleto(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(f"SAPATA-7 — {TITULO} (escopo amplo)")
-        self.geometry("1600x960")
-        self.minsize(1180, 760)
+        self.geometry("1360x860")
+        self.minsize(1180, 700)
         tema.aplicar_tema(self)
 
         self._sapata: Sapata | None = None
         self._resultado: ResultadoSapata | None = None
         self._modelo: dict | None = None
+        self._entrada_editada = False
         self._proveniencia_sigma_adm: dict | None = None
         """Snapshot de `PainelEntrada.ultimo_sigma_adm_calculado` no momento
         do último `_calcular()` — ver ali e D-02 do GATE 2, rodada 3."""
@@ -120,8 +121,9 @@ class AppSapataCompleto(tk.Tk):
         self._montar_menu()
         self._montar_topo()
         self._montar_banner()
-        self._montar_corpo()
         self._montar_status()
+        self._montar_corpo()
+        self.formulario.pack(side="top", fill="both", expand=True, padx=6)
 
         self.bind("<F5>", lambda evento: self._calcular())
 
@@ -176,13 +178,13 @@ class AppSapataCompleto(tk.Tk):
 
         vista = tk.Menu(barra, tearoff=0)
         vista.add_command(label="Modelo 3D",
-                          command=lambda: self.visualizacao.select(0))
+                          command=lambda: self._mostrar_desenho(0))
         vista.add_command(label="Momentos",
-                          command=lambda: self.visualizacao.select(1))
+                          command=lambda: self._mostrar_desenho(1))
         vista.add_command(label="Reação do solo",
-                          command=lambda: self.visualizacao.select(2))
+                          command=lambda: self._mostrar_desenho(2))
         vista.add_command(label="Perfil geológico",
-                          command=lambda: self.visualizacao.select(3))
+                          command=lambda: self._mostrar_desenho(3))
         barra.add_cascade(label="Vista", menu=vista)
 
         ajuda = tk.Menu(barra, tearoff=0)
@@ -205,20 +207,26 @@ class AppSapataCompleto(tk.Tk):
 
     # ------------------------------------------------------------------ topo
     def _montar_topo(self) -> None:
-        topo = ttk.Frame(self, style="Painel.TFrame")
+        topo = ttk.Frame(self, padding=(8, 6))
         topo.pack(side="top", fill="x")
-        esquerda = ttk.Frame(topo, style="Painel.TFrame")
-        esquerda.pack(side="left", padx=14, pady=8)
-        ttk.Label(esquerda, text=TITULO, style="Titulo.TLabel").pack(anchor="w")
-        ttk.Label(esquerda, text=SUBTITULO, style="Subtitulo.TLabel").pack(
-            anchor="w")
-
-        direita = ttk.Frame(topo, style="Painel.TFrame")
-        direita.pack(side="right", padx=14, pady=8)
-        ttk.Button(direita, text="Exportar PDF", style="Pdf.TButton",
-                  command=self._exportar_pdf).pack(side="right", padx=(8, 0))
-        ttk.Button(direita, text="Calcular (F5)", style="Acento.TButton",
-                  command=self._calcular).pack(side="right")
+        ttk.Button(topo, text="Carregar exemplo",
+                   command=self._carregar_exemplo).pack(side="left")
+        ttk.Button(topo, text="Dimensionar sapata (F5)", style="Acento.TButton",
+                   command=self._calcular).pack(side="left", padx=6)
+        ttk.Separator(topo, orient="vertical").pack(side="left", fill="y",
+                                                    padx=6)
+        ttk.Button(topo, text="Abrir projeto",
+                   command=self._abrir_projeto).pack(side="left", padx=(0, 4))
+        ttk.Button(topo, text="Salvar projeto",
+                   command=self._salvar_projeto).pack(side="left")
+        ttk.Separator(topo, orient="vertical").pack(side="left", fill="y",
+                                                    padx=6)
+        ttk.Button(topo, text="Exportar memorial (PDF)",
+                   command=self._exportar_pdf).pack(side="left", padx=(0, 4))
+        ttk.Button(topo, text="Exportar Excel",
+                   command=self._exportar_excel).pack(side="left")
+        ttk.Label(topo, text=SUBTITULO, style="Subtitulo.TLabel").pack(
+            side="right", padx=6)
 
     def _montar_banner(self) -> None:
         banner = ttk.Label(self, text=AVISO_BANNER, style="Banner.TLabel",
@@ -233,16 +241,43 @@ class AppSapataCompleto(tk.Tk):
 
     # ------------------------------------------------------------------ corpo
     def _montar_corpo(self) -> None:
-        paned = ttk.PanedWindow(self, orient="horizontal")
-        paned.pack(side="top", fill="both", expand=True)
+        """Abas numeradas, na ordem de trabalho: 1 a 4 são o formulário e a
+        5 mostra desenhos e verificações lado a lado."""
+        self.formulario = PainelEntrada(self)
+        self.resultado = PainelResultado(self.formulario)
+        self.formulario.add(self.resultado, text="5. Resultados")
+        self.visualizacao = PainelVisualizacao(self.resultado.divisor)
+        self.resultado.divisor.insert(0, self.visualizacao, weight=1)
+        self.resultado.limpar("Preencha as abas 1 a 4 e clique em "
+                              "Dimensionar sapata (F5).")
+        self.formulario.ao_alterar(self._ao_alterar_entrada)
 
-        self.formulario = PainelEntrada(paned)
-        self.visualizacao = PainelVisualizacao(paned)
-        self.resultado = PainelResultado(paned)
+    def _ao_alterar_entrada(self) -> None:
+        self._entrada_editada = True
+        if self._resultado is not None:
+            self.resultado.marcar_obsoleto()
 
-        paned.add(self.formulario, weight=0)
-        paned.add(self.visualizacao, weight=3)
-        paned.add(self.resultado, weight=2)
+    def _mostrar_desenho(self, indice: int) -> None:
+        self.formulario.select(self.resultado)
+        self.visualizacao.select(indice)
+
+    def _carregar_exemplo(self) -> None:
+        if self._entrada_editada and not messagebox.askyesno(
+                "Carregar exemplo",
+                "Isto substitui os dados que estão na tela. Continuar?"):
+            return
+        pilar, solo, concreto, aco, cobrimento, casos = exemplo.dados()
+        self.formulario.preencher_casos(casos)
+        self.formulario.preencher_pilar(pilar)
+        self.formulario.preencher_solo(solo)
+        self.formulario.preencher_materiais(concreto, aco, cobrimento)
+        self.formulario.preencher_opcoes(OpcoesProjeto())
+        self.formulario.solo_expansivo.set(False)
+        self.formulario.solo_colapsivel.set(False)
+        self._invalidar_resultado(
+            "Exemplo carregado — clique em Dimensionar sapata (F5).")
+        self.formulario.select(0)
+        self._entrada_editada = False
 
     # -------------------------------------------------- pilarete de concreto
     def _abrir_janela_pilarete(self) -> None:
@@ -312,6 +347,10 @@ class AppSapataCompleto(tk.Tk):
         if not resultado.modo_verificacao:
             self.formulario.registrar_resultado_automatico(resultado)
 
+        # A aba precisa estar visível e medida antes de desenhar: os
+        # desenhos se enquadram pelo tamanho atual do canvas.
+        self.formulario.select(self.resultado)
+        self.update_idletasks()
         self.visualizacao.atualizar(sapata, resultado, self._modelo)
         self.resultado.atualizar(sapata, resultado, self._proveniencia_sigma_adm)
         self._atualizar_status(sapata, resultado)

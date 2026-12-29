@@ -1,7 +1,7 @@
 """
 visualizacao.py
 ----------------
-Coluna central: as quatro abas de desenho. Todo o desenho vem pronto do
+Lado esquerdo da aba Resultados: as quatro abas de desenho. Todo o desenho vem pronto do
 núcleo (`calc_core.sapata_isolada.visual2d`/`visual3d`/`visual3d_momentos`);
 este módulo só instancia os widgets, alimenta com `definir_modelo`/`definir`
 e liga os botões de vista/camada aos métodos que esses widgets já expõem
@@ -39,7 +39,7 @@ def _barra_ferramentas(pai: ttk.Frame) -> ttk.Frame:
 
 
 def _canvas(pai: ttk.Frame) -> tk.Canvas:
-    c = tk.Canvas(pai, bg=tema.FUNDO, highlightthickness=0)
+    c = tk.Canvas(pai, bg=tema.FUNDO_DESENHO, highlightthickness=0)
     c.pack(side="top", fill="both", expand=True, padx=4, pady=(0, 4))
     return c
 
@@ -73,6 +73,15 @@ class AbaModelo3D(ttk.Frame):
 
         canvas = _canvas(self)
         self.visualizador = Visualizador3D(canvas)
+        # O visualizador só redesenha no <Configure>, sem refazer o
+        # enquadramento: calculado antes de o canvas ter tamanho, o modelo
+        # ficava minúsculo no meio da tela.
+        canvas.bind("<Configure>", self._reenquadrar, add="+")
+
+    def _reenquadrar(self, _evento: tk.Event) -> None:
+        if self.visualizador.modelo:
+            self.visualizador.enquadrar()
+            self.visualizador.desenhar()
 
     def atualizar(self, modelo: dict) -> None:
         self.visualizador.definir_modelo(modelo)
@@ -309,7 +318,7 @@ class AbaPerfilGeologico(ttk.Frame):
 
 
 class PainelVisualizacao(ttk.Notebook):
-    """Coluna central: as quatro abas de desenho."""
+    """Metade esquerda da aba Resultados: as quatro abas de desenho."""
 
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master)
@@ -321,8 +330,14 @@ class PainelVisualizacao(ttk.Notebook):
         self.add(self.aba_momentos, text="Momentos")
         self.add(self.aba_reacao, text="Reação do solo")
         self.add(self.aba_perfil, text="Perfil geológico")
+        self._coberturas: list[tk.Label] = []
 
     def atualizar(self, sapata: Sapata, res: ResultadoSapata, modelo: dict) -> None:
+        for cobertura in self._coberturas:
+            cobertura.destroy()
+        self._coberturas.clear()
+        for canvas in self._canvases():
+            canvas.delete("aviso")
         self.aba_3d.atualizar(modelo)
         campo, campo_grelha = _campos_momento(sapata, res)
         self.aba_momentos.atualizar(sapata, res, modelo, campo, campo_grelha)
@@ -357,15 +372,36 @@ class PainelVisualizacao(ttk.Notebook):
         têm no Canvas (`delete("all")` — a mesma operação que cada widget já
         faz no início do próprio `definir`/`definir_modelo`, ver
         `calc_core.sapata_isolada.visual2d`/`visual3d`) e escreve a mensagem
-        no centro de cada um."""
+        no centro de cada um.
+
+        Dois cuidados: os widgets com `PoolCanvas` guardam os ids dos itens,
+        então é o pool que tem de se limpar — com um `delete("all")` direto
+        ele seguia atualizando itens inexistentes e nenhum desenho voltava
+        no cálculo seguinte. E todo widget redesenha o último modelo no
+        `<Configure>`; a cobertura impede que a sapata antiga reapareça ao
+        trocar de aba ou redimensionar."""
+        for pintor in (self.aba_3d.visualizador, self.aba_momentos.mapa2d,
+                       self.aba_momentos.superficie3d, self.aba_reacao.painel,
+                       self.aba_reacao.superficie3d, self.aba_perfil.painel):
+            pool = getattr(pintor, "pool", None)
+            if pool is not None:
+                pool.limpar()
+        for cobertura in self._coberturas:
+            cobertura.destroy()
+        self._coberturas.clear()
         for canvas in self._canvases():
             canvas.delete("all")
+            cobertura = tk.Label(canvas, text=mensagem, bg=tema.FUNDO_DESENHO,
+                                 fg=tema.TEXTO_DESENHO, wraplength=420,
+                                 font=("Segoe UI", 10))
+            cobertura.place(x=0, y=0, relwidth=1, relheight=1)
+            self._coberturas.append(cobertura)
             largura = max(canvas.winfo_width(), 200)
             altura = max(canvas.winfo_height(), 80)
             canvas.create_text(
-                largura / 2, altura / 2, text=mensagem, fill=tema.TEXTO_FRACO,
+                largura / 2, altura / 2, text=mensagem, fill=tema.TEXTO_DESENHO,
                 width=max(largura - 40, 120), justify="center",
-                font=("Segoe UI", 10))
+                font=("Segoe UI", 10), tags="aviso")
 
 
 def _campos_momento(sapata: Sapata, res: ResultadoSapata

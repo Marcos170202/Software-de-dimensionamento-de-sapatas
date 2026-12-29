@@ -1,7 +1,7 @@
 """
 resultado.py
 ------------
-Coluna direita: o semáforo de verificações, os quadros-resumo e o memorial.
+Aba 5 (Resultados): o semáforo de verificações, os quadros-resumo e o memorial.
 
 Nada aqui soma, multiplica ou compara com um limite normativo: cada método
 `_pior_*` só faz `max`/`min` de Python sobre listas que `ResultadoSapata` já
@@ -14,7 +14,11 @@ import tkinter as tk
 from tkinter import ttk
 
 from calc_core.sapata_isolada.relatorio import memorial
-from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
+from calc_core.sapata_isolada.sapata import (
+    ResultadoSapata,
+    Sapata,
+    VerificacaoPuncao,
+)
 
 from . import tema
 
@@ -69,6 +73,8 @@ class _Tile(ttk.Frame):
                                  font=("Segoe UI", 8), wraplength=170,
                                  justify="left")
         self.detalhe.pack(anchor="w", pady=(2, 0))
+        self.bind("<Configure>", lambda e: self.detalhe.configure(
+            wraplength=max(e.width - 24, 80)))
 
     def definir(self, valor: str, detalhe: str, ok: bool | None) -> None:
         self.valor.configure(text=valor)
@@ -98,43 +104,121 @@ class PainelResultado(ttk.Frame):
     # ------------------------------------------------------------------ ui
     def _montar(self) -> None:
         cab = ttk.Frame(self, style="Painel.TFrame")
-        cab.pack(fill="x", padx=8, pady=8)
+        cab.pack(fill="x", padx=8, pady=(8, 4))
         self.selo = ttk.Label(cab, text="—", style="StatusErro.TLabel",
                               anchor="center")
-        self.selo.pack(fill="x")
+        self.selo.pack(side="left")
         self.dims = ttk.Label(cab, text="—", style="Painel.TLabel",
                               font=("Consolas", 13, "bold"))
-        self.dims.pack(anchor="w", pady=(6, 0))
+        self.dims.pack(side="left", padx=(14, 0))
         self.governante = ttk.Label(cab, text="—", style="PainelFraco.TLabel",
-                                    wraplength=320, justify="left")
-        self.governante.pack(anchor="w")
+                                    wraplength=640, justify="left")
+        self.governante.pack(side="left", padx=(14, 0))
+
+        self.aviso_obsoleto = ttk.Label(
+            self, style="Banner.TLabel", padding=(12, 6),
+            text="Os dados de entrada mudaram depois deste cálculo. Os "
+                 "resultados e as exportações ainda são os do cálculo "
+                 "anterior: clique em Dimensionar sapata (F5).")
 
         tiles = ttk.Frame(self, style="Painel.TFrame")
         tiles.pack(fill="x", padx=6, pady=(0, 6))
-        for i in range(3):
-            tiles.columnconfigure(i, weight=1)
+        self._quadro_tiles = tiles
+        for i in range(6):
+            tiles.columnconfigure(i, weight=1, uniform="tiles")
         titulos = ["Tensão no solo", "Estabilidade", "Punção/cisalhamento",
                    "Rigidez", "Flexão", "Recalque"]
         self.tiles: dict[str, _Tile] = {}
         for i, titulo in enumerate(titulos):
             t = _Tile(tiles, titulo)
-            t.grid(row=i // 3, column=i % 3, sticky="nsew", padx=3, pady=3)
+            t.grid(row=0, column=i, sticky="nsew", padx=3, pady=3)
             self.tiles[titulo] = t
 
-        notebook = ttk.Notebook(self)
-        notebook.pack(fill="both", expand=True, padx=8, pady=(4, 4))
+        # `app.py` insere o painel de desenhos à esquerda deste divisor.
+        self.divisor = ttk.PanedWindow(self, orient="horizontal")
+        notebook = ttk.Notebook(self.divisor)
+        self.divisor.add(notebook, weight=1)
+        self.abas = notebook
+        self._montar_aba_utilizacao(notebook)
         self._montar_aba_verificacoes(notebook)
         self._montar_aba_armaduras(notebook)
         self._montar_aba_recalques(notebook)
         self._montar_aba_memorial(notebook)
 
         alertas_frame = ttk.LabelFrame(self, text="Alertas")
-        alertas_frame.pack(fill="x", padx=8, pady=(0, 8))
-        self.texto_alertas = tk.Text(alertas_frame, height=5, wrap="word",
+        alertas_frame.pack(side="bottom", fill="x", padx=8, pady=(0, 8))
+        self.divisor.pack(fill="both", expand=True, padx=8, pady=4)
+        self.texto_alertas = tk.Text(alertas_frame, height=3, wrap="word",
                                      bg=tema.FUNDO_CAMPO, fg=tema.AMARELO,
                                      insertbackground=tema.TEXTO, relief="flat",
                                      font=("Segoe UI", 8), state="disabled")
         self.texto_alertas.pack(fill="x", padx=4, pady=4)
+
+    def _montar_aba_utilizacao(self, notebook: ttk.Notebook) -> None:
+        aba = ttk.Frame(notebook, style="Painel.TFrame")
+        notebook.add(aba, text="Utilização")
+        self.canvas_utilizacao = tk.Canvas(aba, bg=tema.FUNDO_CAMPO,
+                                           highlightthickness=0)
+        barra = ttk.Scrollbar(aba, orient="vertical",
+                              command=self.canvas_utilizacao.yview)
+        self.canvas_utilizacao.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        self.canvas_utilizacao.pack(side="left", fill="both", expand=True)
+        self._linhas_utilizacao: list[tuple[str, float, float, str, bool]] = []
+        self.canvas_utilizacao.bind("<Configure>", self._desenhar_utilizacao)
+
+    def _atualizar_utilizacao(self, res: ResultadoSapata) -> None:
+        """Pares solicitante/limite que o núcleo já devolveu. A estabilidade
+        fica de fora: ali o valor tem de ser MAIOR que o mínimo, e misturar
+        os dois sentidos no mesmo gráfico confundiria a leitura."""
+        linhas = [(f"Tensão no solo — {t.combinacao}", t.sigma_max, t.limite,
+                   "kPa", t.ok) for t in res.tensoes]
+        piores: dict[str, VerificacaoPuncao] = {}
+        for p in res.puncao:
+            atual = piores.get(p.contorno)
+            if atual is None or p.aproveitamento > atual.aproveitamento:
+                piores[p.contorno] = p
+        linhas += [(f"{c} — {p.combinacao}", p.tau_sd, p.tau_rd, "", p.ok)
+                   for c, p in piores.items()]
+        for a in res.armaduras:
+            linhas.append((f"Ancoragem {a.direcao} (necessária / disponível)",
+                           a.lb_necessario, a.lb_disponivel, "m",
+                           a.ancoragem_ok))
+        if res.recalques is not None:
+            r = res.recalques
+            linhas.append(("Recalque total", r.recalque_total_mm, r.limite_mm,
+                           "mm", r.aprovado))
+        self._linhas_utilizacao = linhas
+        self._desenhar_utilizacao()
+
+    def _desenhar_utilizacao(self, *_args) -> None:
+        """Barras com o limite de cada verificação no mesmo alinhamento.
+        A divisão abaixo é só escala de desenho: os números escritos são os
+        do núcleo, e a cor é o veredito dele."""
+        c = self.canvas_utilizacao
+        c.delete("all")
+        if not self._linhas_utilizacao:
+            return
+        largura = max(c.winfo_width(), 200)
+        x0, x_limite, passo = 12, 12 + (largura - 24) * 0.8, 52
+        y = 34
+        c.create_text(x_limite, 12, text="limite", fill=tema.VERMELHO,
+                      font=("Segoe UI", 8))
+        for rotulo, valor, limite, unidade, ok in self._linhas_utilizacao:
+            c.create_text(x0, y + 8, text=rotulo, anchor="sw", fill=tema.TEXTO,
+                          font=("Segoe UI", 8), width=largura - 130)
+            c.create_text(largura - 12, y + 8, anchor="se", fill=tema.cor_status(ok),
+                          font=("Segoe UI Semibold", 8),
+                          text=f"{valor:.4g} / {limite:.4g} {unidade}".strip())
+            fracao = min(valor / limite, 1.24) if limite > 0 else 1.24
+            c.create_rectangle(x0, y + 11, largura - 12, y + 23,
+                               fill="#eeeeee", outline="")
+            c.create_rectangle(x0, y + 11, x0 + (x_limite - x0) * fracao,
+                               y + 23, fill=tema.cor_status(ok), outline="")
+            c.create_line(x_limite, y + 8, x_limite, y + 26,
+                          fill=tema.VERMELHO, width=2)
+            y += passo
+        c.configure(scrollregion=(0, 0, largura, y))
 
     def _montar_aba_verificacoes(self, notebook: ttk.Notebook) -> None:
         aba = ttk.Frame(notebook, style="Painel.TFrame")
@@ -218,6 +302,9 @@ class PainelResultado(ttk.Frame):
         self.governante.configure(text=mensagem)
         for tile in self.tiles.values():
             tile.definir("—", "", None)
+        self.aviso_obsoleto.pack_forget()
+        self._linhas_utilizacao = []
+        self._desenhar_utilizacao()
         for arv in (self.tab_tensoes, self.tab_estabilidade, self.tab_puncao):
             arv.delete(*arv.get_children())
         for filho in self.frame_armaduras.winfo_children():
@@ -233,6 +320,11 @@ class PainelResultado(ttk.Frame):
         self.texto_alertas.insert("1.0", mensagem)
         self.texto_alertas.configure(state="disabled")
 
+    def marcar_obsoleto(self) -> None:
+        """Entrada mudou, mas o último cálculo continua exibido."""
+        self.aviso_obsoleto.pack(fill="x", padx=8, pady=(0, 4),
+                                 before=self._quadro_tiles)
+
     # -------------------------------------------------------------- atualizar
     def atualizar(self, sapata: Sapata, res: ResultadoSapata,
                   proveniencia_sigma_adm: dict | None = None) -> None:
@@ -242,7 +334,9 @@ class PainelResultado(ttk.Frame):
         dicionário. `app.py::_calcular` é quem decide o que passar aqui
         (snapshot de `PainelEntrada.ultimo_sigma_adm_calculado` no momento
         do cálculo); nada nesta classe julga validade."""
+        self.aviso_obsoleto.pack_forget()
         self._atualizar_cabecalho(res)
+        self._atualizar_utilizacao(res)
         self._atualizar_tiles(res)
         self._atualizar_verificacoes(res)
         self._atualizar_armaduras(res)
