@@ -5,6 +5,25 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 17 (2026-12-29) — método OPCIONAL de momento segundo Bastos (2023).
+#
+# SÓ ACRÉSCIMO (conferido chave a chave com `yaml.safe_load` contra a v16):
+#   regras ................. 66 (+1: NBR 6118, 14.3.1)
+#   praticas_consagradas ... 23 (+11: 6 APROVADA_COM_USO_RESTRITO, 5 REJEITADA)
+#   derivacoes ............. 15 (+1: piso do momento)
+#   requisitos_para_a5 ..... 31 (+9: REQ-BASTOS-01 a 09)
+#   requisitos_para_a3 ..... 35 (+3: REQ-UI-BASTOS-01 a 03)
+#   requisitos_para_a4 e escopo_amplo_em_conferencia inalterados.
+#
+# As eqs. 1.26-1.27, 1.39-1.47 e 1.51-1.60 foram rederivadas por equilíbrio.
+# Cortantes 1.56, 1.57 e 1.60: sinal trocado na fonte, PROIBIDOS.
+# CHECAGEM DIMENSIONAL: 0 FALHA.
+#
+# ALCANCE (CLAUDE.md, regra 5): implementar esta versão reabre GATE 2 e GATE 3
+# para a FLEXÃO de calc_core/sapata_isolada/. calc_core/geotecnico/ e o
+# pilarete não mudam. GATE 1 CONTINUA NÃO CONGELADO, pelos motivos da v16.
+#
+# ===========================================================================
 # VERSÃO 16 (2026-09-09) — CORREÇÃO DE TEXTO de UM item de UM requisito de
 # tela, desatualizado por implementação já concluída. Backlog #13, rodada 7.
 #
@@ -581,4 +600,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-2769f91e70d923cbd3a30f45cf85e855f4cf72c465ca83ac5ee86ffa2f77e15c  ruleset.yaml
+96a6e15433e7d27cf59d94110c4b7082c7ba73e9c87a95a3c0455ac8767bc727  ruleset.yaml

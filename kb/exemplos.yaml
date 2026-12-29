@@ -479,3 +479,934 @@ exemplos:
       - "Nao exercita 18.4.3 (detalhamento de PILAR) nem a regra do 'menor dos limites' entre 18.3 e 18.4.3."
     status: AGUARDA_A2
     rodada: "2026-09-03 backlog #13 pilarete - rodada 4 (ELU de forca cortante, 17.4)"
+
+  # ===========================================================================
+  # RODADA 2026-12-29 — momentos fletores pelo modelo do Bastos: CEB-70
+  # (Exemplos 1, 3 e 4) e áreas de influência (Exemplo 5).
+  # `valor` = impresso na fonte; `conferencia_python` = recalculado sem
+  # arredondar. O CORTANTE do Exemplo 5 (339,4 kN) está ERRADO NA FONTE: não é
+  # valor de teste. Ver kb/pendencias.md, V27.
+  # ===========================================================================
+
+  - id: BASTOS-ex1-momentos-ceb70-carga-centrada
+    norma: >-
+      Bastos, P.S. - Sapatas de Fundacao (UNESP Bauru/SP, Estruturas de Concreto III, Out/2023,
+      119 p.)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: >-
+      FONTE BIBLIOGRAFICA SECUNDARIA - material didatico (notas de aula, Prof. Dr. Paulo
+      Sergio Bastos, UNESP Bauru/SP). NAO e texto normativo ABNT.
+    item: 1.6.5.4 Exemplo 1 - Sapata Isolada Rigida Sob Carga Centrada
+    pagina: PDF 35 a 40 (impressas 31 a 36)
+    clausula_ref: BASTOS-1.6.5.1-ceb70-momentos-eq126-127
+    formulas_exercitadas:
+      - BASTOS-1.25-ceb70-campo-de-validade
+      - BASTOS-1.26-1.27-ceb70-momentos-S1
+      - BASTOS-1.28-armadura-flexao-z-085d
+    titulo: CEB-70 com carga centrada, sapata rígida 265 x 205 cm
+    enunciado_transcrito: >
+      b) Determinação dos momentos fletores internos solicitantes
+
+      pd = Nd/(A·B) = 1,4 . 1250/(265·205) = 0,03221 kN/cm2
+
+      Nota-se que os limites impostos na Eq. 1.25 para aplicar o processo do CEB-70 são
+      atendidos: 35 < cA = 92,5 cm < 140 cm → ok!
+
+      xA = cA + 0,15ap = 92,5 + 0,15 . 80 = 104,5 cm
+
+      xB = cB + 0,15bp = 92,5 + 0,15 . 20 = 95,5 cm
+
+      M1A,d = pd (xA²/2) B = 0,03221 (104,5²/2) 205 = 36.053 kN.cm
+
+      M1B,d = pd (xB²/2) A = 0,03221 (95,5²/2) 265 = 38.924 kN.cm
+
+      As,A = M1A,d/(0,85d . fyd) = 36053/(0,85 . 65 . 43,48) = 15,01 cm2
+
+      As,B = M1B,d/(0,85d . fyd) = 38924/(0,85 . 65 . 43,48) = 16,20 cm2
+
+      Na dimensão A: 15,01/2,05 = 7,32 cm2/m ; Na dimensão B: 16,20/2,65 = 6,11 cm2/m
+    entradas:
+      a_p:
+        valor: 80
+        unidade: cm
+      b_p:
+        valor: 20
+        unidade: cm
+      N_k:
+        valor: 1250
+        unidade: kN
+      M_x:
+        valor: 0
+        unidade: kN.cm
+      M_y:
+        valor: 0
+        unidade: kN.cm
+      P_adm:
+        valor: 0.026
+        unidade: kN/cm2
+      phi_pilar:
+        valor: 16
+        unidade: mm
+      concreto: C25
+      aco: CA-50
+      f_yd:
+        valor: 43.48
+        unidade: kN/cm2
+      cobrimento:
+        valor: 4.0
+        unidade: cm
+      gamma_f:
+        valor: 1.4
+        unidade: adimensional
+      gamma_c:
+        valor: 1.4
+        unidade: adimensional
+      gamma_s:
+        valor: 1.15
+        unidade: adimensional
+      K_maj:
+        valor: 1.1
+        unidade: adimensional
+        nota: só na área da base; não entra nos momentos
+      A:
+        valor: 265
+        unidade: cm
+        nota: adotado
+      B:
+        valor: 205
+        unidade: cm
+        nota: adotado
+      h:
+        valor: 70
+        unidade: cm
+        nota: adotado
+      h_o:
+        valor: 25
+        unidade: cm
+      d:
+        valor: 65
+        unidade: cm
+    saidas_esperadas:
+      S_sap_necessaria:
+        valor: 52885
+        unidade: cm2
+        conferencia_python: 52884.6
+      B_calculado:
+        valor: 201.9
+        unidade: cm
+        conferencia_python: 201.916
+      c_A:
+        valor: 92.5
+        unidade: cm
+        conferencia_python: 92.5
+      c_B:
+        valor: 92.5
+        unidade: cm
+        conferencia_python: 92.5
+      h_min_rigida:
+        valor: 61.7
+        unidade: cm
+        conferencia_python: 61.667
+      alpha:
+        valor: 25.9
+        unidade: grau
+        conferencia_python: 25.94
+      campo_ceb70: 35 < cA = 92,5 cm < 140 cm -> ok
+      p_d:
+        valor: 0.03221
+        unidade: kN/cm2
+        conferencia_python: 0.0322135
+      x_A:
+        valor: 104.5
+        unidade: cm
+        conferencia_python: 104.5
+      x_B:
+        valor: 95.5
+        unidade: cm
+        conferencia_python: 95.5
+      M_1A_d:
+        valor: 36053
+        unidade: kN.cm
+        conferencia_python: 36057.4
+        nota: com p_d = 0,03221 arredondado dá 36.053,5
+      M_1B_d:
+        valor: 38924
+        unidade: kN.cm
+        conferencia_python: 38927.9
+        nota: com p_d arredondado dá 38.923,6
+      A_s_A:
+        valor: 15.01
+        unidade: cm2
+        conferencia_python: 15.008
+      A_s_B:
+        valor: 16.2
+        unidade: cm2
+        conferencia_python: 16.203
+      A_s_A_por_metro:
+        valor: 7.32
+        unidade: cm2/m
+        conferencia_python: 7.322
+      A_s_B_por_metro:
+        valor: 6.11
+        unidade: cm2/m
+        conferencia_python: 6.113
+      armadura_A: phi 10 c/10 (8,00 cm2/m); 20 barras
+      armadura_B: phi 10 c/13 (6,15 cm2/m); 20 barras
+    comparacoes_derivadas_NAO_da_fonte:
+      aviso: >-
+        Calculado por este extrator para o a2. As áreas de influência estão FORA do domínio
+        da fonte aqui (sapata rígida).
+      momento_na_face_kNcm:
+        A: 28252
+        B: 36521
+      retangulos_eq_1_51_1_52_kNcm:
+        A: 40469
+        B: 40469
+      triangulos_kNcm:
+        A: 26979
+        B: 26979
+      trapezios_kNcm:
+        A: 31613
+        B: 25309
+    hipoteses_do_autor:
+      - >-
+        p_d com Nd = 1,4 Nk, sem peso próprio nem solo: 'são transferidas diretamente ao
+        solo, sem causar flexão na sapata'.
+      - Mesmo d = 65 cm nas duas direções.
+      - >-
+        Armadura distribuída uniformemente, embora B = 205 < ap + 2h = 220 levasse à eq.
+        1.30 (fração 0,907): o autor justifica por A/B = 1,29.
+      - >-
+        Sem armadura mínima: 'não será aplicada a armadura mínima até que a NBR 6118 defina
+        o seu valor'. O valor do ACI citado, 0,0018 bw d, daria 23,99 cm2 em A.
+      - >-
+        O autor não escreve a conferência de d <= 1,5c nem a da relação 1/5. Ambas atendem:
+        65 <= 138,75 e 36.053/38.924 = 0,926.
+    erros_e_inconsistencias_da_fonte:
+      - 'Nenhum erro numérico: todos os resultados fecham dentro do arredondamento.'
+    o_que_este_caso_NAO_cobre:
+      - Momento externo; balanços diferentes; caso fora do campo da eq. 1.25; eqs. 1.29/1.30
+        aplicadas.
+    tolerancia_sugerida_ao_a7: 0,05 % nos momentos (arredondamento de p_d).
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:d02e85123328c10c467142f28c0dfe6f0a1d5e5509af3932fdca6f4b5f0732d7
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+    relacao_com_o_exemplo_2: >-
+      O Exemplo 2 (1.6.6.1, impressas 40-41) refaz esta sapata pelo Método das Bielas e
+      NÃO calcula momentos pelo CEB-70: Tx = Ty = 444,7 kN e As = 14,32 cm2 nas duas direções
+      (conferido), contra 15,01 e 16,20 cm2 do CEB-70. O autor: 'Com o Método das Bielas
+      as armaduras de flexão resultaram um pouco inferiores'.
+    ver_tambem: BASTOS-ex1-ancoragem-arranque-governa-altura-da-sapata (mesmo exercício,
+      lado da ancoragem).
+
+  - id: BASTOS-ex3-momentos-ceb70-um-momento-externo
+    norma: >-
+      Bastos, P.S. - Sapatas de Fundacao (UNESP Bauru/SP, Estruturas de Concreto III, Out/2023,
+      119 p.)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: >-
+      FONTE BIBLIOGRAFICA SECUNDARIA - material didatico (notas de aula, Prof. Dr. Paulo
+      Sergio Bastos, UNESP Bauru/SP). NAO e texto normativo ABNT.
+    item: 1.6.7.3 Exemplo 3 - Sapata Isolada sob Forca Normal e um Momento Fletor
+    pagina: PDF 52 a 57 (impressas 48 a 53)
+    clausula_ref: BASTOS-1.6.7.3-ex3-pressao-adotada-ceb70
+    formulas_exercitadas:
+      - BASTOS-1.25-ceb70-campo-de-validade
+      - BASTOS-1.39-1.46-tensoes-na-base-excentricas
+      - BASTOS-ex3-ceb70-pressao-linear-e-media
+      - BASTOS-1.28-armadura-flexao-z-085d
+    titulo: CEB-70 com excentricidade em uma direção, base toda comprimida, sapata rígida
+      300 x 220 cm
+    enunciado_transcrito: >
+      3) Cálculo dos momentos fletores segundo o CEB-70
+
+      ed = Md/Nd = 1,4 . 10000/(1,4 . 1600) = 6,25 cm < A/6 = 50,0 cm
+
+      σmáx,d = (1,4 . 1600/(300·220)) (1 + 6·6,25/300) = 0,03818 kN/cm2
+
+      σmín,d = (1,4 . 1600/(300·220)) (1 – 6·6,25/300) = 0,02970 kN/cm2
+
+      xA = cA + 0,15ap = 100 + 0,15 . 100 = 115,0 cm
+
+      p1,A = 0,03818 – ((0,03818 – 0,02970)/300) 115 = 0,03493 kN/cm2
+
+      P1 = 0,03493 . 115 = 4,02 kN ; P2 = (0,03818 – 0,03493) . 115/2 = 0,19 kN
+
+      M1A,d = (4,02 . 57,5 + 0,19 . 76,7) 220 = 54.059 kN.cm
+
+      pméd = (0,03818 + 0,02970)/2 = 0,03394 kN/cm2
+
+      xB = cB + 0,15bp = 100 + 0,15 . 20 = 103,0 cm
+
+      M1B,d = pméd (xB²/2) A = 0,03394 (103,0²/2) 300 = 54.010 kN.cm
+
+      As,A = 54059/(0,85·75·43,48) = 19,50 cm2 ; As,B = 54010/(0,85·75·43,48) = 19,49 cm2
+
+      As,A = (19,50/220) 100 = 8,86 cm2/m ; As,B = (19,49/300) 100 = 6,50 cm2/m
+    entradas:
+      a_p:
+        valor: 100
+        unidade: cm
+      b_p:
+        valor: 20
+        unidade: cm
+      N_k:
+        valor: 1600
+        unidade: kN
+      M_k:
+        valor: 10000
+        unidade: kN.cm
+        nota: em torno do eixo paralelo ao lado menor do pilar, isto é, na direção A
+      P_adm:
+        valor: 0.03
+        unidade: kN/cm2
+      phi_pilar:
+        valor: 20
+        unidade: mm
+      concreto: C25
+      aco: CA-50
+      f_yd:
+        valor: 43.48
+        unidade: kN/cm2
+      cobrimento:
+        valor: 4.0
+        unidade: cm
+      gamma_f:
+        valor: 1.4
+        unidade: adimensional
+      K_maj:
+        valor: 1.05
+        unidade: adimensional
+        nota: só na área da base
+      A:
+        valor: 300
+        unidade: cm
+      B:
+        valor: 220
+        unidade: cm
+      h:
+        valor: 80
+        unidade: cm
+      h_o:
+        valor: 30
+        unidade: cm
+      d:
+        valor: 75
+        unidade: cm
+    saidas_esperadas:
+      S_sap_necessaria:
+        valor: 56000
+        unidade: cm2
+        conferencia_python: 56000
+      B_calculado:
+        valor: 200.0
+        unidade: cm
+        conferencia_python: 200.0
+      c_A:
+        valor: 100
+        unidade: cm
+        conferencia_python: 100
+      c_B:
+        valor: 100
+        unidade: cm
+        conferencia_python: 100
+      h_min_rigida:
+        valor: 66.7
+        unidade: cm
+        conferencia_python: 66.667
+      campo_ceb70: 40 <= cA = 100 <= 160 cm -> ok
+      e_d:
+        valor: 6.25
+        unidade: cm
+        conferencia_python: 6.25
+      A_sobre_6:
+        valor: 50.0
+        unidade: cm
+        conferencia_python: 50
+      sigma_max_d:
+        valor: 0.03818
+        unidade: kN/cm2
+        conferencia_python: 0.0381818
+      sigma_min_d:
+        valor: 0.0297
+        unidade: kN/cm2
+        conferencia_python: 0.029697
+      x_A:
+        valor: 115.0
+        unidade: cm
+        conferencia_python: 115
+      x_B:
+        valor: 103.0
+        unidade: cm
+        conferencia_python: 103
+      p_1A:
+        valor: 0.03493
+        unidade: kN/cm2
+        conferencia_python: 0.0349293
+      P_1:
+        valor: 4.02
+        unidade: kN/cm
+        conferencia_python: 4.0169
+        nota: a fonte imprime 'kN'; é por cm de largura
+      P_2:
+        valor: 0.19
+        unidade: kN/cm
+        conferencia_python: 0.187
+        nota: idem
+      bracos:
+        valor:
+          - 57.5
+          - 76.7
+        unidade: cm
+        conferencia_python:
+          - 57.5
+          - 76.667
+      M_1A_d:
+        valor: 54059
+        unidade: kN.cm
+        conferencia_python: 53967.8
+        nota: o autor usa P1 e P2 já arredondados; valor exato 0,17 % menor
+      p_med:
+        valor: 0.03394
+        unidade: kN/cm2
+        conferencia_python: 0.0339394
+      M_1B_d:
+        valor: 54010
+        unidade: kN.cm
+        conferencia_python: 54009.5
+      A_s_A:
+        valor: 19.5
+        unidade: cm2
+        conferencia_python: 19.503
+      A_s_B:
+        valor: 19.49
+        unidade: cm2
+        conferencia_python: 19.485
+      A_s_A_por_metro:
+        valor: 8.86
+        unidade: cm2/m
+        conferencia_python: 8.864
+      A_s_B_por_metro:
+        valor: 6.5
+        unidade: cm2/m
+        conferencia_python: 6.497
+      armadura_A: phi 10 c/9 (8,89 cm2/m); 24 barras
+      armadura_B: phi 10 c/12 (6,67 cm2/m); 24 barras
+    comparacoes_derivadas_NAO_da_fonte:
+      aviso: Calculado por este extrator.
+      momento_na_face_diagrama_real_kNcm:
+        A: 40963
+        B: 50909
+      M_1A_se_usasse_sigma_ref_do_exemplo_4:
+        valor_kNcm: 49373
+        nota: sigma_ref = máx(2/3 . 0,03818; 0,03394) = 0,03394; 8,5 % MENOR que o do diagrama
+          linear
+    hipoteses_do_autor:
+      - >-
+        Direção do momento (A): diagrama linear real. Direção ortogonal (B): tensão média
+        uniforme em toda a faixa.
+      - 'Tensões já majoradas por 1,4, sem K_maj: ''não influenciam nesses esforços solicitantes''.'
+      - Mesmo d nas duas direções. Armadura uniforme pela NBR 6118 22.6.4.1.1.
+      - sigma_ref = 2/3 sigma_max (Exemplo 4) e 0,8 sigma_max (Exemplo 5) NÃO são usados
+        aqui.
+    erros_e_inconsistencias_da_fonte:
+      - >-
+        phi 10 c/9 fica fora do intervalo 10 <= e <= 20 cm que o próprio autor recomenda
+        na mesma resolução (nota 36).
+      - A expressão de sigma_max está impressa com 'mais ou menos' (1 ± 6e/A); o cálculo
+        usa +.
+      - P1 e P2 impressos em kN; são kN por cm de largura.
+      - A numeração dos passos salta de 3) para 5).
+    o_que_este_caso_NAO_cobre:
+      - Tração na base; dupla excentricidade; força horizontal.
+    tolerancia_sugerida_ao_a7: 0,2 % em M_1A,d; 0,05 % em M_1B,d.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:9c82d7e400909a8e1a211e0731fec73e3378f995f5c65ca2f9505590bd61eef4
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-ex4-momentos-ceb70-flexao-obliqua
+    norma: >-
+      Bastos, P.S. - Sapatas de Fundacao (UNESP Bauru/SP, Estruturas de Concreto III, Out/2023,
+      119 p.)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: >-
+      FONTE BIBLIOGRAFICA SECUNDARIA - material didatico (notas de aula, Prof. Dr. Paulo
+      Sergio Bastos, UNESP Bauru/SP). NAO e texto normativo ABNT.
+    item: 1.6.7.4 Exemplo 4 - Sapata Isolada Sob Flexao Obliqua (exemplo de Edja L. Silva)
+    pagina: PDF 57 a 61 (impressas 53 a 57)
+    clausula_ref: BASTOS-1.6.7.4-ex4-tensao-uniforme-de-referencia
+    formulas_exercitadas:
+      - BASTOS-1.25-ceb70-campo-de-validade
+      - BASTOS-1.39-1.46-tensoes-na-base-excentricas
+      - BASTOS-ex4-tensao-uniforme-de-referencia
+      - BASTOS-1.26-1.27-ceb70-momentos-S1
+    titulo: CEB-70 com dupla excentricidade e tração na base, sapata rígida 220 x 200 cm
+    enunciado_transcrito: >
+      e) Determinação dos momentos fletores conforme o CEB-70
+
+      Verificação: h/2 ≤ cA ≤ 2h → 75/2 ≤ cA ≤ 2·75 ; 37,5 ≤ cA = 50,0 ≤ 150 cm → ok! o
+      método do CEB-70 pode ser aplicado.
+
+      As seções de referência S1 estão indicadas na Figura 1.91. Para simplificação pode-se
+      admitir uma tensão uniforme de referência como: σref ≥ {(2/3) σmáx ; σméd}
+
+      Como simplificação a favor da segurança será considerada a maior tensão entre aquelas
+      na metade dos lados A e B.
+
+      Dimensão A (S1A): MA = p (xA²/2) B = 454,0 (0,89²/2) 2,0 ; p = (591 + 317)/2 = 454,0
+      kN/m2
+
+      MA = 359,61 kN.m = 35.961 kN.cm ; MA,d = 1,4 . 35961 = 50.346 kN.cm
+
+      Dimensão B (S1B): MB = p (xB²/2) A = 403,0 (0,86²/2) 2,2 ; p = (591 + 215)/2 = 403,0
+      kN/m2
+
+      MB = 327,86 kN.m = 32.786 kN.cm ; MB,d = 1,4 . 32786 = 45.901 kN.cm
+    entradas:
+      a_p:
+        valor: 60
+        unidade: cm
+      b_p:
+        valor: 40
+        unidade: cm
+      N_k:
+        valor: 1040
+        unidade: kN
+      M_x:
+        valor: 280
+        unidade: kN.m
+        nota: 'direção A, pela Figura 1.89: ex = Mx/N é medida ao longo de A'
+      M_y:
+        valor: 190
+        unidade: kN.m
+        nota: 'direção B: ey = My/N ao longo de B'
+      P_adm:
+        valor: 500
+        unidade: kN/m2
+      phi_pilar: 22 phi 20 mm (parte tracionada)
+      concreto: C20
+      aco: CA-50
+      cobrimento:
+        valor: 4.5
+        unidade: cm
+      gamma_f:
+        valor: 1.4
+        unidade: adimensional
+      K_maj:
+        valor: 1.1
+        unidade: adimensional
+        nota: AQUI entra nas tensões e, por elas, nos momentos
+      A:
+        valor: 220
+        unidade: cm
+        nota: segunda tentativa; a primeira, 160 x 140, não passou
+      B:
+        valor: 200
+        unidade: cm
+      h:
+        valor: 75
+        unidade: cm
+      h_o:
+        valor: 35
+        unidade: cm
+      d:
+        valor: 70
+        unidade: cm
+    saidas_esperadas:
+      primeira_tentativa:
+        S_sap:
+          valor: 2.288
+          unidade: m2
+          conferencia_python: 2.288
+        B_calculado:
+          valor: 1.41
+          unidade: m
+          conferencia_python: 1.4159
+          nota: truncado
+        A_e_B: 160 x 140 cm
+        eta_x:
+          valor: 0.17
+          unidade: adimensional
+          conferencia_python: 0.1683
+        eta_y:
+          valor: 0.13
+          unidade: adimensional
+          conferencia_python: 0.1305
+        lambda_1_abaco:
+          valor: 0.34
+          unidade: adimensional
+          conferencia_python: 0.3376
+          nota: solução numérica deste extrator, solo sem tração
+        sigma_1:
+          valor: 1502
+          unidade: kN/m2
+          conferencia_python: 1502.1
+      e_x:
+        valor: 27.0
+        unidade: cm
+        conferencia_python: 26.92
+      e_y:
+        valor: 18.3
+        unidade: cm
+        conferencia_python: 18.27
+      eta_x:
+        valor: 0.12
+        unidade: adimensional
+        conferencia_python: 0.1224
+      eta_y:
+        valor: 0.09
+        unidade: adimensional
+        conferencia_python: 0.0913
+      soma_eta:
+        valor: 0.21
+        unidade: adimensional
+        conferencia_python: 0.2137
+        nota: '> 1/6: há tração na base'
+      lambda_1_abaco:
+        valor: 0.44
+        unidade: adimensional
+        conferencia_python: 0.4359
+        nota: solução numérica
+      alpha_abaco:
+        valor: 36
+        unidade: grau
+        conferencia_python: 36.8
+        nota: solução numérica, com tg alfa = (s1 - s2)/(s1 - s3)
+      lambda_4_abaco:
+        valor: 0.1
+        unidade: adimensional
+        conferencia_python: 0.1305
+        nota: solução numérica; leitura de ábaco
+      sigma_1:
+        valor: 591
+        unidade: kN/m2
+        conferencia_python: 590.9
+      sigma_4:
+        valor: -59.1
+        unidade: kN/m2
+        conferencia_python: -59.1
+        nota: fictícia
+      sigma_2:
+        valor: 317.4
+        unidade: kN/m2
+        conferencia_python: 317.4
+      sigma_3:
+        valor: 214.5
+        unidade: kN/m2
+        conferencia_python: 214.5
+      h_min_rigida:
+        valor: 53.3
+        unidade: cm
+        conferencia_python: 53.33
+      x_A:
+        valor: 0.89
+        unidade: m
+        conferencia_python: 0.89
+        nota: 0,80 + 0,15 . 0,60
+      x_B:
+        valor: 0.86
+        unidade: m
+        conferencia_python: 0.86
+        nota: 0,80 + 0,15 . 0,40
+      p_A:
+        valor: 454.0
+        unidade: kN/m2
+        conferencia_python: 454.0
+        nota: (591 + 317)/2
+      M_A:
+        valor: 359.61
+        unidade: kN.m
+        conferencia_python: 359.61
+      M_A_d:
+        valor: 50346
+        unidade: kN.cm
+        conferencia_python: 50345.4
+      p_B:
+        valor: 403.0
+        unidade: kN/m2
+        conferencia_python: 403.0
+        nota: (591 + 215)/2
+      M_B:
+        valor: 327.86
+        unidade: kN.m
+        conferencia_python: 327.86
+      M_B_d:
+        valor: 45901
+        unidade: kN.cm
+        conferencia_python: 45900.4
+      tensoes_figura_1_91:
+        valores: 'S1A: 165 e 439 (meio 302); S1B: 97 e 473'
+        conferencia: '164,9 / 438,9 / 302 ; 97,2 / 473,2: fecham por interpolação linear'
+    comparacoes_derivadas_NAO_da_fonte:
+      aviso: Calculado por este extrator, sobre as tensões do autor.
+      momento_em_S1_com_diagrama_linear_kNm:
+        A: 319.5
+        B: 295.9
+        nota: >-
+          com o plano de tensões do autor (as duas faixas S1-borda estão inteiramente comprimidas); o método
+          do autor fica 12,6 % e 10,8 % acima
+      momento_com_2_3_sigma_max_kNm:
+        A: 312.1
+        B: 320.5
+        nota: 394 kN/m2; em A fica 2,3 % ABAIXO do diagrama linear
+    hipoteses_do_autor:
+      - >-
+        Tensão uniforme igual à do MEIO da borda mais comprimida em cada direção, entre
+        S1 e a borda: 'simplificação a favor da segurança'.
+      - >-
+        Tensões características com K_maj = 1,1 (peso próprio e solo incluídos); majora
+        por 1,4 só no fim.
+      - Vértice tracionado (-59) ignorado no cálculo dos momentos.
+      - >-
+        lambda e alfa lidos em ábaco: um software que resolva a base sem tração obtém sigma1
+        = 596, sigma2 = 308, sigma3 = 211, sigma4 = -78 kN/m2.
+    erros_e_inconsistencias_da_fonte:
+      - >-
+        cA = 50,0 cm na verificação da eq. 1.25: é o balanço da primeira tentativa. O da
+        sapata final é 80 cm; a conclusão se mantém.
+      - sigma_ref >= {2/3 sigma_max; sigma_med} é enunciada e não é usada.
+      - >-
+        'a maior tensão entre aquelas na metade dos lados A e B' não descreve o que é feito:
+        usa-se 454 em A e 403 em B, não o maior nas duas.
+      - Área 22.400 < 22.880 cm2 impressa como '>= ... não ok!' e mantida na primeira tentativa.
+      - Dissertação de E.L. Silva datada de 1988 no título e de 1998 na referência [20].
+      - 'O exemplo para nos momentos: não há As (''Atividade: fazer os demais cálculos'').'
+    o_que_este_caso_NAO_cobre:
+      - Armaduras; momentos com vértice 2 ou 3 tracionado; sapata flexível.
+    tolerancia_sugerida_ao_a7: >-
+      0,01 % partindo das tensões impressas; cerca de 1 % em sigma1 se o software resolver
+      a base em vez de ler o ábaco (sigma4 não é comparável).
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:c4be12440b4df2e9e85555b1cda5252f147ad8330accd3ce6796d71bab4106d5
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-ex5-sapata-flexivel-triangulos-e-trapezios
+    norma: >-
+      Bastos, P.S. - Sapatas de Fundacao (UNESP Bauru/SP, Estruturas de Concreto III, Out/2023,
+      119 p.)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: >-
+      FONTE BIBLIOGRAFICA SECUNDARIA - material didatico (notas de aula, Prof. Dr. Paulo
+      Sergio Bastos, UNESP Bauru/SP). NAO e texto normativo ABNT.
+    item: 1.6.8.2 Exemplo 5 - Sapata Flexivel
+    pagina: PDF 65 a 69 (impressas 61 a 65)
+    clausula_ref: BASTOS-1.6.8.2-ex5-uniformizacao-da-tensao
+    formulas_exercitadas:
+      - BASTOS-1.50-sapata-flexivel
+      - BASTOS-ex5-uniformizacao-08-sigma-max
+      - BASTOS-1.55-1.57-areas-triangulares-momentos
+      - BASTOS-1.58-1.59-areas-trapezoidais-momentos
+      - BASTOS-1.56-1.57-1.60-cortantes-triangulos-e-trapezios
+      - BASTOS-1.28-armadura-flexao-z-085d
+    titulo: Sapata do Exemplo 3 refeita como flexível (h = 60 cm), por triângulos e por
+      trapézios
+    enunciado_transcrito: >
+      a) Momentos fletores e forças cortantes
+
+      a.1) Área por triângulos (Figura 1.98)
+
+      pd = σbase,d ≥ {0,8σmáx = 0,8·0,03818 = 0,03054 ; (σmáx + σmín)/2 = (0,02970 + 0,03818)/2
+      = 0,03394} → pd = 0,03394 kN/cm2
+
+      Nd = pd . A . B = 0,03394 . 300 . 220 = 2.240 kN
+
+      MA,d = (Nd/12)(A – ap) = (2240/12)(300 – 100) = 37.333 kN.cm
+
+      MB,d = (Nd/12)(B – bp) = (2240/12)(220 – 20) = 37.333 kN.cm
+
+      VA,d = VB,d = (Nd/4)(1 – bp/B)·(1 – ap/A) = (2240/4)(1 – 20/220)·(1 – 100/300) = 339,4
+      kN
+
+      a.2) Área por trapézios (Figura 1.99)
+
+      MA,d = (Nd/4)[((A – ap)/6)·((2B + bp)/(B + bp)) + ap/6] = (2240/4)[((300 – 100)/6)·((2·220
+      + 20)/(220 + 20)) + 100/6] = 45.111 kN.cm
+
+      MB,d = (Nd/4)[((B – bp)/6)·((2A + ap)/(A + ap)) + bp/6] = (2240/4)[((220 – 20)/6)·((2·300
+      + 100)/(300 + 100)) + 20/6] = 34.533 kN.cm
+
+      VA,d = VB,d = 339,4 kN (igual à área por triângulos)
+
+      b) Armaduras de flexão. Adotando os momentos fletores calculados para as áreas de
+      trapézios, tem-se:
+
+      As,A = 45111/(0,85·55·43,5) = 22,18 cm2 ; (22,18/220) 100 = 10,08 cm2/m → φ 10 c/8
+      cm (10,00 cm2/m)
+
+      As,B = 34533/(0,85·55·43,5) = 16,98 cm2 ; (16,98/300) 100 = 5,66 cm2/m → φ 10 c/14
+      cm (5,71 cm2/m)
+
+      ρA = 10,00/(100·55) = 0,01818 ; ρB = 5,71/(100·55) = 0,00104
+    entradas:
+      dados_do_exemplo_3: >-
+        N_k = 1600 kN, M_k = 10000 kN.cm (direção A), a_p = 100 cm, b_p = 20 cm, C25, CA-50,
+        c = 4,0 cm, gamma_f = 1,4
+      A:
+        valor: 300
+        unidade: cm
+      B:
+        valor: 220
+        unidade: cm
+      h:
+        valor: 60
+        unidade: cm
+      d:
+        valor: 55
+        unidade: cm
+      h_o:
+        valor: 30
+        unidade: cm
+        nota: usado só na punção, impressa 65
+      sigma_max_d:
+        valor: 0.03818
+        unidade: kN/cm2
+      sigma_min_d:
+        valor: 0.0297
+        unidade: kN/cm2
+      f_yd:
+        valor: 43.5
+        unidade: kN/cm2
+        nota: 43,48 nos exemplos anteriores
+    saidas_esperadas:
+      flexivel: h = 60 < 66,7 cm
+      p_d:
+        valor: 0.03394
+        unidade: kN/cm2
+        conferencia_python: 0.0339394
+        nota: 'máx(0,03054; 0,03394): governa a média'
+      N_d:
+        valor: 2240
+        unidade: kN
+        conferencia_python: 2240.0
+      triangulos:
+        M_A_d:
+          valor: 37333
+          unidade: kN.cm
+          conferencia_python: 37333.3
+        M_B_d:
+          valor: 37333
+          unidade: kN.cm
+          conferencia_python: 37333.3
+        V_A_d:
+          valor: 339.4
+          unidade: kN
+          conferencia_python: 339.39
+          nota: reproduz a eq. IMPRESSA, que tem erro de sinal; NÃO usar como valor correto
+        V_B_d:
+          valor: 339.4
+          unidade: kN
+          conferencia_python: 339.39
+          nota: idem
+      trapezios:
+        M_A_d:
+          valor: 45111
+          unidade: kN.cm
+          conferencia_python: 45111.1
+        M_B_d:
+          valor: 34533
+          unidade: kN.cm
+          conferencia_python: 34533.3
+        V_A_d:
+          valor: 339.4
+          unidade: kN
+          conferencia_python: 339.39
+          nota: idem
+        V_B_d:
+          valor: 339.4
+          unidade: kN
+          conferencia_python: 339.39
+          nota: idem
+      A_s_A:
+        valor: 22.18
+        unidade: cm2
+        conferencia_python: 22.183
+        nota: momento dos TRAPÉZIOS, escolha do autor
+      A_s_B:
+        valor: 16.98
+        unidade: cm2
+        conferencia_python: 16.981
+        nota: idem
+      A_s_A_por_metro:
+        valor: 10.08
+        unidade: cm2/m
+        conferencia_python: 10.082
+      A_s_B_por_metro:
+        valor: 5.66
+        unidade: cm2/m
+        conferencia_python: 5.66
+      armadura_A: phi 10 c/8 (10,00 cm2/m)
+      armadura_B: phi 10 c/14 (5,71 cm2/m)
+      rho_A:
+        valor: 0.01818
+        unidade: adimensional
+        conferencia_python: 0.001818
+        nota: 'ERRO DE IMPRESSÃO: dez vezes maior'
+      rho_B:
+        valor: 0.00104
+        unidade: adimensional
+        conferencia_python: 0.001038
+    comparacoes_derivadas_NAO_da_fonte:
+      aviso: Calculado por este extrator para o a2, em kN.cm, momento total.
+      direcao_A:
+        face_com_p_uniforme: 37333
+        face_com_diagrama_real: 40963
+        ceb70_diagrama_real: 53968
+        retangulos_eq_1_51: 56000
+        triangulos: 37333
+        trapezios: 45111
+        trapezio_com_a_carga_da_propria_area_no_centro: 28283
+      direcao_B:
+        face: 50909
+        ceb70: 54009
+        retangulos_eq_1_52: 56000
+        triangulos: 37333
+        trapezios: 34533
+        trapezio_com_a_carga_da_propria_area_na_face: 39596
+        trapezio_com_a_carga_da_propria_area_no_centro: 42764
+      leitura: >-
+        Em B, triângulos e trapézios ficam em 73 % e 68 % do momento na face e em 69 % e
+        64 % do CEB-70. Em A, o trapézio fica 21 % ACIMA da face com p uniforme (10 % acima
+        com o diagrama real) e 16 % abaixo do CEB-70; o triângulo iguala a face com p uniforme
+        só porque ap = A/3.
+    hipoteses_do_autor:
+      - >-
+        Aplica fórmulas de carga centrada a uma sapata com momento, uniformizando a tensão
+        por máx(0,8 sigma_max; média).
+      - >-
+        Como governa a média, Nd volta a 2.240 kN: o momento externo não tem efeito nos
+        esforços calculados.
+      - Arma com os momentos dos trapézios, sem dizer por que os prefere aos triângulos.
+      - Armadura uniforme em toda a largura, embora a sapata seja flexível.
+      - >-
+        Não calcula por áreas retangulares nem compara com o CEB-70, embora c/h = 1,67 esteja
+        no campo da eq. 1.25.
+    erros_e_inconsistencias_da_fonte:
+      - >-
+        CORTANTE: VA = VB = 339,4 kN vem das eqs. 1.56/1.57/1.60 com sinal errado. A própria
+        linha intermediária da fonte dá VA = 407,3 kN e, por analogia, VB = 678,8 kN. Lado
+        INSEGURO, 2,00 vezes em B. O autor não chega a verificar o cortante com esse valor.
+      - >-
+        rho_A = 0,01818 deveria ser 0,001818. Sem consequência: a punção usa a menor taxa,
+        rho_B = 0,00104.
+      - >-
+        phi 10 c/8 dá 10,00 cm2/m, 0,8 % menos que os 10,08 calculados, e fica fora do intervalo
+        10 a 20 cm recomendado pelo autor.
+      - >-
+        'Praticamente idênticos' (seção 1.6.8) não vale aqui: trapézio/triângulo = 1,208
+        em A e 0,925 em B.
+      - >-
+        Carga N/4 = 560 kN em cada trapézio no momento, mas as áreas recebem 407,3 kN (A)
+        e 678,8 kN (B).
+    o_que_este_caso_NAO_cobre:
+      - >-
+        Carga centrada de fato; tração na base; dupla excentricidade; áreas retangulares
+        (eqs. 1.51 a 1.54 não têm exemplo numérico na fonte).
+    tolerancia_sugerida_ao_a7: 0,01 % nos momentos. NÃO usar V = 339,4 kN como valor esperado
+      antes da decisão do a2.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:5e4a399840d5e8e4e60a16601f9b064ed86300fd95b8ffce3d6e1e6a0ea9383a
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)

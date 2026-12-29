@@ -2225,3 +2225,186 @@ O a2 **não corrige código** — auditou, devolveu.
 commit `1861586`**: a função que o a6 revisaria é exatamente a que carrega o
 buraco, e mexer nela depois da aprovação a invalidaria de novo (CLAUDE.md
 regra 5). a5 fecha REQ-PILARETE-21, e só então a6.
+
+---
+
+# RODADA 2026-12-29 — a1: momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+O usuário autorizou criar no núcleo o cálculo de momentos "pelo modelo do
+Bastos, por áreas de trapézios e retângulos". Esta rodada só extraiu a fonte:
+14 cláusulas, 14 fórmulas e 4 exemplos `BASTOS-*`, todos
+`SECUNDARIA_NAO_NORMATIVA`. Nada foi decidido aqui sobre aplicabilidade; as
+questões abaixo são do a2. Números marcados "a1" são derivação deste extrator,
+não da fonte.
+
+## V26 — Triângulos e trapézios: o autor só os dá para sapata FLEXÍVEL com carga CENTRADA — PRIORIDADE ALTA (domínio, lado INSEGURO)
+
+**Pergunta objetiva.** O software pode oferecer as áreas de influência fora
+desse domínio (sapata rígida, ou com momento)? E, dentro dele, pode dimensionar
+com um momento menor que o da face do pilar?
+
+**Fonte.** Título de 1.6.8, "Sapata Flexível Sob Carga Centrada"; Exemplo 5:
+"As fórmulas desenvolvidas são para sapata com carga centrada." Para sapata
+rígida o autor usa o CEB-70 (Exemplos 1, 3 e 4) ou o Método das Bielas.
+
+**Impacto medido (a1), sapata 300×220, pilar 100×20, N_d = 2.240 kN, em kN·cm:**
+
+| critério | M_A | M_B |
+|---|---|---|
+| face do pilar, p uniforme | 37.333 | 50.909 |
+| face do pilar, diagrama real do Exemplo 3 | 40.963 | 50.909 |
+| CEB-70 (S1 a 0,15·a_p), diagrama real | 53.968 | 54.009 |
+| retângulos, eqs. 1.51/1.52 | 56.000 | 56.000 |
+| triângulos, eqs. 1.55/1.57 | 37.333 | **37.333** |
+| trapézios, eq. 1.59 | 45.111 | **34.533** |
+
+- Triângulo < face sempre que a_p < A/3 (idem b_p < B/3), por álgebra.
+- O trapézio **não** é sempre menor que a face: em A ele fica acima, em B fica
+  em 68 % dela. "Triângulo e trapézio dão menos que a face" vale em B, não em A.
+- A NBR 6118 22.6.2.3-a, para sapata flexível, diz não ser possível admitir a
+  tração uniforme na largura e pede avaliar a concentração junto ao pilar. O
+  autor distribui uniformemente no Exemplo 5.
+
+## V27 — Cortantes das eqs. 1.56, 1.57 e 1.60 têm erro de sinal NA FONTE — PRIORIDADE ALTA (lado INSEGURO)
+
+**Fonte.** Linha intermediária: V_A = p·½(B + b_p)·½(A − a_p). Resultado
+impresso: V_A = V_B = (N/4)(1 − b_p/B)(1 − a_p/A). Com p = N/(A·B), a primeira
+dá (N/4)(1 **+** b_p/B)(1 − a_p/A). Lido duas vezes; o erro não é de leitura.
+
+**Impacto (a1).** Exemplo 5: impresso 339,4 kN nas duas direções; correto pela
+linha intermediária, V_A = 407,3 kN e, por analogia, V_B = (N/4)(1 + a_p/A)
+(1 − b_p/B) = 678,8 kN, o dobro. A soma 2(407,3 + 678,8) + 67,9 (sob o pilar)
+fecha os 2.240 kN.
+
+**Pergunta.** Rejeitar as eqs. impressas? Adotar a forma corrigida, ou não
+implementar cortante por este modelo? **O a7 não pode usar 339,4 kN como valor
+esperado.**
+
+## V28 — No momento por trapézios, a carga N/4 não é a da área do trapézio — PRIORIDADE ALTA (lado INSEGURO em uma direção)
+
+O autor aplica N/4 no centro de gravidade de cada trapézio, mas o mesmo
+trapézio, no cortante, recebe p·(B + b_p)(A − a_p)/4. No Exemplo 5: N/4 =
+560 kN contra 407,3 (A) e 678,8 (B). Com a carga da própria área (a1), M_B seria
+42.764 kN·cm no centro e já 39.596 na face, contra os 34.533 da eq. 1.59.
+**Pergunta:** implementar a eq. 1.59 literal, a versão com a carga da área, ou
+nenhuma?
+
+## V29 — "Retângulos" são duas coisas diferentes na fonte — PRIORIDADE ALTA (decide o que construir; confirmar com o usuário)
+
+1. Eq. 1.27 (CEB-70): retângulo x_A × B, momento na seção S1, dentro do pilar.
+2. Eqs. 1.51/1.52 (Andrade): meia sapata, momento no CENTRO, M = N(A − a_p)/8.
+
+A segunda é maior que a primeira quando A > 1,225·a_p (a1, carga centrada). Ela
+não tem exemplo numérico na fonte, logo não há contraprova de terceiros para o
+a7. O pedido do usuário diz só "trapézios e retângulos".
+
+## V30 — Três formas de tratar a pressão com momento externo — PRIORIDADE ALTA (decide comportamento)
+
+| onde | sapata | pressão adotada |
+|---|---|---|
+| Exemplo 3 | rígida, uma direção, sem tração | diagrama linear em A; média em B |
+| Exemplo 4, enunciado | rígida, duas direções, com tração | máx(2/3·σ_máx; σ_méd), não usada |
+| Exemplo 4, calculado | idem | tensão no meio da borda: (σ1+σ2)/2 em A, (σ1+σ3)/2 em B |
+| Exemplo 5 | flexível, uma direção, sem tração | máx(0,8·σ_máx; (σ_máx+σ_mín)/2) |
+
+A fonte não explica por que 2/3 num caso e 0,8 no outro. Impacto (a1): no
+Exemplo 3, σ_ref daria M_A 8,5 % MENOR que o diagrama linear; no Exemplo 4,
+2/3·σ_máx daria M_A 2,3 % menor. A regra do meio da borda ficou 12,6 % (A) e
+10,8 % (B) acima do diagrama linear.
+Não declarado na fonte: σ_méd com tração na base; vértice 2 ou 3 tracionado;
+Exemplo 5 com tração ou dupla excentricidade; e tração em UMA direção (nenhum
+exemplo).
+**Pergunta:** integrar o diagrama real, que é o texto de 1.6.5.1 e a Figura
+1.50, e dispensar as simplificações?
+
+## V31 — Campo do CEB-70: faixa flexível e o que fazer fora dele — PRIORIDADE MÉDIA
+
+h/2 ≤ c ≤ 2h. Pela NBR 6118 22.6.1, rígida equivale a c ≤ 1,5h; a faixa
+1,5h < c ≤ 2h é flexível e está no campo do CEB-70. O texto de 1.6.5 não limita
+o método a sapata rígida. O Exemplo 5 (c/h = 1,67) cai nela e o autor usa
+Andrade. Acima de 2h: "viga ou placa"; abaixo de h/2: bloco, "não é aplicável".
+**Pergunta:** qual método na faixa comum, e recusar fora do campo?
+
+## V32 — Regras do CEB-70 que cruzam com a NBR 6118 — PRIORIDADE MÉDIA
+
+- **Distribuição (eqs. 1.29/1.30)** × 22.6.4.1.1 (uniforme). O próprio autor não
+  as aplica no Exemplo 1. Para a_p + 2h > A a eq. 1.30 passa de 1.
+- **A_s = M_d/(0,85·d·f_yd)** × dimensionamento pela Seção 17. Erro "não
+  ultrapassa 10 %", sem dizer para que lado nem até que x/d.
+- **Mínimo de 1/5 entre as direções, d ≤ 1,5c, espaçamento de 10 a 20 cm:** sem
+  item correspondente apontado na fonte. O autor viola o último (c/9 no Exemplo
+  3, c/8 no Exemplo 5).
+- **Peso próprio:** 1.6.5.1 manda excluir; o Exemplo 4 o inclui (K_maj = 1,1).
+  A nota 20 admite incluir "a favor da segurança".
+
+## V33 — As fontes primárias não estão no acervo — PRIORIDADE MÉDIA (rastreabilidade)
+
+CEB, Bulletin 73 (1970); L.M. Santos (1984); C.P. Machado (1985); Andrade
+(1989). Tudo aqui é CEB-70 e Andrade **segundo Bastos**. O memorial não pode
+citar o CEB-70 como se tivesse sido lido. As eqs. 1.56 a 1.60 só se confirmam em
+Andrade.
+
+---
+
+# RODADA 2026-12-29 — decisões do a2 sobre V26 a V33 (ruleset v17)
+
+O usuário avisou que a apostila inverte sinais no cortante. As eqs. 1.26-1.27,
+1.39-1.47 e 1.51-1.60 foram rederivadas por integração da pressão, nas duas
+direções. Só 1.56, 1.57 (cortante) e 1.60 têm o sinal trocado. A linha
+intermediária de 1.53 omite a largura, e a 1.47 não combina com o ângulo do
+ábaco do Exemplo 4.
+
+| item | decisão |
+|---|---|
+| V26 | Retângulos e trapézios só em sapata flexível, com excentricidade em no máximo uma direção e sem tração. Piso obrigatório: M_d nunca menor que o da face do pilar (NBR 6118, 14.3.1). |
+| V27 | Forma impressa proibida. Cortante fora do método. |
+| V28 | Eq. 1.59 literal, com o piso. A versão com a carga da área não está na fonte. |
+| V29 | As duas leituras viram opções separadas: S1 do CEB-70 e áreas retangulares. |
+| V30 | CEB-70 integra o diagrama real na área entre S1 e a borda; com tração, o diagrama reequilibrado. Retângulos e trapézios usam o critério do Exemplo 5. |
+| V31 | CEB-70 vale de h/2 a 2h, inclusive na faixa flexível, com aviso. Fora, recusa. |
+| V32 | Entram d ≤ 1,5c, só na flexão, e o mínimo de 1/5. Não entram z = 0,85d, concentração sob o pilar e peso próprio. |
+| V33 | Citar só "segundo Bastos (2023)". |
+
+As quatro questões abaixo não impedem a implementação: até a resposta, vale o
+que está na coluna "hoje".
+
+## V34 — Retângulos e trapézios com momento nas duas direções ou tração — decisão humana
+
+**Pergunta.** Estender o critério do Exemplo 5 a esses casos?
+**Fonte.** "Um critério simples é: p_d ≥ {0,8σ_máx ; (σ_máx + σ_mín)/2}", num
+exemplo com momento em uma direção e base comprimida.
+**Hoje.** Recusa. **Leitura proposta.** Duas direções sem tração: aceitar, com
+σ_máx no vértice, porque o piso protege. Tração: manter a recusa.
+**Se errada.** A fonte passa a responder por um caso que não tratou.
+
+## V35 — O dimensionamento automático nunca entrega sapata flexível — decisão humana
+
+**Pergunta.** Os métodos de áreas devem servir também à sapata rígida, ou o
+automático deve poder propor sapata flexível?
+**Hoje.** Só funcionam com a geometria imposta e h menor que o limite de
+rigidez. No automático, sempre recusa.
+**Leitura proposta.** Manter. Se quiser os retângulos em sapata rígida, o valor
+é seguro (nunca menor que a face, com carga centrada) e igual ao do tirante
+N(a − a_p)/8, mas o memorial teria de dizer que o uso é do software.
+
+## V36 — Piso: valor do software ou só o do equilíbrio — decisão humana
+
+**Pergunta.** Com excentricidade, o piso deve ser o momento da face calculado
+pelo software (faixa mais comprimida) ou o do equilíbrio (média na largura)?
+**Hoje.** O do software: nenhuma opção dá menos que o padrão.
+**Impacto.** Exemplo 5, direção B: 572,7 contra 509,1 kN·m. Com carga centrada
+os dois são iguais. Abaixo do equilíbrio não é admissível.
+
+## V37 — Defeitos que já existiam no núcleo, só relatados — PRIORIDADE ALTA no primeiro (lado INSEGURO)
+
+1. Com tração na base, `momento_unitario` e `bielas_sapata` usam o plano comum
+   com a parte negativa zerada, que não equilibra N. Medido, em uma direção: 4 %
+   a menos com 75 % da base comprimida; até 24 % com 50 % e pilar largo.
+2. O alerta de `campo_momentos` afirma que "o dimensionamento usa o diagrama
+   equilibrado". Não usa.
+3. `ResultadoSapata.aprovado` exige sapata rígida, mas nenhuma reprovação é
+   escrita: a flexível nunca sai aprovada e o motivo não aparece.
+4. Sapata flexível é armada por igual, sem o aviso de 22.6.2.3-a).
+5. `_verificar_cisalhamento` ignora o momento (a interface já avisa).
+
+Corrigir exige autorização própria e nova rodada de a6 e a7.

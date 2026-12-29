@@ -10,9 +10,40 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 16
+versao: 17
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v16 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v17 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 17 (2026-12-29) — método OPCIONAL de momento fletor segundo Bastos
+#             (2023). Só ACRESCENTA registros; nenhum registro anterior foi
+#             alterado. O padrão (momento na face do pilar) fica INTACTO.
+#
+# AUTORIZAÇÃO DO USUÁRIO: "Utilizar também método de Bastos quando quiser [...]
+# Por área de trapézios, retângulos, interessante também"; "Sim, eu quero que
+# crie sim [...] a partir do modelo de Bastos". Não cobre corrigir outros
+# defeitos do núcleo: os que apareceram estão relatados em
+# kb/pendencias.md > V37 e em REQ-BASTOS-09, sem conserto.
+#
+# AVISO DO USUÁRIO: a apostila inverte sinais no cortante. Por isso NENHUMA
+# equação entrou por leitura: 1.26-1.27, 1.39-1.47 e 1.51-1.60 foram
+# rederivadas com sympy, integrando a pressão, nas duas direções. Resultado:
+#   CONFEREM ... 1.26, 1.27, 1.39 a 1.43, 1.51 a 1.55, 1.57 (momento), 1.58, e
+#                1.59 dada a hipótese do autor de N/4 por trapézio
+#   ERRADAS .... 1.56, 1.57 (cortante) e 1.60, sinal trocado, lado INSEGURO;
+#                linha intermediária de 1.53, sem a largura B;
+#                1.47, inconsistente com o ângulo do ábaco usado no Exemplo 4
+#   SEM FORMA FECHADA: 1.44 a 1.46 (coeficientes de ábaco)
+#
+# Contraprovas de cortante já citadas no ruleset e no núcleo com Bastos
+# (Tabelas A-4 e A-5, p. 111): as 14 linhas foram recalculadas só com a NBR
+# 6118 e todas conferem, sinais inclusive.
+#
+# CLAUDE.md regra 5: enquanto calc_core/ não mudar, nada do que existe se
+# altera. A implementação toca `sapata.py` (_ciclo_flexao, dimensionar,
+# ResultadoSapata, aprovado) e reabre GATE 2 e GATE 3 para a FLEXÃO do motor
+# amplo. calc_core/geotecnico/ e o pilarete não são afetados.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 16 — CORREÇÃO DE TEXTO, e só. Um item de UM requisito de tela ficou
@@ -4218,6 +4249,24 @@ regras:
       BUSCA NEGATIVA cujo campo traz o hash SEGUIDO de uma explicação em texto
       — formato antigo, sem efeito, não reaberto nesta rodada.
 
+  # --- Versão 17: item de apoio ao piso do momento (método de Bastos) --------
+  - id: NBR6118-14.3.1-condicoes-de-equilibrio
+    norma: "NBR 6118:2023"
+    item: "14.3.1, 1º parágrafo"
+    pagina: 83
+    hash: "sha256:c713c60ab036f4822ba4ffeeceecc7a19e91fbb93dda1393492739451dca6bd5"
+    hash_de: "sha256 da frase em `texto_literal`, utf-8. Item lido pelo a2 (PDF p. 101); ainda não está em kb/clausulas.jsonl, cabe ao a1 incluí-lo."
+    texto_literal: "As condições de equilíbrio devem ser necessariamente respeitadas."
+    metodo: ambos
+    status: APROVADA
+    implementacao: "sapata_isolada.momentos_bastos (piso); ver DER-NBR6118-14.3.1-piso-do-momento-no-balanco"
+    checagem_dimensional: "Não há fórmula."
+    checagem_numerica: "Não há fórmula. O efeito está medido na derivação."
+    observacao: >-
+      Conferido por leitura visual. A Emenda 1:2026 passa da página 80 para a
+      página 91 e não altera este item. A norma não diz qual seção usar nem que
+      o momento da face é um mínimo: isso é derivação, não texto.
+
 # =============================================================================
 # ACHADO COLATERAL desta rodada — NÃO é regra, é aviso para quem for
 # implementar a pendência de pilar de borda/canto (ver CLAUDE.md, "Pendente em
@@ -5480,6 +5529,333 @@ praticas_consagradas:
       explícita contra o uso acrítico, que teria de acompanhar qualquer
       implementação futura.
 
+  # ===========================================================================
+  # VERSÃO 17 — momento fletor segundo Bastos (2023).
+  # FONTE SECUNDÁRIA, para MÉTODO DE CÁLCULO e nunca para obrigatoriedade.
+  # Citação em código: [pratica: <id>]. No memorial: "segundo Bastos (2023)".
+  # CEB-70, Santos, Machado e Andrade não foram lidos: não citar como lidos.
+  # Símbolos do núcleo: dim, dim_p = lado da sapata e do pilar na direção;
+  # larg, larg_p = os transversais. X: a, ap, b, bp. Y: b, bp, a, ap.
+  # c = (dim − dim_p)/2. A e B da fonte são LADOS (na p. 58, "p = N/A" usa A
+  # como ÁREA). O M_x do Exemplo 4 dá e_x: é o My do núcleo.
+  # ===========================================================================
+
+  - id: FB-BASTOS-CEB70-momento-na-secao-S1
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    citacao_em_codigo: "[pratica: FB-BASTOS-CEB70-momento-na-secao-S1]"
+    opcao_no_software: bastos_ceb70
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: "NENHUM quanto à seção S1. NBR 6118:2023, 22.6.3, admite modelos de flexão 'quando for o caso'."
+    fonte: >-
+      BASTOS, P.S., "Sapatas de Fundação", UNESP Bauru/SP, out. 2023, itens
+      1.6.5 e 1.6.5.1, p. 26 a 29 (PDF 30 a 33), eqs. 1.25 a 1.27; Exemplo 3,
+      p. 50-51. Cláusulas BASTOS-1.6.5-ceb70-campo-de-validade-eq125,
+      -hipoteses-reacao-do-solo, BASTOS-1.6.5.1-ceb70-secao-de-referencia-S1,
+      -ceb70-momentos-eq126-127 e BASTOS-1.6.7.3-ex3-pressao-adotada-ceb70.
+    hash: "sha256:55043d1be689e00c5d9741662bc0332d0a69a2ceeb6a35e39ab21b6505ae7741"
+    hash_pdf_fonte: "sha256:1dc47a92a90639cc573bbc66327fdcbe4e9af1c52b87e57de6d38351bdf68869"
+    formula: |
+      x_S1 = c + 0,15·dim_p                      distância da borda à seção S1
+      M_S1 = ∫∫ p(ξ,η)·(distância de ξ à seção S1) dξ dη
+             sobre a área da base entre S1 e a borda, em toda a largura larg.
+      Calcular para as duas bordas opostas e ficar com o maior.
+
+      Base toda comprimida (forma fechada; p linear, tomada no EIXO da largura):
+        p(ξ)  = N/(a·b) + k·ξ        k = 12·My/(b·a³) em X; 12·Mx/(a·b³) em Y
+        p_b   = N/(a·b) + |k|·dim/2                    na borda mais comprimida
+        p_S1  = N/(a·b) + |k|·(dim/2 − x_S1)           na seção S1
+        M_S1  = larg·[ p_S1·x_S1²/2 + (p_b − p_S1)·x_S1²/3 ]
+      Carga centrada: M_S1 = larg·p·x_S1²/2, que é a eq. 1.27.
+
+      Tração na base (|k_x|·a/2 + |k_y|·b/2 > N/(a·b)): ver
+      `pressao_com_tracao_na_base`.
+    pressao_com_tracao_na_base: >-
+      NÃO usar o plano N/A ± M/W com a parte negativa zerada: esse diagrama não
+      equilibra N e fica do lado INSEGURO (medido: até 24 % a menos no momento
+      da face, uma direção, com metade da base comprimida). A Figura 1.48 da
+      fonte e a eq. 1.41 pedem o diagrama REEQUILIBRADO. Achar o plano
+      p = q0 + kx·x + ky·y tal que, só na região p >= 0, a resultante seja N e
+      os momentos sejam My (em x) e Mx (em y):
+      (1) partir do plano da base inteira;
+      (2) recortar o retângulo da base pela reta p = 0 (polígono);
+      (3) no polígono, calcular A, Sx, Sy, Ixx, Iyy, Ixy (∫1, ∫x, ∫y, ∫x²,
+          ∫y², ∫xy) por fórmulas exatas de polígono;
+      (4) resolver [A Sx Sy; Sx Ixx Ixy; Sy Ixy Iyy]·[q0 kx ky] = [N My Mx];
+      (5) repetir até a variação relativa ficar abaixo de 1e-10, no máximo 100
+          vezes. Convergiu em até 8 passos em 20.000 casos aleatórios.
+      M_S1 sai da mesma integral de polígono, com o retângulo entre S1 e a
+      borda recortado por p >= 0. Se |My|/N >= a/2, |Mx|/N >= b/2 ou não
+      convergir: recusa.
+    por_que_a_area_e_nao_a_faixa_mais_solicitada: >-
+      `momento_unitario` toma a faixa transversal mais comprimida e a
+      multiplica pela largura toda. Aqui não: a fonte manda usar "a reação do
+      solo que age na área da base da sapata, limitada pela seção S1 e pela
+      extremidade", e no Exemplo 3 usa a MÉDIA na direção B. A área reproduz os
+      dois momentos do Exemplo 3; a faixa daria 607,6 kN·m em B, contra os
+      540,1 da fonte, e o memorial atribuiria a Bastos um número que ele não
+      calcula. O lado seguro fica com o piso (REQ-BASTOS-04).
+    campo_de_validade: >-
+      h/2 <= c <= 2h nas DUAS direções, com h a altura total e tolerância de
+      1e-9 m. Conferir sempre as duas, e não só quando c_A ≠ c_B. c < h/2:
+      bloco de fundação. c > 2h: viga ou placa. A fonte não exige sapata
+      rígida: a faixa 1,5h < c <= 2h é flexível pela NBR 6118, 22.6.1, e o
+      método vale ali COM o aviso de 22.6.2.3-a).
+    limite_da_altura_util: >-
+      "Não deve exceder 1,5c". Lido como teto do d USADO na flexão:
+      d_flexao = min(d; 1,5·c), por direção. É do lado seguro (aumenta A_s e
+      x/d) e não mexe na geometria, na punção, no cortante nem em A_s,mín.
+    relacao_minima_de_um_quinto: >-
+      O menor M_d adotado não pode ser menor que 1/5 do maior. É PISO: não
+      contraria NBR6118-22.6.2.2a-flexao-duas-direcoes, que proíbe redutor.
+      Com carga centrada e dentro da eq. 1.25 ele nunca governa (menor razão em
+      200.000 casos: 0,219); aparece sob excentricidade.
+    rederivacao_por_equilibrio: "1.26 e 1.27 CONFEREM nas duas direções (sympy: ∫ p·larg·t dt de 0 a x_S1)."
+    checagem_dimensional: "kN/m² · m² · m = kN·m. OK em tools/checar_dimensoes.py."
+    checagem_numerica: >-
+      Exemplo 1: 360,574 e 389,279 kN·m (fonte: 360,53 e 389,24). Exemplo 3:
+      539,678 e 540,095 (fonte: 540,59 e 540,10; a diferença de 0,17 % em A é
+      o arredondamento de P1 e P2). Demais valores em REQ-BASTOS-08.
+    nao_autorizado: >-
+      Citar "CEB-70" como fonte lida. Usar as tensões de referência do Exemplo
+      4. Usar com reação elástica ou de grelha. Somar peso próprio e solo.
+
+  - id: FB-BASTOS-1.51-1.52-momento-areas-retangulares
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    citacao_em_codigo: "[pratica: FB-BASTOS-1.51-1.52-momento-areas-retangulares]"
+    opcao_no_software: bastos_retangulos
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: "NENHUM quanto à fórmula. NBR 6118:2023, 22.6.3, admite modelos de flexão 'quando for o caso'."
+    fonte: >-
+      Bastos (2023), item 1.6.8 a), p. 58 (PDF 62), eqs. 1.51 e 1.52, atribuídas
+      a Andrade (não lido). Cláusula BASTOS-1.6.8a-areas-retangulares-eq151-154.
+    hash: "sha256:d71fbcaa298328e78a66e9131df299d67beddfe334a98b7d5869bbbbe87c7878"
+    formula: |
+      M = N_eq·(dim − dim_p)/8        momento TOTAL na largura, no eixo do pilar
+      N_eq: FB-BASTOS-ex5-uniformizacao-da-tensao (N_eq = N com carga centrada)
+    rederivacao_por_equilibrio: >-
+      1.51 e 1.52 CONFEREM: reação de meia sapata menos a carga do pilar
+      espalhada na sua projeção, momentos em relação ao eixo.
+    campo_de_validade: >-
+      Sapata FLEXÍVEL pela NBR 6118, 22.6.1 (classificar().rigida_nbr falso; a
+      eq. 1.50 da fonte só olha o lado A, a norma prevalece). Carga centrada,
+      ou excentricidade em UMA direção com a base toda comprimida.
+    checagem_dimensional: "kN·m. OK."
+    checagem_numerica: >-
+      Sapata do Exemplo 5, N = 2240 kN: 560,000 nas duas direções. Com carga
+      centrada, nunca é menor que o momento da face: a razão é dim/(dim −
+      dim_p) > 1.
+    limite_de_validacao: >-
+      A fonte NÃO traz exemplo numérico desta opção. O a7 só tem equilíbrio e
+      propriedades; não pode declarar contraprova de terceiros.
+
+  - id: FB-BASTOS-1.58-1.59-momento-areas-trapezoidais
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    citacao_em_codigo: "[pratica: FB-BASTOS-1.58-1.59-momento-areas-trapezoidais]"
+    opcao_no_software: bastos_trapezios
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: "NENHUM quanto à fórmula. Sozinha, ela pode violar 14.3.1: por isso só existe com o piso."
+    fonte: >-
+      Bastos (2023), item 1.6.8, p. 59-60 (PDF 63-64), eqs. 1.58 e 1.59;
+      Exemplo 5, p. 63. Cláusula BASTOS-1.6.8b-areas-trapezoidais-eq158-160.
+    hash: "sha256:495c1d9928ad09da465b454b4716f3e464fd82e6f1069b351cef8a5f280da81a"
+    formula: |
+      M = (N_eq/4)·[ (dim − dim_p)/6 · (2·larg + larg_p)/(larg + larg_p)
+                     + dim_p/6 ]                       momento TOTAL na largura
+      N_eq: FB-BASTOS-ex5-uniformizacao-da-tensao
+    rederivacao_por_equilibrio: >-
+      1.58 (centro de gravidade do trapézio) CONFERE. 1.59 CONFERE como álgebra
+      DADA a hipótese do autor de N/4 em cada trapézio. A hipótese não fecha com
+      a área: o trapézio recebe N·(1 + larg_p/larg)·(1 − dim_p/dim)/4. No
+      Exemplo 5 são 407,3 e 678,8 kN, contra 560 kN.
+    decisao_sobre_N_sobre_4: >-
+      Implementar a eq. 1.59 LITERAL. A versão com a carga da área não está na
+      fonte, não poderia levar o nome de Bastos e também não alcança o
+      equilíbrio da seção inteira (427,6 kN·m em B no Exemplo 5, contra 509,1
+      na face). Quem corrige a falta é o piso, com o próprio nome.
+    por_que_o_piso_e_obrigatorio: >-
+      Corte toda a largura na face do pilar: do lado de fora só há a pressão do
+      solo, logo o momento TOTAL ali é larg·p·c²/2, qualquer que seja a
+      distribuição na largura. No Exemplo 5, direção B, isso dá 509,1 kN·m e a
+      eq. 1.59 dá 345,3 (68 %). O quinhão que falta não foi para a outra
+      direção: cada direção tem de equilibrar o próprio corte. 22.6.3 admite
+      modelos de flexão, mas nenhum modelo dispensa 14.3.1. E 22.6.2.3-a) pede
+      MAIS atenção junto ao pilar na sapata flexível, não menos.
+    campo_de_validade: "O mesmo de FB-BASTOS-1.51-1.52-momento-areas-retangulares."
+    checagem_dimensional: "kN·m. OK."
+    checagem_numerica: "Exemplo 5: 451,111 e 345,333 kN·m, iguais aos impressos (45.111 e 34.533 kN·cm)."
+
+  - id: FB-BASTOS-ex5-uniformizacao-da-tensao
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    citacao_em_codigo: "[pratica: FB-BASTOS-ex5-uniformizacao-da-tensao]"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: NENHUM
+    fonte: >-
+      Bastos (2023), Exemplo 5, p. 61 (PDF 65): "Um critério simples".
+      Cláusula BASTOS-1.6.8.2-ex5-uniformizacao-da-tensao.
+    hash: "sha256:06d24961c68baa470adcbeb8a45f952fda452551d559c7d257983a20920d0678"
+    formula: |
+      p_d  = máx( 0,8·σ_máx ; (σ_máx + σ_mín)/2 )
+      N_eq = p_d·a·b = N·máx( 1 ; 0,8·(1 + 6e/dim_e) )
+      dim_e = lado na direção da excentricidade e. O 0,8 governa se 6e/dim_e > 0,25.
+    uso_autorizado: >-
+      Só nas opções bastos_retangulos e bastos_trapezios, por combinação, com
+      excentricidade em UMA direção e base toda comprimida (6e/dim_e <= 1),
+      como no Exemplo 5. É melhor que recusar: a fonte resolve esse caso, e o
+      piso protege a direção em que uniformizar alivia.
+    nao_autorizado: >-
+      Excentricidade nas duas direções ou tração na base: a fonte não trata.
+      Recusar (kb/pendencias.md > V34). Usar no CEB-70.
+    rederivacao_por_equilibrio: "Critério convencional, sem equilíbrio a conferir. Quando governa a média, N_eq = N."
+    checagem_dimensional: "kPa e kN. OK."
+    checagem_numerica: "Exemplo 5: N_eq = 2240 kN. Com My = 448 kN·m: N_eq = 1,12·2240 = 2508,8 kN."
+
+  - id: FB-BASTOS-1.39-1.47-tensoes-na-base
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    citacao_em_codigo: "[pratica: FB-BASTOS-1.39-1.47-tensoes-na-base]"
+    metodo: ambos
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: "NENHUM. É resistência dos materiais."
+    fonte: >-
+      Bastos (2023), itens 1.6.7.1 e 1.6.7.2, p. 42 a 46 (PDF 46 a 50).
+      Cláusula BASTOS-1.6.7-tensoes-sob-acoes-excentricas-eq139-147.
+    hash: "sha256:09ffd4d80812230206027fedde2767fa90745e9002dd3b505d8f545788f91b12"
+    rederivacao_por_equilibrio:
+      eq_1_39: "CONFERE: máximo e mínimo, resultante N e momento N·e."
+      eq_1_40: "CONFERE: caso e = A/6."
+      eq_1_41: "CONFERE: triângulo de comprimento 3(A/2 − e)."
+      eq_1_42: "CONFERE, desde que cada parcela use a inércia do próprio eixo. A fonte escreve o mesmo I nas duas."
+      eq_1_43: "CONFERE: máximo e mínimo."
+      eq_1_44_a_1_46: "SEM FORMA FECHADA: dependem de K1 e K4 lidos em ábaco. O sinal de K4 muda entre a eq. 1.45 (K4·σ1) e o Exemplo 4 (−λ4·σ1)."
+      eq_1_47: >-
+        NÃO CONFERE com o próprio Exemplo 4. O lado esquerdo está impresso
+        σ_mín onde deveria ser σ(x,y). E o termo (B/A)·tg α supõe α medido na
+        planta real, enquanto o ábaco dá α nos eixos adimensionais x/A e y/B
+        (Exemplo 4: tg 36° sem B/A). Com o α do ábaco, a eq. 1.47 daria σ2 =
+        332 kN/m², contra os 317 do autor e os 308 da solução exata.
+    uso_autorizado: "Contraprova de teste do plano de pressões: 1.39 a 1.43."
+    nao_autorizado: "Implementar 1.44 a 1.47 ou ler o ábaco. Com tração, usar o reequilíbrio de FB-BASTOS-CEB70-momento-na-secao-S1."
+    checagem_dimensional: "kPa. OK."
+    checagem_numerica: >-
+      Exemplo 3: 381,818 e 296,970 kPa. Uma direção com tração (3 x 2 m,
+      N = 1000 kN, e = 0,75 m): 444,444 kPa pela 1.41 e pelo reequilíbrio.
+
+  - id: FB-BASTOS-1.56-1.57-1.60-cortantes-com-sinal-trocado
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    tipo: PROIBICAO
+    metodo: calculo
+    status: REJEITADA
+    respaldo_normativo: NENHUM
+    fonte: >-
+      Bastos (2023), p. 59-60 (PDF 63-64), eqs. 1.56, 1.57 (cortante) e 1.60;
+      valor de 339,4 kN na p. 63. Cláusulas
+      BASTOS-1.6.8b-areas-triangulares-eq155-157 e
+      BASTOS-1.6.8b-areas-trapezoidais-eq158-160.
+    hash: "sha256:6eac88dee83463850ac8d78c24a681854dc9d33c4866806b87a4b0684450adec"
+    forma_impressa_PROIBIDA: "V_A = V_B = (N/4)·(1 − b_p/B)·(1 − a_p/A)"
+    forma_de_equilibrio_SO_REFERENCIA: |
+      V_A = (N/4)·(1 + b_p/B)·(1 − a_p/A)
+      V_B = (N/4)·(1 + a_p/A)·(1 − b_p/B)
+      Integral de p sobre cada trapézio, da face à borda. As quatro forças mais
+      p·a_p·b_p somam N exatamente. NÃO é autorizada para uso no software.
+    motivo_rejeicao: >-
+      Erro de SINAL na fonte, do lado INSEGURO: o impresso é (B − b_p)/(B + b_p)
+      do correto em A e (A − a_p)/(A + a_p) em B. No Exemplo 5: 339,4 kN
+      impresso, contra 407,3 em A e 678,8 em B (metade). A linha intermediária
+      da própria fonte, p·½(B + b_p)·½(A − a_p), tem o sinal certo e contradiz o
+      resultado. Nos TRIÂNGULOS há um segundo desacordo: essa linha usa a área
+      do trapézio; o triângulo das diagonais daria V_A = (N/4)·(1 − a_p²/A²) =
+      497,8 kN.
+    consequencia: >-
+      PROIBIDO implementar, exibir ou usar 339,4 kN como valor esperado. O
+      cortante continua com a verificação do núcleo (NBR 6118, 19.4 e 19.5).
+
+  - id: FB-BASTOS-1.53-1.54-cortantes-areas-retangulares
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    metodo: calculo
+    status: REJEITADA
+    respaldo_normativo: NENHUM
+    fonte: "Bastos (2023), p. 58-59 (PDF 62-63), eqs. 1.53 e 1.54. Cláusula BASTOS-1.6.8a-areas-retangulares-eq151-154."
+    hash: "sha256:d71fbcaa298328e78a66e9131df299d67beddfe334a98b7d5869bbbbe87c7878"
+    rederivacao_por_equilibrio: >-
+      As formas finais, (N/2)·(1 − a_p/A) e (N/2)·(1 − b_p/B), CONFEREM. A linha
+      intermediária ½·p·(A − a_p) está errada: falta a largura B, e ela dá
+      força por comprimento.
+    motivo_rejeicao: "FORA DO ESCOPO, não por erro: esta versão só trata de momento e o núcleo já verifica o cortante."
+
+  - id: FB-BASTOS-1.55-1.57-momento-areas-triangulares
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    metodo: calculo
+    status: REJEITADA
+    respaldo_normativo: NENHUM
+    fonte: "Bastos (2023), p. 59 (PDF 63), eqs. 1.55 e 1.57 (momento). Cláusula BASTOS-1.6.8b-areas-triangulares-eq155-157."
+    hash: "sha256:6eac88dee83463850ac8d78c24a681854dc9d33c4866806b87a4b0684450adec"
+    rederivacao_por_equilibrio: "N·(A − a_p)/12 e N·(B − b_p)/12 CONFEREM para o triângulo das diagonais."
+    motivo_rejeicao: >-
+      Não foi pedida. E dá menos que a face sempre que dim_p < dim/3 (Exemplo
+      5, B: 373,3 contra 509,1 kN·m): na prática só o piso apareceria.
+
+  - id: FB-BASTOS-1.28-a-1.30-armadura-e-concentracao
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    metodo: calculo
+    status: REJEITADA
+    respaldo_normativo: "Conflita com NBR 6118:2023, 22.6.4.1.1 (distribuição uniforme, sapata rígida)."
+    fonte: "Bastos (2023), p. 29-30 (PDF 33-34), eqs. 1.28 a 1.30. Cláusulas BASTOS-1.6.5.1-armadura-flexao-eq128 e BASTOS-1.6.5.1-espacamento-e-distribuicao-eq129-130."
+    hash: "sha256:f6b1aed01eb683fe37f2234bc5167fc9b85a8eb83e186b4913c0139401ccb640"
+    motivo_rejeicao: >-
+      1.28: z = 0,85d é simplificação da Seção 17, que o núcleo já resolve sem
+      ela (17.2.2). 1.29 e 1.30: contrariam 22.6.4.1.1, o autor não as aplica no
+      Exemplo 1 e a 1.30 passa de 100 % quando a_p + 2h > A.
+    consequencia: >-
+      As armaduras do software NÃO vão coincidir com as dos exemplos: Exemplo 1
+      dá 12,86 e 14,13 cm² com o M do CEB-70 e 17.2.2, contra 15,01 e 16,20 da
+      fonte. E ali governa a mínima, 21,5 e 27,8 cm². O a7 compara MOMENTOS.
+
+  - id: FB-BASTOS-ex4-tensoes-uniformes-de-referencia
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    metodo: calculo
+    status: REJEITADA
+    respaldo_normativo: NENHUM
+    fonte: "Bastos (2023), Exemplo 4, p. 56 (PDF 60). Cláusula BASTOS-1.6.7.4-ex4-tensao-uniforme-de-referencia."
+    hash: "sha256:f12f83ecf7c2fddf55c0cb95f9c46856f3725698a3eb6b67a57edec98a2dc6cb"
+    motivo_rejeicao: >-
+      São "simplificação" do próprio autor para o diagrama que o software
+      integra. A primeira, máx(2/3·σ_máx; σ_méd), fica do lado INSEGURO em dois
+      casos (−8,5 % no Exemplo 3 e −2,3 % no Exemplo 4, direção A) e não define
+      σ_méd com tração. A segunda, tensão no meio da borda, é conservadora
+      (+12,6 % e +10,8 %), mas não tem regra para vértice 2 ou 3 tracionado.
+    consequencia: >-
+      O Exemplo 4 não é reproduzido em 359,6 e 327,9 kN·m. O software dá 316,924
+      e 294,713 pelo método e adota 350,162 e 391,008, da face.
+
+  - id: FB-BASTOS-TabA4-A5-contraprova-de-cortante
+    natureza: FORMULACAO_BIBLIOGRAFICA_SECUNDARIA
+    citacao_em_codigo: "Não gera código. Só contraprova de teste, como já está em cortante.py e em NBR6118-17.4.*."
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: "As expressões são da NBR 6118:2023, 17.4.1.1.1, 17.4.2.2 e 17.4.2.3; a tabela só as simplifica."
+    fonte: "Bastos (2023), Tabelas A-4 e A-5, p. 111 (PDF 115); exemplo da viga alavanca, p. 85-86 (PDF 89-90)."
+    hash_pdf_fonte: "sha256:1dc47a92a90639cc573bbc66327fdcbe4e9af1c52b87e57de6d38351bdf68869"
+    motivo_da_reconferencia: "O usuário alertou que a apostila inverte sinais no cortante e o ruleset usa estas tabelas como contraprova."
+    rederivacao: >-
+      Recalculadas só com a norma, de C20 a C50, sem olhar a tabela.
+      Modelo I: V_Rd2/(b_w·d) = 0,355 0,434 0,509 0,581 0,648 0,712 0,771;
+      V_Sd,mín/(b_w·d) = 0,1009 0,1171 0,1323 0,1466 0,1602 0,1733 0,1859;
+      A_sw = 2,554·V_Sd/d − (0,169 0,197 0,222 0,246 0,269 0,291 0,312)·b_w.
+      Modelo II: V_Rd2 = (0,710 0,868 1,018 1,161 1,296 1,423 1,543)·sen·cos;
+      V_Sd,mín = (0,035 0,040 0,045 0,050 0,055 0,059 0,064)·cotg θ + V_c1.
+      TODAS as linhas CONFEREM no arredondamento da fonte, SINAIS INCLUSIVE: o
+      termo do concreto SUBTRAI em A_sw e SOMA em V_Sd,mín. A única folga é o
+      0,35 de C20, truncado de 0,355, do lado seguro.
+      Exemplo da viga: 2,55·574,4/70 − 0,17·35 = 14,97 cm²/m, confere.
+    conclusao: >-
+      O V_Sd,mín = 0,101·b_w·d citado em cortante.py e nas regras de 17.4 está
+      certo. Nenhuma equação de punção do ruleset ou do núcleo usa Bastos como
+      contraprova. O defeito de sinal fica restrito às eqs. 1.56, 1.57 e 1.60.
+
 # Vale para A4 (cálculo) e A3 (interface). É a parte operacional da aprovação —
 # a aprovação é DESTES itens juntos, não da fórmula solta.
 # -----------------------------------------------------------------------------
@@ -6303,6 +6679,36 @@ derivacoes:
       pisos, e aplicada literalmente ao rho_sw,mín de 17.4.1.1.1 ou ao
       phi_t >= phi/4 de 18.4.3 produziria erro do lado inseguro. A separação por
       sinal é acréscimo do a2.
+
+  # --- Versão 17: piso do momento para os métodos de Bastos -------------------
+  - id: DER-NBR6118-14.3.1-piso-do-momento-no-balanco
+    natureza: DERIVACAO_ALGEBRICA_SOBRE_A_NORMA
+    citacao_em_codigo: "[deriv: DER-NBR6118-14.3.1-piso-do-momento-no-balanco]"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    formula: |
+      M_d = máx( M_método ; M_padrão )
+      M_padrão = o M_d que o núcleo adotaria com metodo_momento = "face_pilar"
+                 (`_momento_projeto` sobre `_momento_balanco`)
+    itens_de_origem:
+      - "NBR 6118:2023, 14.3.1 (p. 83): 'As condições de equilíbrio devem ser necessariamente respeitadas.' [rule: NBR6118-14.3.1-condicoes-de-equilibrio]"
+      - "NBR 6118:2023, 22.6.2.2-a) e 22.6.2.3-a) (p. 192): flexão nas duas direções"
+      - "NBR 6118:2023, 22.6.3 (p. 192): modelos de flexão 'quando for o caso', contemplando 22.6.2"
+    passos_de_interpretacao:
+      - "Equilíbrio do balanço cortado na face em toda a largura: o momento total ali é larg·p·c²/2, sem depender do método."
+      - "Usar como piso o valor do software, que toma a faixa mais comprimida, e não só o do equilíbrio. Com carga centrada os dois são iguais; com excentricidade o do software é maior. A escolha garante que nenhuma opção dê menos que o padrão."
+    checagem_dimensional: "kN·m dos dois lados."
+    checagem_numerica: >-
+      Exemplo 5 com N = 2240 kN CENTRADA: trapézio 451,111 e 345,333; face
+      373,333 e 509,091; adota 451,111 (método) e 509,091 (piso). Exemplo 5 real
+      (My = 140 kN·m): face 409,630 e 572,727; adota 451,111 e 572,727. Aqui o
+      equilíbrio em B pediria 509,091: o piso do software é 12,5 % maior.
+    limite_declarado: >-
+      O piso é do SOFTWARE, não de Bastos nem texto da NBR. O memorial mostra os
+      dois números separados (REQ-BASTOS-04, REQ-UI-BASTOS-03). Com tração na
+      base M_padrão pode ficar abaixo do equilíbrio (defeito existente, V37);
+      o CEB-70 não herda isso, porque usa o diagrama reequilibrado, e os outros
+      dois recusam a tração.
 
 # =============================================================================
 requisitos_para_a4:
@@ -8039,6 +8445,225 @@ requisitos_para_a5:
       Enquanto não for feito, a interface deve avisar que o motor amplo não é
       confiável para f_ck > 40 MPa em flexão. kb/pendencias.md > V15.
 
+  # ===========================================================================
+  # VERSÃO 17 — método opcional de momento segundo Bastos (2023).
+  # ===========================================================================
+  - id: REQ-BASTOS-01-opcao-e-padrao-intacto
+    prioridade: ALTA
+    texto: >-
+      Criar `OpcoesProjeto.metodo_momento: str = "face_pilar"`, com quatro
+      valores: "face_pilar", "bastos_ceb70", "bastos_retangulos" e
+      "bastos_trapezios". Outro valor levanta ValueError em `Sapata.__init__`.
+      Com "face_pilar" nada muda, nem número, nem alerta, nem reprovação. As
+      fórmulas ficam em módulo NOVO, `calc_core/sapata_isolada/
+      momentos_bastos.py`, com funções puras; `momentos.py`,
+      `_momento_balanco` e `_momento_projeto` não são alterados. Unidades: kN,
+      kPa, m. Mx, My na BASE, como em `_momento_balanco` (Mx + Hy·h, My + Hx·h),
+      sem peso próprio nem solo.
+    criterio_de_aceite:
+      - "Para uma bateria de casos, `para_dicionario()` com a opção omitida e com 'face_pilar' é igual, e igual ao de antes nos campos que já existiam."
+      - "`git diff` não mostra alteração em `momentos.py`."
+
+  - id: REQ-BASTOS-02-ordem-do-calculo
+    prioridade: ALTA
+    texto: >-
+      Em `_ciclo_flexao`, com método diferente de "face_pilar": (1) verificar o
+      campo na geometria corrente, para as DUAS direções e TODAS as combinações
+      ELU com N > 0; (2) se couber, M_método por direção = máximo entre as
+      combinações, guardando a que governa; combinação com N <= 0 é ignorada,
+      como já faz `momento_unitario`; (3) M_d = máx(M_método; M_padrão); (4) só
+      no bastos_ceb70, M_d da menor direção = máx(M_d; 1/5 do maior M_d); (5) só
+      no bastos_ceb70, d_flexao = min(d; 1,5·c); (6) A_s por
+      `_armadura_flexao_simples(M_d, largura, d_flexao)`, sem mudar a função.
+      A_s,mín, punção, cortante, ancoragem e taxas continuam com o d real.
+      Método e direção não se misturam: ou o método vale para a sapata inteira,
+      ou não vale.
+    citacoes: >-
+      Docstrings com [pratica: FB-BASTOS-...] e, no piso, [deriv:
+      DER-NBR6118-14.3.1-piso-do-momento-no-balanco]. Nunca [rule: ] para
+      fórmula de Bastos.
+
+  - id: REQ-BASTOS-03-recusa-explicita-fora-do-campo
+    prioridade: ALTA
+    texto: >-
+      Fora do campo o método NÃO é aplicado, nada é extrapolado e a troca nunca
+      é silenciosa. A recusa não levanta exceção, porque a, b e h mudam no
+      dimensionamento e uma geometria intermediária pode sair do campo e voltar:
+      quem decide é a ÚLTIMA avaliação, a da geometria final. Refazer o registro
+      a cada `_avaliar` e só publicar alertas em `dimensionar`, no fim. O
+      software não muda a, b ou h para caber no método. Quando recusa: M_d,
+      d_flexao e A_s são os do padrão, na sapata inteira; o registro fica com
+      `aplicado = False` e os motivos; `ResultadoSapata.aprovado` é False; e
+      `reprovacoes` recebe o texto abaixo, montado a partir de `res` dentro de
+      `_listar_reprovacoes` (a interface chama essa função de novo).
+    motivos_e_textos:
+      reprovacao: "Método de momento “{nome}” não aplicado: {motivos}. Os momentos e as armaduras mostrados são os da face do pilar."
+      bloco: "direção {d}, balanço de {c} m menor que h/2 = {v} m: é bloco de fundação (Bastos, eq. 1.25)"
+      placa: "direção {d}, balanço de {c} m maior que 2h = {v} m: calcule como viga ou placa (Bastos, eq. 1.25)"
+      rigida: "a sapata é rígida (h = {h} m, limite de {h_nec} m, NBR 6118:2023, 22.6.1) e o método é de sapata flexível (Bastos, 1.6.8)"
+      dupla: "combinação {comb}, excentricidade nas duas direções: a fonte não trata esse caso"
+      tracao: "combinação {comb}, tração na base: a fonte não trata esse caso"
+      reacao: "a reação do solo “{modelo}” não combina com a pressão plana do método; use “rigido” ou “envoltoria”"
+      equilibrio: "combinação {comb}, a resultante sai da base: não há equilíbrio com o solo só comprimido"
+      sem_calculo: "não houve cálculo de flexão (altura útil insuficiente ou nenhuma combinação última com compressão)"
+    aplicabilidade: |
+      motivo      bastos_ceb70        bastos_retangulos / bastos_trapezios
+      bloco       c < h/2 − 1e-9      não se aplica
+      placa       c > 2h + 1e-9       não se aplica
+      rigida      não se aplica       classificacao.rigida_nbr
+      dupla       não se aplica       6·ex/a > 1e-6 E 6·ey/b > 1e-6
+      tracao      não se aplica       6·ex/a + 6·ey/b > 1 + 1e-9
+      reacao      "elastico"/"grelha" "elastico"/"grelha"
+      equilibrio  ex >= a/2, ey >= b/2 ou sem convergência    (coberto por tracao)
+      sem_calculo sim                 sim
+    consequencia_que_a_tela_tem_de_dizer: >-
+      O dimensionamento automático parte de h >= limite de rigidez
+      (`_alturas`), logo SEMPRE entrega sapata rígida e SEMPRE recusa
+      retângulos e trapézios. Eles só servem com a geometria imposta e h abaixo
+      do limite. O CEB-70 funciona nos dois modos.
+
+  - id: REQ-BASTOS-04-dois-numeros-e-quem-governa
+    prioridade: ALTA
+    texto: >-
+      Criar `ResultadoSapata.metodo_momento: str = "face_pilar"` e
+      `ResultadoSapata.momento_bastos: Optional[...] = None` (None no padrão),
+      com: metodo, nome, aplicado, motivos, avisos e, por direção: M_metodo,
+      combinacao, M_padrao, M_d, governa ("metodo", "face" ou "um_quinto"), c,
+      x_S1, p_S1 e p_borda (CEB-70, no eixo da largura), area_comprimida/área,
+      N_eq e p_d (áreas), d_limite. Criar `ArmaduraDirecao.d_flexao: float = 0.0`,
+      preenchido com o d usado em A_s (igual a d no padrão).
+      `ArmaduraDirecao.Md` é sempre o M_d adotado. Empate conta como "metodo".
+    nomes:
+      face_pilar: "Face do pilar (padrão)"
+      bastos_ceb70: "Seção S1 do CEB-70, segundo Bastos (2023)"
+      bastos_retangulos: "Áreas retangulares, segundo Bastos (2023)"
+      bastos_trapezios: "Áreas trapezoidais, segundo Bastos (2023)"
+    lado_do_erro: >-
+      Apresentar o piso como resultado de Bastos é atribuir à fonte um número
+      que ela não dá. Apresentar só o M_metodo é esconder o que foi armado.
+
+  - id: REQ-BASTOS-05-avisos-obrigatorios
+    prioridade: ALTA
+    texto: >-
+      Avisos com o método APLICADO; vão em `momento_bastos.avisos` e em
+      `alertas`, uma vez cada. Não reprovam.
+    avisos:
+      piso: "Direção {d}: {nome} dá {M_metodo} kN·m, menos que os {M_padrao} kN·m da face do pilar. Foi adotado o da face, piso do software para respeitar o equilíbrio do balanço (NBR 6118:2023, 14.3.1)."
+      um_quinto: "Direção {d}: o momento subiu para {M_d} kN·m, 1/5 do da outra direção (Bastos, 1.6.5.1)."
+      d_limitado: "Direção {d}: a altura útil usada na flexão foi limitada a 1,5c = {v} m (Bastos, 1.6.5.1); a real é {d_real} m."
+      flexivel: "Sapata flexível: a NBR 6118:2023, 22.6.2.3-a), não admite tração uniforme na largura e pede avaliar a concentração junto ao pilar. A armadura foi distribuída por igual; avalie à parte."
+      uniformizada: "Combinação {comb}: a pressão foi uniformizada em {p_d} kPa, critério do Exemplo 5 de Bastos (2023)."
+      bielas: "A armadura desta sapata rígida vem do modelo de bielas e tirantes: o momento de {nome} é só comparação. Para que entre na armadura, escolha “flexao” ou “envoltoria”."
+    quando: >-
+      flexivel: sempre que rigida_nbr for falso, nos três métodos.
+      uniformizada: quando a combinação que governa tem excentricidade.
+      bielas: sapata rígida com modelo_armadura_rigida = "bielas".
+
+  - id: REQ-BASTOS-06-combinacao-com-os-outros-modelos
+    prioridade: ALTA
+    texto: >-
+      modelo_reacao. "rigido": M_padrão é o da face com pressão linear.
+      "envoltoria": M_padrão já é o maior entre linear, elástico e grelha, e
+      M_d = máx(M_método; M_padrão). "elastico" e "grelha": RECUSA; Bastos
+      supõe pressão plana, e misturar daria um método que ninguém publicou.
+      modelo_armadura_rigida, só em sapata rígida (portanto, só CEB-70).
+      "flexao": A_s vem do M_d. "envoltoria": maior entre A_s do M_d e A_s das
+      bielas. "bielas", que é o PADRÃO do software: A_s continua vindo das
+      bielas; o momento é calculado e mostrado, com o aviso `bielas`. Não
+      reprovar, porque a armadura é legítima (22.6.3), e não trocar o modelo
+      pelo projetista: ele escolheu os dois. Sapata flexível usa sempre flexão.
+      Lembrar que A_s,mín costuma governar: no Exemplo 1 a escolha do método
+      não muda nenhuma barra.
+
+  - id: REQ-BASTOS-07-o-que-nao-entra
+    prioridade: ALTA
+    texto: >-
+      Não implementar: cortantes 1.53 a 1.60; triângulos; A_s = M/(0,85·d·f_yd);
+      concentração 1.29/1.30; tensões de referência do Exemplo 4; ábaco da
+      Figura 1.81 e eq. 1.47; espaçamento de 10 a 20 cm como regra de Bastos (o
+      software já tem limites próprios); trapézio com a carga da área. O nome
+      dos cortantes corretos aparece no ruleset só como referência.
+      `campo_momentos` continua desenhando o campo da face, sem mudança.
+    criterio_de_aceite:
+      - "Nenhum símbolo de cortante em `momentos_bastos.py`; 339,4 não aparece em `calc_core/` nem como valor esperado em `tests/`."
+
+  - id: REQ-BASTOS-08-casos-de-aceitacao-para-o-a7
+    prioridade: ALTA
+    texto: >-
+      kN, m, kN·m. Vetor de entrada: N, Mx, My, a, b, ap, bp. Tolerância de
+      0,01 % contra os valores recalculados; contra os impressos, a indicada.
+    casos_ceb70: |
+      caso                    entrada                              X         Y
+      Exemplo 1        1750, 0, 0, 2,65, 2,05, 0,80, 0,20    360,574   389,279
+        impresso: 360,53 e 389,24 (0,05 %)   face: 282,518   365,206
+        M_d: 360,574   389,279
+      Exemplo 3        2240, 0, 140, 3,00, 2,20, 1,00, 0,20  539,678   540,095
+        impresso: 540,59 (0,2 %) e 540,10 (0,05 %)  face: 409,630  572,727
+        M_d: 539,678   572,727 (piso)
+      Exemplo 4        1144, 209, 308, 2,20, 2,00, 0,60, 0,40 316,924  294,713
+        vértices 596,44 307,77 210,81 −77,85 kPa; área comprimida 97,28 %
+        face: 350,162   391,008   M_d: 350,162   391,008 (piso nas duas)
+        o impresso (359,6 e 327,9) usa outra pressão: NÃO comparar
+        em ELU, multiplicar tudo por 1,4/1,1 (N = 1456): 403,358   375,090
+      Tração, 1 dir.   1000, 0, 750, 3,00, 2,00, 0,40, 0,30   656,418  200,256
+        σ_máx = 444,444 kPa (eq. 1.41); área comprimida 75 %
+        face: 582,111   451,562
+      1/5 governa      1000, 0, 900, 2,80, 1,00, 0,40, 0,40, h = 0,60
+        método: 762,048    64,800   face: 611,370   131,786
+        M_d: 762,048   152,410 (um_quinto)
+      d limitado: c = 0,50 e h = 0,90 (campo ok); 1,5c = 0,75 m < d
+    casos_areas: |
+      sapata 3,00 x 2,20, pilar 1,00 x 0,20, h = 0,60 (flexível: 0,667)
+      caso                          retângulos            trapézios
+      N = 2240 centrada          560,000  560,000     451,111  345,333
+        face: 373,333  509,091     M_d trapézios: 451,111  509,091 (piso em Y)
+                                   M_d retângulos: 560,000  560,000
+      Exemplo 5, My = 140        560,000  560,000     451,111  345,333
+        face: 409,630  572,727     M_d: 560,000  572,727 | 451,111  572,727
+        impresso, trapézios: 451,11 e 345,33 (0,01 %)
+      My = 448, N_eq = 2508,8    627,200  627,200     505,244  386,773
+        face: 489,482  712,727
+      h = 0,65 ainda é flexível; h = 0,70 tem de RECUSAR por rigidez
+    recusas: |
+      CEB-70, Exemplo 1: h = 0,46 (c = 0,925 > 0,92) recusa por placa; h = 0,47
+        aceita; h = 1,85 aceita; h = 1,86 recusa por bloco (testar cada direção
+        em separado)
+      áreas: Exemplo 1 (rígida); Mx e My não nulos; 6e/L = 1,01; "elastico"
+      CEB-70: "grelha"; e >= a/2
+      em todas: aprovado False, M_d igual ao do padrão, motivo em reprovacoes
+      dimensionamento automático com retângulos: sempre recusa
+      dimensionamento que passa por geometria fora do campo e termina dentro:
+        aplica, sem alerta residual
+    propriedades:
+      - "Retângulos >= face, com carga centrada, em qualquer geometria."
+      - "CEB-70 → face quando 0,15·dim_p → 0, com carga centrada; e CEB-70 >= equilíbrio na face, inclusive com tração."
+      - "Trocar (a, ap, Mx) por (b, bp, My) troca X por Y, nas três opções."
+      - "Linear em (N, Mx, My): multiplicar os três por k multiplica M por k."
+      - "Independe do sinal de Mx e de My."
+      - "M_d >= M_padrão em todos os casos aplicados."
+      - "Plano reequilibrado: resultante N e momentos My e Mx, erro abaixo de 1e-8; igual ao plano comum sem tração; igual à eq. 1.41 com tração em uma direção."
+      - "Forma fechada = integral de polígono quando a base está toda comprimida."
+      - "NÃO testar retângulos >= trapézios nem CEB-70 <= retângulos: não valem para pilar largo (dim < 2·dim_p e dim < 1,225·dim_p)."
+    confianca: >-
+      CEB-70 centrado e em uma direção, e trapézios: contraprova de terceiros.
+      CEB-70 com tração: o Exemplo 4 só ampara as tensões (591 no ábaco contra
+      596,44 exato), não o momento. Retângulos: só equilíbrio.
+
+  - id: REQ-BASTOS-09-defeitos-existentes-so-relatados
+    prioridade: MEDIA
+    texto: >-
+      Encontrados nesta auditoria e FORA da autorização: não corrigir na mesma
+      rodada. (1) `momento_unitario` e `bielas_sapata` usam, com tração na base,
+      o plano comum com a parte negativa zerada, que não equilibra N: lado
+      INSEGURO. (2) O alerta de `campo_momentos` diz que "o dimensionamento usa
+      o diagrama equilibrado", o que é falso. (3)
+      `ResultadoSapata.aprovado` exige `rigida`, embora `_listar_reprovacoes`
+      diga que sapata flexível não é reprovação: a flexível sai não aprovada
+      sem motivo escrito, inclusive com retângulos e trapézios. (4) Sapata
+      flexível com distribuição uniforme e sem o aviso de 22.6.2.3-a) no
+      caminho padrão. (5) `_verificar_cisalhamento` usa N/(a·b), sem o momento;
+      a interface já avisa. Números em kb/pendencias.md > V37.
+
 requisitos_para_a3:
   - id: REQ-UI-SIGMA-01-rotulo-de-ELU
     texto: >-
@@ -9516,6 +10141,46 @@ requisitos_para_a3:
       - >-
         O aviso de que as entradas do pilarete não são salvas está visível na
         janela.
+
+  # ===========================================================================
+  # VERSÃO 17 — método opcional de momento segundo Bastos (2023).
+  # ===========================================================================
+  - id: REQ-UI-BASTOS-01-seletor-e-persistencia
+    prioridade: ALTA
+    texto: >-
+      Um seletor "Momento fletor" com os quatro nomes de REQ-BASTOS-04, o padrão
+      em primeiro e marcado. A tela não calcula nem decide o campo de validade:
+      lê `res.momento_bastos`. Junto do seletor, conforme a escolha: em
+      retângulos e trapézios, "Só para sapata flexível, com a geometria imposta
+      e excentricidade em no máximo uma direção."; no CEB-70 com o modelo de
+      bielas, "Com bielas e tirantes, este momento é só comparação." Não trocar
+      outra opção pelo projetista. No `.s7proj`, chave `metodo_momento`: ausente
+      em arquivo antigo vale "face_pilar"; valor desconhecido é erro na
+      abertura, como em `modelo_reacao`.
+
+  - id: REQ-UI-BASTOS-02-recusa-visivel
+    prioridade: ALTA
+    texto: >-
+      Com `aplicado = False`, a tela, o PDF, o Word e o Excel mostram a
+      reprovação e escrevem, junto dos momentos, "Calculado na face do pilar: o
+      método escolhido não foi aplicado". O nome de Bastos não aparece como
+      método daquele número.
+
+  - id: REQ-UI-BASTOS-03-memorial-com-os-dois-numeros
+    prioridade: ALTA
+    texto: >-
+      Por direção, três linhas, nesta ordem: (1) momento do método, com a
+      equação ("Bastos, eq. 1.27", "eqs. 1.51 e 1.52" ou "eq. 1.59"), a
+      combinação e os dados (x_S1, p_S1 e p_borda; ou N_eq); (2) momento na face
+      do pilar, "critério do software"; (3) M_d adotado, com quem governou.
+      Quando governa a face ou o 1/5, dizer por quê, com o aviso de
+      REQ-BASTOS-05. Citar "segundo Bastos (2023)" e, na bibliografia, "BASTOS,
+      P. S. Sapatas de fundação. Bauru: UNESP, out. 2023. Notas de aula." Não
+      citar CEB, Santos, Machado ou Andrade como obras consultadas; "apud
+      Bastos" é aceitável. Não escrever que a NBR 6118 exige ou recomenda o
+      método. A conta de A_s usa `d_flexao`, não `d`. No mapa de momentos,
+      quando o método foi aplicado: "O mapa mostra o momento até a face do
+      pilar; o M_d adotado está no capítulo de flexão."
 
 # =============================================================================
 # escopo_amplo_em_conferencia — módulos portados de calc_core/sapata_isolada/

@@ -2752,3 +2752,771 @@ formulas:
       A camada de texto decodificada perde TODOS os números deste item ("se 9d d
       9Rd2 entao Smáx Gd PP"): sem leitura visual não existem nem 0,67, nem
       0,20, nem 0,6d, nem 300/200/800/350 mm.
+
+  # ===========================================================================
+  # RODADA 2026-12-29 — momentos fletores pelo modelo do Bastos: CEB-70
+  # (1.6.5), pressão adotada sob excentricidade (1.6.7) e áreas de influência
+  # retangulares, triangulares e trapezoidais (1.6.8).
+  # FONTE SECUNDÁRIA, não normativa. Nada aqui é regra APROVADA.
+  # As eqs. 1.56, 1.57 e 1.60 (cortantes) têm ERRO DE SINAL NA FONTE, do lado
+  # inseguro: ver o último registro e kb/pendencias.md, V27.
+  # ===========================================================================
+
+  - id: BASTOS-1.25-ceb70-campo-de-validade
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.5, equação 1.25
+    pagina: PDF 30 (impressa 26)
+    clausula_ref: BASTOS-1.6.5-ceb70-campo-de-validade-eq125
+    titulo: Campo geométrico do método do CEB-70
+    formas:
+      eq_1_25:
+        latex: \frac{h}{2} \le c_A \le 2h
+        sympy: And(c >= h/2, c <= 2*h)
+        observacao: Verificar também cB quando cA != cB.
+    variaveis:
+      c:
+        descricao: balanço na direção considerada, face do pilar à borda
+        unidade: m
+        valor: null
+      h:
+        descricao: altura da sapata
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Se c > 2h: viga ou placa, pela teoria correspondente. Se c < h/2 em qualquer direção:
+      bloco de fundação, método não aplicável.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.26-1.27-ceb70-momentos-S1
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.5.1, equações 1.26 e 1.27
+    pagina: PDF 31-33 (impressas 27-29)
+    clausula_ref: BASTOS-1.6.5.1-ceb70-momentos-eq126-127
+    titulo: Momentos do CEB-70 na seção S1, a 0,15 ap da face, dentro do pilar
+    formas:
+      eq_1_26_c:
+        latex: c_A = \frac{A-a_p}{2} \;;\; c_B = \frac{B-b_p}{2}
+        sympy: Tuple((A - a_p)/2, (B - b_p)/2)
+      pressao:
+        latex: p = \frac{N_k}{A\,B}
+        sympy: N/(A*B)
+        observacao: Sem peso próprio da sapata nem solo sobre ela.
+      x_A:
+        latex: x_A = c_A + 0{,}15\,a_p
+        sympy: (A - a_p)/2 + 0.15*a_p
+      x_B:
+        latex: x_B = c_B + 0{,}15\,b_p
+        sympy: (B - b_p)/2 + 0.15*b_p
+      areas_e_resultantes:
+        latex: A_{1A}=x_A B,\; A_{1B}=x_B A,\; R_{1A}=p\,x_A B,\; R_{1B}=p\,x_B A
+        sympy: Tuple(x_A*B, x_B*A, p*x_A*B, p*x_B*A)
+      eq_1_27_A:
+        latex: M_{1A} = p\,\frac{x_A^2}{2}\,B
+        sympy: p*x_A**2/2*B
+      eq_1_27_B:
+        latex: M_{1B} = p\,\frac{x_B^2}{2}\,A
+        sympy: p*x_B**2/2*A
+    variaveis:
+      p:
+        descricao: pressão uniforme no solo, sem peso próprio nem solo sobre a sapata
+        unidade: kN/m2
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+      a_p:
+        descricao: dimensão do pilar paralela a A
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar paralela a B
+        unidade: m
+        valor: null
+      N:
+        descricao: força vertical centrada (Nk ou Nd; o momento sai no mesmo nível)
+        unidade: kN
+        valor: null
+      x_A:
+        descricao: distância da borda à seção S1A
+        unidade: m
+        valor: null
+      x_B:
+        descricao: distância da borda à seção S1B
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Campo da eq. 1.25 (h/2 <= c <= 2h em cada direção); carga centrada, pressão uniforme
+      sem peso próprio. d <= 1,5c. A fonte não escreve 'rígida' como condição, mas todos
+      os exemplos resolvidos pelo CEB-70 são de sapata rígida.
+    fonte_primaria_citada: CEB-70, Bulletin d'Information n. 73 (1970), na tradução de L.M.
+      Santos. NÃO está no acervo.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.6.5.1-ceb70-limites-d-e-um-quinto
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.5.1, texto sem número de equação
+    pagina: PDF 31 (impressa 27)
+    clausula_ref: BASTOS-1.6.5.1-ceb70-secao-de-referencia-S1
+    titulo: Limite da altura útil e relação mínima entre as direções
+    formas:
+      altura_util:
+        latex: d \le 1{,}5\,c
+        sympy: d <= 1.5*c
+      relacao_minima:
+        latex: \frac{M_{menor}}{M_{maior}} \ge \frac{1}{5}
+        sympy: M_menor/M_maior >= Rational(1,5)
+        observacao: >-
+          A fonte a enuncia para momentos e, 'isto é', para armaduras. Com alturas úteis
+          iguais dá no mesmo.
+    variaveis:
+      d:
+        descricao: altura útil na face do pilar
+        unidade: m
+        valor: null
+      c:
+        descricao: balanço na direção considerada, face do pilar à borda
+        unidade: m
+        valor: null
+      M_menor:
+        descricao: menor dos momentos das duas direções
+        unidade: kN.m
+        valor: null
+      M_maior:
+        descricao: maior dos momentos das duas direções
+        unidade: kN.m
+        valor: null
+    dominio_validade: >-
+      Campo da eq. 1.25 (h/2 <= c <= 2h em cada direção); carga centrada, pressão uniforme
+      sem peso próprio. d <= 1,5c. A fonte não escreve 'rígida' como condição, mas todos
+      os exemplos resolvidos pelo CEB-70 são de sapata rígida.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.28-armadura-flexao-z-085d
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.5.1, equação 1.28
+    pagina: PDF 33 (impressa 29)
+    clausula_ref: BASTOS-1.6.5.1-armadura-flexao-eq128
+    titulo: Armadura de flexão simplificada (Machado)
+    formas:
+      eq_1_28:
+        latex: A_s = \frac{M_d}{0{,}85\,d\,f_{yd}}
+        sympy: M_d/(0.85*d*f_yd)
+        observacao: Nesta fórmula d entra em cm.
+    variaveis:
+      A_s:
+        descricao: área de armadura de flexão total na largura
+        unidade: cm2
+        valor: null
+      M_d:
+        descricao: momento de cálculo
+        unidade: kN.cm
+        valor: null
+      d:
+        descricao: altura útil na face do pilar
+        unidade: m
+        valor: null
+      f_yd:
+        descricao: resistência de cálculo do aço
+        unidade: kN/cm2
+        valor: null
+    dominio_validade: >-
+      Sapata de superfície superior inclinada, tratada como seção retangular com z = 0,85d.
+      Erro declarado: 'não ultrapassa 10 %'. NAO_DECLARADO_NA_FONTE: o sentido do erro e
+      o limite de x/d.
+    fonte_primaria_citada: MACHADO, C.P. (1985). NÃO está no acervo.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.29-1.30-concentracao-armadura-lado-menor
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.5.1, equações 1.29 e 1.30
+    pagina: PDF 33-34 (impressas 29-30)
+    clausula_ref: BASTOS-1.6.5.1-espacamento-e-distribuicao-eq129-130
+    titulo: Parcela de As (barras paralelas a B) concentrada sob o pilar
+    formas:
+      eq_1_29:
+        latex: B \ge a_p+2h:\quad \frac{2B}{A+B}\,A_s
+        sympy: 2*B/(A + B)*A_s
+        observacao: Concentrar na extensão B.
+      eq_1_30:
+        latex: B < a_p+2h:\quad \frac{2(a_p+2h)}{A+a_p+2h}\,A_s
+        sympy: 2*(a_p + 2*h)/(A + a_p + 2*h)*A_s
+        observacao: Concentrar na extensão ap + 2h.
+    variaveis:
+      A_s:
+        descricao: área de armadura de flexão total na largura
+        unidade: cm2
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+      a_p:
+        descricao: dimensão do pilar paralela a A
+        unidade: m
+        valor: null
+      h:
+        descricao: altura da sapata
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Sapata de base RETANGULAR, só a armadura paralela ao lado menor. O restante vai para
+      as duas faixas externas. NAO_DECLARADO_NA_FONTE: caso ap + 2h > A. Conflita com a
+      distribuição uniforme da NBR 6118 22.6.4.1.1; o próprio autor não a aplica no Exemplo
+      1.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.39-1.46-tensoes-na-base-excentricas
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.7.1 e 1.6.7.2, equações 1.39 a 1.46
+    pagina: PDF 46-50 (impressas 42-46)
+    clausula_ref: BASTOS-1.6.7-tensoes-sob-acoes-excentricas-eq139-147
+    titulo: Tensões extremas na base sob carga excêntrica
+    formas:
+      eq_1_39:
+        latex: \sigma_{m\acute{a}x,m\acute{\imath}n}=\frac{N}{AB}\left(1\pm\frac{6e}{A}\right)
+        sympy: Tuple(N/(A*B)*(1 + 6*e/A), N/(A*B)*(1 - 6*e/A))
+        observacao: e < A/6
+      eq_1_40:
+        latex: \sigma_{m\acute{a}x}=2\frac{N}{AB}
+        sympy: 2*N/(A*B)
+        observacao: e = A/6
+      eq_1_41:
+        latex: \sigma_{m\acute{a}x}=\frac{2N}{3B(A/2-e)}
+        sympy: 2*N/(3*B*(A/2 - e))
+        observacao: e > A/6; comprimento comprimido 3(A/2 - e)
+      eq_1_43:
+        latex: \sigma=\frac{N}{AB}\left[1\pm\frac{6e_A}{A}\pm\frac{6e_B}{B}\right]
+        sympy: Tuple(N/(A*B)*(1 + 6*e_A/A + 6*e_B/B), N/(A*B)*(1 - 6*e_A/A - 6*e_B/B))
+        observacao: eA/A + eB/B <= 1/6
+      eq_1_44_1_45:
+        latex: \sigma_1=\frac{N}{K_1AB}\;;\;\sigma_4=K_4\sigma_1
+        sympy: Tuple(N/(K_1*A*B), K_4*N/(K_1*A*B))
+        observacao: eA/A + eB/B > 1/6; K1 e K4 lidos em ábaco. No Exemplo 4 o autor usa
+          sigma4 = -lambda4 sigma1.
+    variaveis:
+      N:
+        descricao: força vertical centrada (Nk ou Nd; o momento sai no mesmo nível)
+        unidade: kN
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+      e:
+        descricao: excentricidade de N na direção A
+        unidade: m
+        valor: null
+      e_A:
+        descricao: excentricidade na direção A
+        unidade: m
+        valor: null
+      e_B:
+        descricao: excentricidade na direção B
+        unidade: m
+        valor: null
+      K_1:
+        descricao: coeficiente do ábaco da Figura 1.81
+        unidade: adimensional
+        valor: null
+      K_4:
+        descricao: coeficiente do ábaco da Figura 1.81
+        unidade: adimensional
+        valor: null
+    dominio_validade: >-
+      Base retangular, distribuição plana, solo sem tração. K1 e K4 dependem de leitura
+      de ábaco (Figura 1.81, Montoya): a fonte não dá expressão fechada.
+    nota_eq_1_47: >-
+      A eq. 1.47 (tensão em ponto qualquer) ficou só na cláusula: o lado esquerdo está impresso
+      sigma_min, inconsistente com o texto que a apresenta.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-ex3-ceb70-pressao-linear-e-media
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.7.3 Exemplo 3, passo 3)
+    pagina: PDF 54-55 (impressas 50-51)
+    clausula_ref: BASTOS-1.6.7.3-ex3-pressao-adotada-ceb70
+    titulo: Momentos do CEB-70 com momento externo em uma direção (A)
+    formas:
+      p_S1A:
+        latex: p_{1,A}=\sigma_{m\acute{a}x}-\frac{\sigma_{m\acute{a}x}-\sigma_{m\acute{\imath}n}}{A}x_A
+        sympy: s_max - (s_max - s_min)/A*x_A
+      M_1A:
+        latex: M_{1A}=\left[p_{1,A}\frac{x_A^2}{2}+(\sigma_{m\acute{a}x}-p_{1,A})\frac{x_A^2}{3}\right]B
+        sympy: ((s_max - (s_max - s_min)/A*x_A)*x_A**2/2 + ((s_max - s_min)/A*x_A)*x_A**2/3)*B
+        observacao: >-
+          FORMA LITERAL MONTADA POR ESTE EXTRATOR: a fonte só traz os números, P1 com braço
+          57,5 = x_A/2 e P2 com braço 76,7 = 2x_A/3.
+      M_1B:
+        latex: M_{1B}=\frac{\sigma_{m\acute{a}x}+\sigma_{m\acute{\imath}n}}{2}\,\frac{x_B^2}{2}\,A
+        sympy: (s_max + s_min)/2*x_B**2/2*A
+    variaveis:
+      s_max:
+        descricao: tensão máxima na base
+        unidade: kN/m2
+        valor: null
+      s_min:
+        descricao: tensão mínima na base
+        unidade: kN/m2
+        valor: null
+      x_A:
+        descricao: distância da borda à seção S1A
+        unidade: m
+        valor: null
+      x_B:
+        descricao: distância da borda à seção S1B
+        unidade: m
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Momento externo em UMA direção, base toda comprimida (e < A/6), campo da eq. 1.25.
+      A fonte não traz exemplo com tração na base em uma direção.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-ex4-tensao-uniforme-de-referencia
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.7.4 Exemplo 4, passo e)
+    pagina: PDF 60 (impressa 56)
+    clausula_ref: BASTOS-1.6.7.4-ex4-tensao-uniforme-de-referencia
+    titulo: Tensão uniforme para o CEB-70 sob dupla excentricidade
+    formas:
+      sigma_ref_enunciada:
+        latex: \sigma_{ref}\ge\left\{\tfrac{2}{3}\sigma_{m\acute{a}x}\,;\;\sigma_{m\acute{e}d}\right\}
+        sympy: Max(Rational(2,3)*s_max, s_med)
+        observacao: >-
+          Enunciada com 'pode-se admitir' e NÃO usada no exemplo. Definição de sigma_med
+          com tração: NAO_DECLARADO_NA_FONTE.
+      tensao_usada_A:
+        latex: p_A=\frac{\sigma_1+\sigma_2}{2}
+        sympy: (s_1 + s_2)/2
+        observacao: Meio da borda x = +A/2. É a que o autor usa em MA.
+      tensao_usada_B:
+        latex: p_B=\frac{\sigma_1+\sigma_3}{2}
+        sympy: (s_1 + s_3)/2
+        observacao: Meio da borda y = +B/2. É a que o autor usa em MB.
+    variaveis:
+      s_max:
+        descricao: tensão máxima na base
+        unidade: kN/m2
+        valor: null
+      s_med:
+        descricao: tensão média
+        unidade: kN/m2
+        valor: null
+    dominio_validade: >-
+      Dupla excentricidade com tração na base, vértices 1, 2 e 3 comprimidos e só o vértice
+      4 tracionado. Vértices na numeração da Figura 1.79 (1 = máximo; 2 = mesma borda x;
+      3 = mesma borda y; 4 = oposto). Caso com vértice 2 ou 3 tracionado: NAO_DECLARADO_NA_FONTE.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-ex5-uniformizacao-08-sigma-max
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.8.2 Exemplo 5, a.1)
+    pagina: PDF 65 (impressa 61)
+    clausula_ref: BASTOS-1.6.8.2-ex5-uniformizacao-da-tensao
+    titulo: Uniformização da tensão para as fórmulas de áreas de influência
+    formas:
+      p_d:
+        latex: p_d\ge\left\{0{,}8\,\sigma_{m\acute{a}x}\,;\;\frac{\sigma_{m\acute{a}x}+\sigma_{m\acute{\imath}n}}{2}\right\}
+        sympy: Max(0.8*s_max, (s_max + s_min)/2)
+      N_d_equivalente:
+        latex: N_d=p_d\,A\,B
+        sympy: p*A*B
+        observacao: Entra no lugar de N nas eqs. 1.51 a 1.60.
+    variaveis:
+      s_max:
+        descricao: tensão máxima na base
+        unidade: kN/m2
+        valor: null
+      s_min:
+        descricao: tensão mínima na base
+        unidade: kN/m2
+        valor: null
+      p:
+        descricao: pressão uniforme no solo, sem peso próprio nem solo sobre a sapata
+        unidade: kN/m2
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Sapata flexível com momento em UMA direção e base toda comprimida. Tração na base
+      e dupla excentricidade: NAO_DECLARADO_NA_FONTE. O piso 0,8 difere do 2/3 do Exemplo
+      4.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.50-sapata-flexivel
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.8, equação 1.50
+    pagina: PDF 61 (impressa 57)
+    clausula_ref: BASTOS-1.6.8-flexivel-criterios-andrade-eq150
+    titulo: Critério de sapata flexível, atribuído à NBR 6118
+    formas:
+      eq_1_50:
+        latex: h < \frac{A-a_p}{3}
+        sympy: h < (A - a_p)/3
+    variaveis:
+      h:
+        descricao: altura da sapata
+        unidade: m
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      a_p:
+        descricao: dimensão do pilar paralela a A
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      A fonte escreve só a direção A. O critério normativo é NBR6118-22.6.1-rigidez (nas
+      DUAS direções), que prevalece.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.51-1.54-areas-retangulares
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.8 a), equações 1.51 a 1.54
+    pagina: PDF 62-63 (impressas 58-59)
+    clausula_ref: BASTOS-1.6.8a-areas-retangulares-eq151-154
+    titulo: Momentos no centro e cortantes na face por áreas retangulares
+    formas:
+      eq_1_51:
+        latex: M_A=\frac{N}{8}(A-a_p)
+        sympy: N/8*(A - a_p)
+      eq_1_52:
+        latex: M_B=\frac{N}{8}(B-b_p)
+        sympy: N/8*(B - b_p)
+      eq_1_53:
+        latex: V_A=\frac{N}{2}\left(1-\frac{a_p}{A}\right)
+        sympy: N/2*(1 - a_p/A)
+      eq_1_54:
+        latex: V_B=\frac{N}{2}\left(1-\frac{b_p}{B}\right)
+        sympy: N/2*(1 - b_p/B)
+    variaveis:
+      M_A:
+        descricao: momento TOTAL na largura B, arma paralelo a A
+        unidade: kN.m
+        valor: null
+      M_B:
+        descricao: momento TOTAL na largura A, arma paralelo a B
+        unidade: kN.m
+        valor: null
+      V_A:
+        descricao: cortante TOTAL na face do pilar, direção A
+        unidade: kN
+        valor: null
+      V_B:
+        descricao: cortante TOTAL na face do pilar, direção B
+        unidade: kN
+        valor: null
+      N:
+        descricao: força vertical centrada (Nk ou Nd; o momento sai no mesmo nível)
+        unidade: kN
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+      a_p:
+        descricao: dimensão do pilar paralela a A
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar paralela a B
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Sapata FLEXÍVEL (h < (A - ap)/3) sob carga CENTRADA, pelo título da seção 1.6.8 e
+      pela frase do Exemplo 5 'As fórmulas desenvolvidas são para sapata com carga centrada'.
+      Com momento externo, o autor exige antes uniformizar a tensão (ver BASTOS-ex5-uniformizacao-08-sigma-max).
+    conferencia_algebrica: >-
+      sympy: as quatro formas finais conferem. A linha intermediária impressa de VA omite
+      a largura B.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.55-1.57-areas-triangulares-momentos
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.8 b), equações 1.55 e 1.57 (parte de momento)
+    pagina: PDF 63 (impressa 59)
+    clausula_ref: BASTOS-1.6.8b-areas-triangulares-eq155-157
+    titulo: Momentos no centro por áreas triangulares
+    formas:
+      eq_1_55:
+        latex: M_A=\frac{N}{12}(A-a_p)
+        sympy: N/12*(A - a_p)
+      eq_1_57_M:
+        latex: M_B=\frac{N}{12}(B-b_p)
+        sympy: N/12*(B - b_p)
+    variaveis:
+      M_A:
+        descricao: momento TOTAL na largura B, arma paralelo a A
+        unidade: kN.m
+        valor: null
+      M_B:
+        descricao: momento TOTAL na largura A, arma paralelo a B
+        unidade: kN.m
+        valor: null
+      N:
+        descricao: força vertical centrada (Nk ou Nd; o momento sai no mesmo nível)
+        unidade: kN
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+      a_p:
+        descricao: dimensão do pilar paralela a A
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar paralela a B
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Sapata FLEXÍVEL (h < (A - ap)/3) sob carga CENTRADA, pelo título da seção 1.6.8 e
+      pela frase do Exemplo 5 'As fórmulas desenvolvidas são para sapata com carga centrada'.
+      Com momento externo, o autor exige antes uniformizar a tensão (ver BASTOS-ex5-uniformizacao-08-sigma-max).
+    conferencia_algebrica: >-
+      sympy: confere. Comparação deste extrator: é MENOR que o momento na face do pilar,
+      p B cA^2/2, sempre que ap < A/3 (idem bp < B/3), e igual quando ap = A/3.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.58-1.59-areas-trapezoidais-momentos
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.8, equações 1.58 e 1.59
+    pagina: PDF 63-64 (impressas 59-60)
+    clausula_ref: BASTOS-1.6.8b-areas-trapezoidais-eq158-160
+    titulo: Momentos no centro por áreas trapezoidais
+    formas:
+      eq_1_58:
+        latex: x_{CG}=\left(\frac{A-a_p}{6}\right)\left(\frac{2B+b_p}{B+b_p}\right)
+        sympy: (A - a_p)/6*(2*B + b_p)/(B + b_p)
+        observacao: Medido a partir da face do pilar.
+      eq_1_59_A:
+        latex: M_A=\frac{N}{4}\left[\left(\frac{A-a_p}{6}\right)\left(\frac{2B+b_p}{B+b_p}\right)+\frac{a_p}{6}\right]
+        sympy: N/4*((A - a_p)/6*(2*B + b_p)/(B + b_p) + a_p/6)
+      eq_1_59_B:
+        latex: M_B=\frac{N}{4}\left[\left(\frac{B-b_p}{6}\right)\left(\frac{2A+a_p}{A+a_p}\right)+\frac{b_p}{6}\right]
+        sympy: N/4*((B - b_p)/6*(2*A + a_p)/(A + a_p) + b_p/6)
+    variaveis:
+      M_A:
+        descricao: momento TOTAL na largura B, arma paralelo a A
+        unidade: kN.m
+        valor: null
+      M_B:
+        descricao: momento TOTAL na largura A, arma paralelo a B
+        unidade: kN.m
+        valor: null
+      N:
+        descricao: força vertical centrada (Nk ou Nd; o momento sai no mesmo nível)
+        unidade: kN
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+      a_p:
+        descricao: dimensão do pilar paralela a A
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar paralela a B
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Sapata FLEXÍVEL (h < (A - ap)/3) sob carga CENTRADA, pelo título da seção 1.6.8 e
+      pela frase do Exemplo 5 'As fórmulas desenvolvidas são para sapata com carga centrada'.
+      Com momento externo, o autor exige antes uniformizar a tensão (ver BASTOS-ex5-uniformizacao-08-sigma-max).
+    conferencia_algebrica: >-
+      sympy: confere, dada a hipótese do autor de N/4 por trapézio. Essa carga difere da
+      que atua na área do trapézio, p (B + bp)(A - ap)/4, usada pelo próprio autor no cortante.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  - id: BASTOS-1.56-1.57-1.60-cortantes-triangulos-e-trapezios
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.8, equações 1.56, 1.57 (parte de cortante) e 1.60
+    pagina: PDF 63-64 (impressas 59-60)
+    clausula_ref: BASTOS-1.6.8b-areas-triangulares-eq155-157
+    titulo: 'Cortantes na face do pilar por triângulos e trapézios: FONTE INCONSISTENTE'
+    formas:
+      impressa_A_e_B:
+        latex: V_A=V_B=\frac{N}{4}\left(1-\frac{b_p}{B}\right)\left(1-\frac{a_p}{A}\right)
+        sympy: N/4*(1 - b_p/B)*(1 - a_p/A)
+        observacao: >-
+          Como está impresso nas eqs. 1.56, 1.57 e 1.60 e como o autor calcula no Exemplo
+          5. NÃO USAR sem decisão do a2.
+      linha_intermediaria_A:
+        latex: V_A=p\,\tfrac12(B+b_p)\,\tfrac12(A-a_p)
+        sympy: p*(B + b_p)/2*(A - a_p)/2
+        observacao: Impressa logo acima da eq. 1.56 e da eq. 1.60.
+      consequencia_da_linha_intermediaria_A:
+        latex: V_A=\frac{N}{4}\left(1+\frac{b_p}{B}\right)\left(1-\frac{a_p}{A}\right)
+        sympy: N/4*(1 + b_p/B)*(1 - a_p/A)
+        observacao: DERIVADA por este extrator (sympy) com p = N/(A B). Não está na fonte.
+      analogo_B:
+        latex: V_B=\frac{N}{4}\left(1+\frac{a_p}{A}\right)\left(1-\frac{b_p}{B}\right)
+        sympy: N/4*(1 + a_p/A)*(1 - b_p/B)
+        observacao: DERIVADA por analogia. Não está na fonte.
+    variaveis:
+      V_A:
+        descricao: cortante TOTAL na face do pilar, direção A
+        unidade: kN
+        valor: null
+      V_B:
+        descricao: cortante TOTAL na face do pilar, direção B
+        unidade: kN
+        valor: null
+      p:
+        descricao: pressão uniforme no solo, sem peso próprio nem solo sobre a sapata
+        unidade: kN/m2
+        valor: null
+      N:
+        descricao: força vertical centrada (Nk ou Nd; o momento sai no mesmo nível)
+        unidade: kN
+        valor: null
+      A:
+        descricao: lado maior da sapata
+        unidade: m
+        valor: null
+      B:
+        descricao: lado menor da sapata
+        unidade: m
+        valor: null
+      a_p:
+        descricao: dimensão do pilar paralela a A
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar paralela a B
+        unidade: m
+        valor: null
+    dominio_validade: >-
+      Sapata FLEXÍVEL (h < (A - ap)/3) sob carga CENTRADA, pelo título da seção 1.6.8 e
+      pela frase do Exemplo 5 'As fórmulas desenvolvidas são para sapata com carga centrada'.
+      Com momento externo, o autor exige antes uniformizar a tensão (ver BASTOS-ex5-uniformizacao-08-sigma-max).
+    clausula_ref_adicional: BASTOS-1.6.8b-areas-trapezoidais-eq158-160
+    efeito_do_erro: >-
+      Lado INSEGURO. No Exemplo 5 a fonte imprime 339,4 kN nas duas direções; a linha intermediária
+      dá 407,3 kN em A (1,20 vez) e 678,8 kN em B (2,00 vezes). A soma 2(407,3 + 678,8)
+      mais a carga sob o pilar, 67,9 kN, fecha os 2.240 kN; com 339,4 não fecha.
+    leitura_visual:
+      passada_1: página inteira a 130 dpi
+      passada_2: recorte da região das equações a 230 dpi
+      divergencia: false
+    status: INCONSISTENCIA_NA_FONTE_AGUARDA_A2
+    rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)

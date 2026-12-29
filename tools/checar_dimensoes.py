@@ -832,6 +832,32 @@ caso(
 )
 
 
+# ---------------------------------------------------------------------------
+# Momento fletor segundo Bastos (2023), ruleset v17. A dimensao NAO ve sinal
+# trocado (eqs. 1.56, 1.57 e 1.60): esse erro so apareceu por equilibrio.
+# ---------------------------------------------------------------------------
+_N, _p = Q(2240.0, "kN"), Q(339.39, "kPa")
+_dim, _dimp = Q(3.0, "m"), Q(1.0, "m")
+_larg, _largp = Q(2.2, "m"), Q(0.2, "m")
+_xS1 = (_dim - _dimp) / 2 + 0.15 * _dimp
+caso("BASTOS-1.27-CEB70", "p*x_S1**2/2*larg", _p * _xS1**2 / 2 * _larg, "kN*m")
+caso("BASTOS-1.51-retangulos", "N*(dim - dim_p)/8", _N * (_dim - _dimp) / 8, "kN*m")
+caso(
+    "BASTOS-1.59-trapezios",
+    "N/4*((dim-dim_p)/6*(2*larg+larg_p)/(larg+larg_p) + dim_p/6)",
+    _N / 4 * ((_dim - _dimp) / 6 * (2 * _larg + _largp) / (_larg + _largp) + _dimp / 6),
+    "kN*m",
+)
+caso("BASTOS-1.41-sigma-max", "2N/(3B(A/2 - e))", 2 * _N / (3 * _larg * (_dim / 2 - Q(0.75, "m"))), "kPa")
+caso(
+    "MUTANTE-BASTOS-1.53-linha-intermediaria",
+    "p*(A - a_p)/2, impressa sem a largura B -- DEVE FALHAR",
+    _p * (_dim - _dimp) / 2,
+    "kN",
+)
+caso("MUTANTE-BASTOS-1.27-sem-largura", "p*x_S1**2/2 -- DEVE FALHAR", _p * _xS1**2 / 2, "kN*m")
+
+
 def main(padrao: str | None = None) -> int:
     falhas = 0
     largura = max(len(i) for i, *_ in CASOS)
