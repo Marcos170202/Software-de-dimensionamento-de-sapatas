@@ -83,8 +83,6 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
                      insertcolor=TEXTO, bordercolor=BORDA)
     style.configure("TCombobox", fieldbackground=FUNDO_CAMPO, foreground=TEXTO,
                      background=FUNDO_CAMPO, arrowcolor=TEXTO)
-    style.map("TCombobox", fieldbackground=[("readonly", FUNDO_CAMPO)],
-              foreground=[("readonly", TEXTO)])
     style.configure("TCheckbutton", background=FUNDO_PAINEL, foreground=TEXTO)
     style.map("TCheckbutton", background=[("active", FUNDO_PAINEL)])
 
@@ -152,8 +150,16 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     style.configure("TScrollbar", background=FUNDO_PAINEL, bordercolor=FUNDO,
                      arrowcolor=TEXTO_FRACO, troughcolor=FUNDO)
 
-    style.map("TEntry", fieldbackground=[("disabled", "#F3EADA")],
+    style.map("TEntry", fieldbackground=[("disabled", "#F3EADA"),
+                                         ("readonly", "#F3EADA")],
               foreground=[("disabled", TEXTO_FRACO)])
+    style.configure("Invalido.TEntry", fieldbackground="#FBE3DF",
+                    bordercolor=VERMELHO)
+    style.map("Invalido.TEntry", bordercolor=[("disabled", BORDA)],
+              fieldbackground=[("disabled", "#F3EADA")])
+    style.map("TCombobox", fieldbackground=[("disabled", "#F3EADA"),
+                                            ("readonly", FUNDO_CAMPO)],
+              foreground=[("disabled", TEXTO_FRACO), ("readonly", TEXTO)])
     # O 'clam' encolhe a aba ativa; aqui todas mantêm o tamanho e a ativa se
     # destaca pela cor.
     style.map("TNotebook.Tab", padding=[("selected", (9, 5))],

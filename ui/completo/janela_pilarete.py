@@ -98,6 +98,7 @@ from calc_core.estrutural.pilarete.secao import BarraLongitudinal
 from calc_core.sapata_isolada.materiais import area_barra
 
 from . import tema
+from .criterios import BarraTrava
 
 # =============================================================================
 # REQ-UI-PILARETE-02 — colisão de método de segurança e a faixa permanente.
@@ -343,7 +344,14 @@ class JanelaPilarete(tk.Toplevel):
                   wraplength=880, justify="left", padding=(10, 6)).pack(
             side="bottom", fill="x")
 
-        interior = self._area_rolavel(self)
+        # Coeficientes de norma em aba própria e travada, longe dos dados.
+        self.abas = ttk.Notebook(self)
+        self.abas.pack(side="top", fill="both", expand=True, padx=6, pady=6)
+        dados = ttk.Frame(self.abas, style="Painel.TFrame")
+        self.abas.add(dados, text="Dados e verificação")
+        self._aba_criterios = ttk.Frame(self.abas, style="Painel.TFrame")
+        self.abas.add(self._aba_criterios, text="Critérios")
+        interior = self._area_rolavel(dados)
 
         # REQ-UI-PILARETE-11-b: vigilância por DIFERENÇA de `vars(self)`,
         # não por lista manual — qualquer campo novo entra sozinho.
@@ -421,6 +429,7 @@ class JanelaPilarete(tk.Toplevel):
     def _montar_campos(self, pai: ttk.Frame) -> None:
         pai.columnconfigure(0, weight=1)
         self._secao_geometria(pai)
+        self._secao_criterios(self._aba_criterios)
         self._secao_materiais(pai)
         self._secao_durabilidade_e_armadura(pai)
         self._secao_solicitacoes(pai)
@@ -503,6 +512,38 @@ class JanelaPilarete(tk.Toplevel):
             self.v_ell_0.set("")
             self._frame_vinculado.grid_remove()
 
+    # -------------------------------------------------------- critérios
+    def _secao_criterios(self, pai: ttk.Frame) -> None:
+        """REQ-UI-PILARETE-03-5: gamma_c e gamma_s são os DOIS ÚNICOS campos
+        com texto pré-preenchido — apagados, recusam como qualquer outro."""
+        f = ttk.LabelFrame(
+            pai, text="Coeficientes de ponderação das resistências (ELU)")
+        self.v_gamma_c = self._campo(f, 0, "gamma_c base do concreto",
+                                     valor_inicial="1,4")
+        self.v_gamma_s = self._campo(f, 1, "gamma_s do aço",
+                                     valor_inicial="1,15")
+        self._texto_explicativo(
+            f, 2, "NBR 6118:2023, Tabela 12.1: 1,4 e 1,15 nas combinações "
+                  "normais. A correção de 12.4.1 por condições desfavoráveis de "
+                  "execução é respondida junto dos materiais. Estes valores "
+                  "valem só para o pilarete; os da sapata ficam na etapa "
+                  "Critérios da janela principal.")
+        entradas = [w for w in f.winfo_children() if w.winfo_class() == "TEntry"]
+
+        def aplicar(travado: bool) -> None:
+            for entrada in entradas:
+                entrada.configure(state="readonly" if travado else "normal")
+
+        self.trava = BarraTrava(
+            pai, aplicar, "gamma_c e gamma_s vêm da NBR 6118:2023, Tabela 12.1."
+                          "\n\nDestravar para editar?")
+        self.trava.pack(fill="x", padx=6, pady=(6, 0))
+        f.pack(fill="x", padx=6, pady=6)
+        self.trava.definir(True)
+        self.abas.bind("<<NotebookTabChanged>>", lambda e: (
+            self.abas.index("current") == 0 and not self.trava.travado
+            and self.trava.definir(True)))
+
     # -------------------------------------------------------- 2. materiais
     def _secao_materiais(self, pai: ttk.Frame) -> None:
         f = ttk.LabelFrame(
@@ -512,16 +553,22 @@ class JanelaPilarete(tk.Toplevel):
         f.columnconfigure(1, weight=1)
 
         self.v_fck = self._campo(f, 0, "f_ck [MPa] (classe normalizada C20-C90)")
-        # REQ-UI-PILARETE-03-5: os DOIS ÚNICOS campos com texto
-        # pré-preenchido — apagados, recusam como qualquer outro.
-        self.v_gamma_c = self._campo(f, 1, "gamma_c base (Tabela 12.1)",
-                                     valor_inicial="1,4")
+        resumo = ttk.Label(f, style="PainelFraco.TLabel")
+        resumo.grid(row=1, column=0, columnspan=2, sticky="w", padx=8, pady=2)
+
+        def mostrar_coeficientes(*_args: object) -> None:
+            resumo.configure(
+                text=f"gamma_c = {self.v_gamma_c.get() or '(vazio)'}   ·   "
+                     f"gamma_s = {self.v_gamma_s.get() or '(vazio)'}   "
+                     "(aba Critérios)")
+
+        for var in (self.v_gamma_c, self.v_gamma_s):
+            var.trace_add("write", mostrar_coeficientes)
+        mostrar_coeficientes()
         self.v_condicoes_desfav = self._tri_estado(
             f, 2, "Condições desfavoráveis de execução (12.4.1)")
         self.v_fyk_long = self._campo(f, 3, "f_yk longitudinal [MPa]")
         self.v_fyk_estribo = self._campo(f, 4, "f_yk do estribo [MPa]")
-        self.v_gamma_s = self._campo(f, 5, "gamma_s (Tabela 12.1)",
-                                     valor_inicial="1,15")
         self.v_idade_28 = self._tri_estado(
             f, 6, "Idade j >= 28 dias na verificação (12.3.3)")
 

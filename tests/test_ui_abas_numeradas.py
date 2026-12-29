@@ -36,8 +36,9 @@ def _visiveis(app) -> list[int]:
 
 def test_abas_na_ordem_de_trabalho(app):
     titulos = [app.formulario.tab(i, "text") for i in app.formulario.tabs()]
-    assert [t[:2] for t in titulos] == ["1.", "2.", "3.", "4.", "5."]
-    assert "Resultados" in titulos[-1]
+    assert [t[:2] for t in titulos[:5]] == ["1.", "2.", "3.", "4.", "5."]
+    assert "Resultados" in titulos[4]
+    assert titulos[5:] == ["Critérios"]
 
 
 def test_exemplo_calcula_e_abre_a_aba_de_resultados(app):
@@ -263,7 +264,7 @@ def test_nenhum_texto_cortado_em_nenhuma_etapa(app, tamanho):
     app.update()
     app._carregar_exemplo()
     app._calcular()
-    for i in range(5):
+    for i in range(6):
         app.formulario.select(i)
         app.update()
         assert _cortados(app) == [], app.formulario.tab(i, "text")
@@ -318,7 +319,7 @@ def test_situacao_na_barra_lateral_segue_o_calculo(app):
 def test_aviso_de_escopo_visivel_em_todas_as_etapas(app):
     for tamanho in ("1240x700", "1360x860"):
         app.geometry(tamanho)
-        for i in range(5):
+        for i in range(6):
             app.formulario.select(i)
             app.update()
             assert app._banner.winfo_viewable()

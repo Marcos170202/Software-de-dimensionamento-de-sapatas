@@ -34,11 +34,13 @@ from calc_core.sapata_isolada.sapata import (
 )
 
 from . import tema
+from .criterios import PainelCriterios
 from .dialogo_sigma_adm import AVISO_GAMMA_EFETIVO, DialogoSigmaAdm
-from .esquemas import desenhar_esforcos, desenhar_terreno
+from .esquemas import desenhar_esforcos, desenhar_geometria, desenhar_terreno
 
 AGREGADOS = ["basalto", "diabasio", "granito", "gnaisse", "calcario", "arenito"]
 CATEGORIAS_FYK = ["250", "500", "600"]
+CLASSES_FCK = [str(f) for f in range(20, 95, 5)]
 TIPOS_SUBSTRATO = [t.value for t in TipoSubstrato]
 BITOLAS_TXT = [f"{b:g}" for b in BITOLAS_COMERCIAIS]
 MODELOS_REACAO = ["rigido", "elastico", "grelha", "envoltoria"]
@@ -68,6 +70,18 @@ def _float(valor: str, padrao: float = 0.0) -> float:
 def _float_opt(valor: str) -> float | None:
     valor = (valor or "").strip().replace(",", ".")
     return float(valor) if valor else None
+
+
+def _exigido(var: tk.StringVar, nome: str) -> float:
+    """Número maior que zero, ou erro dizendo qual campo corrigir. Em branco
+    não vira valor padrão: o cálculo sairia com um dado que ninguém digitou."""
+    try:
+        valor = _float_opt(var.get())
+    except ValueError:
+        valor = None
+    if valor is None or not 0 < valor < float("inf"):
+        raise ValueError(f"Informe {nome}: precisa ser um número maior que zero.")
+    return valor
 
 
 def _int_opt(valor: str) -> int | None:
@@ -277,6 +291,20 @@ class PainelEntrada(ttk.Notebook):
         self._secao_armaduras(armaduras, 0)
         self._secao_opcoes(armaduras, 1)
 
+        self.criterios = PainelCriterios(self._pagina("Critérios", 2))
+        self.v_criterios = self.criterios.vars
+        for var in (self.v_fck, self.v_fyk, self.v_agregado, self.v_cobrimento,
+                    *self.v_criterios.values()):
+            var.trace_add("write", self._atualizar_resistencias)
+        self._atualizar_resistencias()
+        self.bind("<<NotebookTabChanged>>", self._travar_ao_sair, add="+")
+
+    def _travar_ao_sair(self, _evento: tk.Event) -> None:
+        """Critérios esquecidos abertos voltam a travar ao trocar de etapa."""
+        if (self.tab("current", "text") != "Critérios"
+                and not self.criterios.trava.travado):
+            self.criterios.trava.definir(True)
+
     def _pagina(self, titulo: str, colunas: int) -> ttk.Frame:
         """Uma aba com rolagem vertical (só aparece se faltar altura)."""
         aba = ttk.Frame(self, style="Painel.TFrame")
@@ -352,12 +380,45 @@ class PainelEntrada(ttk.Notebook):
         return var
 
     # ------------------------------------------------------------------ pilar
+    def _medida(self, pai: ttk.Frame, row: int, nome: str, simbolo: str,
+                unidade: str, padrao: str = "", *, opcional: bool = False,
+                cota: str | None = None, dica: str = ""
+                ) -> tuple[tk.StringVar, ttk.Entry]:
+        """Linha "nome · símbolo · campo · unidade". O campo fica vermelho
+        enquanto o texto não servir; `cota` acende a medida no croqui."""
+        ttk.Label(pai, text=nome, style="Painel.TLabel").grid(
+            row=row, column=0, sticky="w", padx=(10, 6), pady=3)
+        ttk.Label(pai, text=simbolo, style="Secao.TLabel").grid(
+            row=row, column=1, sticky="e", padx=(0, 6), pady=3)
+        var = tk.StringVar(value=padrao)
+        entrada = ttk.Entry(pai, textvariable=var, width=8, justify="right")
+        entrada.grid(row=row, column=2, sticky="w", pady=3)
+        ttk.Label(pai, text=f"{unidade}  {dica}".strip(),
+                  style="PainelFraco.TLabel").grid(
+            row=row, column=3, sticky="w", padx=(5, 10), pady=3)
+
+        def conferir(*_args) -> None:
+            vazio_ok = opcional and not var.get().strip()
+            entrada.configure(style="TEntry" if vazio_ok or _hf_valido(var.get())
+                              else "Invalido.TEntry")
+
+        var.trace_add("write", conferir)
+        if padrao:
+            conferir()
+        if cota:
+            entrada.bind("<FocusIn>", lambda e: self._destacar_cota(cota))
+            entrada.bind("<FocusOut>", lambda e: self._destacar_cota(None))
+        return var, entrada
+
     def _secao_pilar(self, pai: ttk.Frame, row: int, col: int) -> None:
         f = ttk.LabelFrame(pai, text="Pilar")
         f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
-        self.v_ap = self._campo(f, 0, "a_p — direção X [m]", "0.20")
-        self.v_bp = self._campo(f, 1, "b_p — direção Y [m]", "0.50")
-        self.v_phi_arranque = self._campo(f, 2, "Ø arranque [mm]", "16")
+        self.v_ap, _ = self._medida(f, 0, "Lado na direção X", "a_p", "m",
+                                    "0.20", cota="a_p")
+        self.v_bp, _ = self._medida(f, 1, "Lado na direção Y", "b_p", "m",
+                                    "0.50", cota="b_p")
+        self.v_phi_arranque, _ = self._medida(
+            f, 2, "Barras de arranque", "Ø", "mm", "16")
         # Backlog #13, rodada 5 (REQ-UI-PILARETE-01): botão de acionamento
         # da janela do pilarete de concreto. Colocado nesta seção porque é
         # a única do formulário que também descreve um pilar — mas o
@@ -367,7 +428,7 @@ class PainelEntrada(ttk.Notebook):
         # nenhum campo daqui (ver `_abrir_janela_pilarete` abaixo).
         ttk.Button(f, text="Verificar pilarete de concreto (NBR 6118)...",
                    command=self._abrir_janela_pilarete).grid(
-            row=3, column=0, columnspan=2, sticky="w", padx=8, pady=(4, 8))
+            row=3, column=0, columnspan=4, sticky="w", padx=8, pady=(4, 8))
 
     def _abrir_janela_pilarete(self) -> None:
         """Delega a abertura/foco da janela do pilarete à janela principal
@@ -381,10 +442,40 @@ class PainelEntrada(ttk.Notebook):
     def _secao_materiais(self, pai: ttk.Frame, row: int, col: int) -> None:
         f = ttk.LabelFrame(pai, text="Materiais")
         f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
-        self.v_fck = self._campo(f, 0, "f_ck [MPa]", "30")
-        self.v_fyk = self._combo(f, 1, "f_yk [MPa]", CATEGORIAS_FYK, "500")
-        self.v_agregado = self._combo(f, 2, "Agregado graúdo", AGREGADOS, "granito")
-        self.v_cobrimento = self._campo(f, 3, "Cobrimento [cm]", "4.5")
+
+        def lista(r: int, nome: str, simbolo: str, unidade: str, valores,
+                  padrao: str, estado: str = "readonly") -> tk.StringVar:
+            ttk.Label(f, text=nome, style="Painel.TLabel").grid(
+                row=r, column=0, sticky="w", padx=(10, 6), pady=3)
+            ttk.Label(f, text=simbolo, style="Secao.TLabel").grid(
+                row=r, column=1, sticky="e", padx=(0, 6), pady=3)
+            var = tk.StringVar(value=padrao)
+            ttk.Combobox(f, textvariable=var, values=valores, state=estado,
+                         width=8).grid(row=r, column=2, sticky="w", pady=3)
+            ttk.Label(f, text=unidade, style="PainelFraco.TLabel").grid(
+                row=r, column=3, sticky="w", padx=(5, 10), pady=3)
+            return var
+
+        self.v_fck = lista(0, "Concreto", "f_ck", "MPa", CLASSES_FCK, "30",
+                           "normal")
+        self.v_fyk = lista(1, "Aço", "f_yk", "MPa", CATEGORIAS_FYK, "500")
+        self.v_agregado = lista(2, "Agregado graúdo", "", "", AGREGADOS,
+                                "granito")
+        self.v_cobrimento, _ = self._medida(f, 3, "Cobrimento", "c", "cm", "4.5")
+        self.lbl_calculo = ttk.Label(f, style="PainelFraco.TLabel",
+                                     justify="left")
+        self.lbl_calculo.grid(row=4, column=0, columnspan=4, sticky="w",
+                              padx=10, pady=(4, 8))
+
+    def _atualizar_resistencias(self, *_args) -> None:
+        """Mostra os f_cd e f_yd que o núcleo devolve com os critérios atuais."""
+        try:
+            concreto, aco, _ = self.ler_materiais()
+            texto = (f"f_cd = {concreto.fcd:.1f} MPa (γ_c = {concreto.gamma_c:g})"
+                     f"\nf_yd = {aco.fyd:.1f} MPa (γ_s = {aco.gamma_s:g})")
+        except ValueError:
+            texto = "f_cd e f_yd: complete os dados\n"
+        self.lbl_calculo.configure(text=texto)
 
     # ------------------------------------------------------------------ ações
     def _secao_acoes(self, pai: ttk.Frame, row: int) -> None:
@@ -446,61 +537,32 @@ class PainelEntrada(ttk.Notebook):
 
     # ----------------------------------------------------------------- croqui
     def _secao_croqui(self, pai: ttk.Frame, row: int) -> None:
-        f = ttk.LabelFrame(pai, text="Croqui em planta (o que foi digitado)")
+        f = ttk.LabelFrame(pai, text="Croqui (o que foi digitado)")
         f.grid(row=row, column=0, columnspan=3, sticky="nsew", padx=8, pady=8)
-        self.croqui = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=290,
+        self.croqui = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=270,
                                 highlightthickness=0)
         self.croqui.pack(fill="both", expand=True, padx=8, pady=8)
         self.croqui.bind("<Configure>", self._desenhar_croqui)
         for var in (self.v_ap, self.v_bp, self.v_geo_a, self.v_geo_b,
-                    self.modo_verificacao):
+                    self.v_geo_h, self.v_geo_h0, self.modo_verificacao):
             var.trace_add("write", self._desenhar_croqui)
 
+    _cota_ativa: str | None = None
+
+    def _destacar_cota(self, cota: str | None) -> None:
+        self._cota_ativa = cota
+        if hasattr(self, "croqui"):
+            self._desenhar_croqui()
+
     def _desenhar_croqui(self, *_args) -> None:
-        """Desenha pilar e sapata imposta em escala, com os textos digitados.
-        A única conta é a de escala de tela; nada volta para o núcleo."""
-        c = self.croqui
-        c.delete("all")
-        larg, alt = c.winfo_width(), c.winfo_height()
-
-        def dims(vx: tk.StringVar, vy: tk.StringVar) -> tuple[float, float] | None:
-            x, y = _hf_valido(vx.get()), _hf_valido(vy.get())
-            return (x, y) if x and y else None
-
-        pilar = dims(self.v_ap, self.v_bp)
-        sapata = (dims(self.v_geo_a, self.v_geo_b)
-                  if self.modo_verificacao.get() else None)
-        if pilar is None or larg < 50:
-            c.create_text(larg / 2, alt / 2, fill=tema.TEXTO_FRACO,
-                          text="Informe a_p e b_p do pilar para ver o croqui.")
-            return
-        maior_x = max(pilar[0], sapata[0] if sapata else 0.0)
-        maior_y = max(pilar[1], sapata[1] if sapata else 0.0)
-        escala = min((larg - 260) / maior_x, (alt - 110) / maior_y)
-        cx, cy = larg / 2, alt / 2
-
-        def ret(d: tuple[float, float], fundo: str, borda: str, rot_x: str,
-                rot_y: str) -> None:
-            dx, dy = d[0] * escala / 2, d[1] * escala / 2
-            c.create_rectangle(cx - dx, cy - dy, cx + dx, cy + dy, fill=fundo,
-                               outline=borda, width=2)
-            c.create_text(cx, cy + dy + 14, text=rot_x, fill=borda)
-            c.create_text(cx + dx + 8, cy, text=rot_y, fill=borda, anchor="w")
-
-        if sapata:
-            ret(sapata, tema.PETROLEO_FUNDO, tema.DESTAQUE,
-                f"a = {self.v_geo_a.get()} m", f"b = {self.v_geo_b.get()} m")
-        ret(pilar, "#9e9e9e", tema.TEXTO, f"a_p = {self.v_ap.get()} m",
-            f"b_p = {self.v_bp.get()} m")
-        ox, oy = 30, alt - 30
-        c.create_line(ox, oy, ox + 45, oy, arrow="last", fill=tema.VERMELHO, width=2)
-        c.create_line(ox, oy, ox, oy - 45, arrow="last", fill=tema.VERDE, width=2)
-        c.create_text(ox + 55, oy, text="X", fill=tema.VERMELHO)
-        c.create_text(ox, oy - 55, text="Y", fill=tema.VERDE)
-        if not sapata:
-            c.create_text(larg / 2, 14, fill=tema.TEXTO_FRACO,
-                          text="A sapata será dimensionada pelo programa; o "
-                               "resultado aparece em Resultados.")
+        imposta = self.modo_verificacao.get()
+        textos = {"a_p": self.v_ap, "b_p": self.v_bp}
+        if imposta:
+            textos |= {"a": self.v_geo_a, "b": self.v_geo_b, "h": self.v_geo_h,
+                       "h0": self.v_geo_h0}
+        desenhar_geometria(
+            self.croqui, {k: _hf_valido(v.get()) for k, v in textos.items()},
+            imposta, self._cota_ativa)
 
     # -------------------------------------------------------------------- solo
     def _secao_solo(self, pai: ttk.Frame, row: int) -> None:
@@ -928,22 +990,30 @@ class PainelEntrada(ttk.Notebook):
         f = ttk.LabelFrame(pai, text="Geometria da sapata")
         f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
         self.modo_verificacao = tk.BooleanVar(value=False)
-        ttk.Checkbutton(f, text="Definir eu mesmo (modo verificação)",
-                        variable=self.modo_verificacao,
-                        command=self._alternar_geometria).grid(
-            row=0, column=0, columnspan=2, sticky="w", padx=8, pady=(6, 2))
+        for r, (texto, valor) in enumerate((
+                ("Dimensionar automaticamente", False),
+                ("Verificar as medidas que eu informar", True))):
+            ttk.Radiobutton(f, text=texto, value=valor,
+                            variable=self.modo_verificacao,
+                            command=self._alternar_geometria).grid(
+                row=r, column=0, columnspan=4, sticky="w", padx=8,
+                pady=(4 if r == 0 else 0, 2))
 
-        self.v_geo_a, e_a = self._campo_widget(f, 1, "a — direção X [m]", "")
-        self.v_geo_b, e_b = self._campo_widget(f, 2, "b — direção Y [m]", "")
-        self.v_geo_h, e_h = self._campo_widget(f, 3, "h — altura total [m]", "")
-        self.v_geo_h0, e_h0 = self._campo_widget(
-            f, 4, "h0 — altura da aba [m] (vazio = auto)", "")
+        self.v_geo_a, e_a = self._medida(f, 2, "Lado na direção X", "a", "m",
+                                         cota="a")
+        self.v_geo_b, e_b = self._medida(f, 3, "Lado na direção Y", "b", "m",
+                                         cota="b")
+        self.v_geo_h, e_h = self._medida(f, 4, "Altura total", "h", "m",
+                                         cota="h")
+        self.v_geo_h0, e_h0 = self._medida(
+            f, 5, "Altura da aba", "h₀", "m", opcional=True, cota="h0",
+            dica="(ou vazio)")
         self._entradas_geometria = (e_a, e_b, e_h, e_h0)
 
         self.btn_copiar_geometria = ttk.Button(
             f, text="Copiar do cálculo automático",
             command=self._on_copiar_geometria)
-        self.btn_copiar_geometria.grid(row=5, column=0, columnspan=2, padx=8,
+        self.btn_copiar_geometria.grid(row=6, column=0, columnspan=4, padx=8,
                                         pady=(2, 8), sticky="ew")
         self._alternar_geometria()
 
@@ -953,6 +1023,8 @@ class PainelEntrada(ttk.Notebook):
         estado = "normal" if self.modo_verificacao.get() else "disabled"
         for entrada in self._entradas_geometria:
             entrada.configure(state=estado)
+        if hasattr(self, "croqui"):
+            self._desenhar_croqui()
 
     def _on_copiar_geometria(self) -> None:
         if self._ultimo_automatico is None:
@@ -1086,6 +1158,8 @@ class PainelEntrada(ttk.Notebook):
         self.v_fck.set(f"{concreto.fck:.10g}")
         self.v_fyk.set(f"{aco.fyk:.10g}")
         self.v_agregado.set(concreto.agregado)
+        self.criterios.preencher("concreto", concreto)
+        self.criterios.preencher("aco", aco)
         self.v_cobrimento.set(f"{cobrimento*100:.10g}")
 
     def preencher_solo(self, solo: Solo) -> None:
@@ -1117,6 +1191,7 @@ class PainelEntrada(ttk.Notebook):
             self.v_gamma_solo.set(f"{solo.gamma_solo:.10g}")
             self.v_phi_solo.set(f"{solo.phi:.10g}")
             self.v_coesao.set(f"{solo.coesao:.10g}")
+            self.criterios.preencher("solo", solo)
 
             perfil = solo.perfil
             self._camadas = list(perfil.camadas) if perfil is not None else []
@@ -1139,8 +1214,12 @@ class PainelEntrada(ttk.Notebook):
         self._aviso_perfil_vazio = False
         self._atualizar_rotulo_solo_derivado()
 
-    def preencher_casos(self, casos: list[CasoCarga]) -> None:
-        """Repõe os grupos G/Q/W a partir de uma lista de casos carregada,
+    def preencher_casos(self, casos: list[CasoCarga], *,
+                        com_criterios: bool = True) -> None:
+        """`com_criterios=False` (planilha Excel, que não traz ψ) mantém os ψ
+        da etapa Critérios em vez de voltá-los ao padrão.
+
+        Repõe os grupos G/Q/W a partir de uma lista de casos carregada,
         casando pelo NOME — os mesmos "G"/"Q"/"W" que `ler_casos` sempre usa.
         Um caso "Q"/"W" ausente na lista desmarca o checkbox correspondente
         (o projeto carregado não tinha aquele caso ativo).
@@ -1212,10 +1291,14 @@ class PainelEntrada(ttk.Notebook):
             preencher_grupo(self.v_W, por_nome["W"].esforcos)
         else:
             self.usar_w.set(False)
+        if com_criterios:
+            for nome in ("Q", "W"):
+                self.criterios.preencher(nome, por_nome.get(nome))
 
     def preencher_opcoes(self, opcoes: OpcoesProjeto) -> None:
         self.v_modelo_reacao.set(opcoes.modelo_reacao)
         self.v_modelo_armadura.set(opcoes.modelo_armadura_rigida)
+        self.criterios.preencher("opcoes", opcoes)
 
         imposta = opcoes.geometria_imposta
         self.modo_verificacao.set(imposta is not None)
@@ -1246,14 +1329,18 @@ class PainelEntrada(ttk.Notebook):
 
     # ------------------------------------------------------------------ leitura
     def ler_pilar(self) -> Pilar:
-        return Pilar(ap=_float(self.v_ap.get(), 0.20), bp=_float(self.v_bp.get(), 0.50),
-                     phi_arranque_mm=_float(self.v_phi_arranque.get(), 16.0))
+        return Pilar(ap=_exigido(self.v_ap, "lado a_p do pilar"),
+                     bp=_exigido(self.v_bp, "lado b_p do pilar"),
+                     phi_arranque_mm=_exigido(self.v_phi_arranque,
+                                              "Ø das barras de arranque"))
 
     def ler_materiais(self) -> tuple[Concreto, Aco, float]:
-        concreto = Concreto(fck=_float(self.v_fck.get(), 25.0),
-                            agregado=self.v_agregado.get())
-        aco = Aco(fyk=_float(self.v_fyk.get(), 500.0))
-        cobrimento = _float(self.v_cobrimento.get(), 4.5) / 100.0
+        concreto = Concreto(fck=_exigido(self.v_fck, "f_ck do concreto"),
+                            agregado=self.v_agregado.get(),
+                            **self.criterios.ler("concreto"))
+        aco = Aco(fyk=_float(self.v_fyk.get(), 500.0),
+                  **self.criterios.ler("aco"))
+        cobrimento = _exigido(self.v_cobrimento, "cobrimento") / 100.0
         return concreto, aco, cobrimento
 
     def ler_perfil(self) -> PerfilGeotecnico | None:
@@ -1270,6 +1357,20 @@ class PainelEntrada(ttk.Notebook):
                     coesao=_float(self.v_coesao.get(), 0.0),
                     perfil=self.ler_perfil())
 
+    def solo_com_criterios(self) -> Solo:
+        return replace(self.ler_solo(), **self.criterios.ler("solo"))
+
+    def ler_solo_completo(self) -> Solo:
+        """`solo_com_criterios`, recusando campo em branco: `ler_solo` poria no
+        lugar um valor que ninguém digitou."""
+        _exigido(self.v_sigma_adm, "tensão admissível σ_adm do solo")
+        for var, nome in ((self.v_hf, "cota da base h_f"),
+                          (self.v_gamma_solo, "peso específico γ_solo"),
+                          (self.v_phi_solo, "ângulo de atrito φ' na base")):
+            if not var.get().strip():
+                raise ValueError(f"Informe {nome}: o campo está em branco.")
+        return self.solo_com_criterios()
+
     def solo_marcado_especial(self) -> bool:
         return bool(self.solo_expansivo.get() or self.solo_colapsivel.get())
 
@@ -1281,20 +1382,25 @@ class PainelEntrada(ttk.Notebook):
 
         casos = [CasoCarga("G", esf(self.v_G))]
         if self.usar_q.get():
-            casos.append(CasoCarga.acidental("Q", esf(self.v_Q)))
+            casos.append(replace(CasoCarga.acidental("Q", esf(self.v_Q)),
+                                 **self.criterios.ler("Q")))
         if self.usar_w.get():
-            casos.append(CasoCarga.vento("W", esf(self.v_W)))
+            casos.append(replace(CasoCarga.vento("W", esf(self.v_W)),
+                                 **self.criterios.ler("W")))
         return casos
 
     def ler_opcoes(self) -> OpcoesProjeto:
         kwargs: dict = {
             "modelo_reacao": self.v_modelo_reacao.get(),
             "modelo_armadura_rigida": self.v_modelo_armadura.get(),
+            **self.criterios.ler("opcoes"),
         }
         if self.modo_verificacao.get():
             kwargs["geometria_imposta"] = GeometriaImposta(
-                a=_float(self.v_geo_a.get()), b=_float(self.v_geo_b.get()),
-                h=_float(self.v_geo_h.get()), h0=_float_opt(self.v_geo_h0.get()))
+                a=_exigido(self.v_geo_a, "lado a da sapata"),
+                b=_exigido(self.v_geo_b, "lado b da sapata"),
+                h=_exigido(self.v_geo_h, "altura h da sapata"),
+                h0=_float_opt(self.v_geo_h0.get()))
 
         impostas = {}
         for direcao, w in self._arm.items():

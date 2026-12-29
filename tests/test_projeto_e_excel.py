@@ -1582,8 +1582,9 @@ def test_campos_divergentes_do_default_lista_campos_perdidos(tmp_path):
     dados = projeto.carregar_projeto(str(caminho))
     divergentes = " | ".join(projeto.campos_divergentes_do_default(dados))
     assert "pilar.n_barras" in divergentes
-    assert "solo.fs_deslizamento" in divergentes
-    assert "concreto.gamma_c" in divergentes
+    # Repostos pela etapa Critérios: não se perdem mais, logo não há aviso.
+    assert "solo.fs_deslizamento" not in divergentes
+    assert "concreto.gamma_c" not in divergentes
     assert "opcoes.max_iteracoes" in divergentes
     assert "psi0" in divergentes
     # `categoria` do aço é sempre re-inferida de fyk (que a tela restaura) —
@@ -1636,29 +1637,28 @@ def test_campos_divergentes_do_default_vazio_para_gqw_via_tela(app_completo,
     assert "ATENÇÃO" not in mensagem
 
 
-def test_campos_divergentes_do_default_detecta_psi0_w_editado_a_mao(tmp_path):
-    """Mata o falso negativo: um `.s7proj` editado à mão com `W.psi0=0.7`
-    (o default do dataclass `CasoCarga`, não o que `ler_casos` repõe para o
-    slot W, que é 0.6) precisa disparar aviso citando esse campo
-    especificamente — é justamente o caso em que a tela VAI sobrescrever o
-    valor salvo (0.7 -> 0.6) sem avisar o engenheiro, se não corrigido."""
+def test_psi0_e_reversivel_de_w_editados_a_mao(app_completo, tmp_path):
+    """Um `.s7proj` editado à mão com `W.psi0=0.7` (o padrão de W é 0.6): a
+    etapa Critérios guarda o valor, então ele volta igual e não há aviso de
+    perda. `reversivel` continua sem campo na tela e precisa do aviso."""
     dados = _projeto_base()
     dados["casos"] = [
         {"nome": "G", "N": 300.0},
         {"nome": "W", "My": 40.0, "Hx": 15.0, "tipo": "vento", "psi0": 0.7,
-         "psi1": 0.30, "psi2": 0.0, "reversivel": True},
+         "psi1": 0.30, "psi2": 0.0, "reversivel": False},
     ]
     caminho = _escrever_projeto(tmp_path, dados)
     carregado = projeto.carregar_projeto(caminho)
     divergentes = " | ".join(projeto.campos_divergentes_do_default(carregado))
-    assert "('W').psi0: 0.7" in divergentes
-    assert "0.6" in divergentes   # valor que `ler_casos` de fato vai repor
+    assert "('W').psi0" not in divergentes
+    app_completo.formulario.preencher_casos(carregado["casos"])
+    assert app_completo.formulario.ler_casos()[-1].psi0 == 0.7
+    assert "('W').reversivel: False" in divergentes
     # os demais campos de W (tipo/psi1/psi2/reversivel) batem com o que
     # `ler_casos` repõe — não devem gerar aviso.
     assert "('W').psi1" not in divergentes
     assert "('W').psi2" not in divergentes
     assert "('W').tipo" not in divergentes
-    assert "('W').reversivel" not in divergentes
 
 
 def test_abrir_projeto_mensagem_reflete_campos_divergentes(app_completo,

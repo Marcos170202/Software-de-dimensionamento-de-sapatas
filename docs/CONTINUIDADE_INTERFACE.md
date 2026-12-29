@@ -56,6 +56,19 @@ Em 2026-12-29:
   a barra lateral mostra só ícones.
 - Esquema dos sentidos positivos dos esforços (Cargas) e corte do terreno (Solo)
   em `ui/completo/esquemas.py`; só há conta de escala de desenho.
+- **Etapa "Critérios"** (`ui/completo/criterios.py`), pedida pelo Marcos:
+  coeficientes de norma e critérios de projeto fora dos dados da obra, travados
+  até confirmar e travados de novo ao trocar de etapa. O padrão vem do default
+  do núcleo e cada linha cita a origem (tabelas 11.1, 11.2 e 12.1 da NBR 6118,
+  7.6.2 e 7.7.1 da NBR 6122, conferidas no PDF) ou diz que é critério de
+  projeto. O que sai do padrão vai para os alertas, o memorial, o PDF e o Excel,
+  e é salvo no `.s7proj`. γ_f fica só à vista: o núcleo escreve "1.4G" no nome
+  das combinações, e editar o valor sem mudar isso faria o memorial mentir.
+  A janela do pilarete tem a própria aba Critérios, com γ_c e γ_s.
+- Entrada de geometria e materiais com nome, símbolo, campo e unidade; campo
+  inválido em vermelho; croqui em planta e corte que destaca a medida em edição.
+- Campo obrigatório em branco agora recusa o cálculo. Antes virava em silêncio
+  um valor padrão (por exemplo, σ_adm = 250 kPa).
 - Brasão e ícones embutidos em `ui/completo/imagens_dados.py`, gerado por
   `node tools/gerar_imagens_ui.js`. O brasão é o do site público da Veiga e é
   também o ícone da janela.
@@ -77,7 +90,7 @@ Em 2026-12-29:
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: 917 passam, nenhuma falha. A falha antiga de
+`xvfb-run -a pytest tests/`: 963 passam, nenhuma falha. A falha antiga de
 `tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
 `pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
 estão em `tests/test_ui_abas_numeradas.py`.

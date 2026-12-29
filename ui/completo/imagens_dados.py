@@ -349,6 +349,32 @@ DADOS: dict[str, str] = {
         "xopru35hz+vzBkUXUuEYLm9emfAXAAAA///0IX3gAAAABklEQVQDACjvki138s/PAAAAAElF"
         "TkSuQmCC"
     ),
+    "nav_criterios": (
+        "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACBklEQVR4AdyUv2tTURTHv+fG"
+        "2No6JFJqKCYvgugQk6U2cWsrKjoLDokiOoiLDnVW0kHwD3ARxEFMKfhjqNDVOoltM2USoWCp"
+        "YBBpSxsKTd+7PSdpQm/JS29pu/Ryv5x37jnn8w6X857CIa0jCJ4ezw1MF3LfZsZyS3Xd+Vos"
+        "ZPt3u8G2VzFTyF6Fh+8EnGHQuEhrOC7Rj+LY3Svs+25f8K/Jmx0gesuVE6t9fy4MZAuPRJW+"
+        "hfMATbpav5l9/TAIn+ULXlwMZwCKBrR+MTw8tYGtVXsmvCTCWequ+F6JL1iR4s4Abmlui9k0"
+        "el39FMcjnRDbSqrVoZxpICC2lU6eWOMwoKF8cwyw1rPB8u/Sx7/zpamQMzgi0J7Mky/ib1e4"
+        "f2RCYuH44FM5lxqplbOGDPC/ha44CLe4l57OkLPceepcWR3vat5vsyjYvSGxjlB8WXKlplbb"
+        "SGBrgElVaz4RPYsmrqeTN/KRSCw1FIkldyg1JLFY4lqac58zB2xJbEM1UMNpZ4vvc5d5rtPt"
+        "crbHrMEeYRSgPCyXNZjHQCaAp8+ObA0mQkUTVuywgDXYqwYeqGPr9w8cnLn37v+l2x94vOzQ"
+        "Rseeq+ozq/G5PF/SNuLP75O8ynWr9VpxWAa4N3pxjkg/5uTRvUhqIk7K+KcYYOKM3mjq1Wkn"
+        "md+LpIabNLYBNiL7dDYBAAD//6QVluAAAAAGSURBVAMATvjhLXTE+NAAAAAASUVORK5CYII="
+    ),
+    "nav_criterios_ativo": (
+        "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAAB6ElEQVR4AdyUv0scURDHv/NW"
+        "E0JsAimCJCRpkiKl2TOlhjSphQR2DUELsbHRWtFC8A+wEcRCbhfFH4WCrVqJnvcHiGClhYWo"
+        "6CGedzvOrHdyK7fn+qvxsd+dN2/mffYxO7sGTzSeIXhjyrU3PHc147tHV2pfznpO020VrFmK"
+        "jOf8QoA1At4LaErFjI9FovWs/++n+LFXLHh76fdLEE3IzoXTxr2vtuN1q3KNu18AWioyj2+O"
+        "ddUjZsSCDw/fNAP0wWIebm1dKaA0wjlhhAif6XUutiSxYENGTgbIkXZKzGvDebOlTkD8TW01"
+        "mWqLusaApbaaGl6dSRhgmNicCFhrlvHbZ0UrAuwV4Ry0qH6lzoovFjQm5egrrc/qXl0rKwK2"
+        "Gk4/SaCNwW/BfMwc7IP4ur4SCy9mLrDGNEdzgbbS3jCutwi4EJjQtwj9tuulUq7/znb8FttJ"
+        "35DfEsYkB8wDCspbdaS2rBBUdmrZbNr9IX2dqpVTGUsMDghDAA0i4UgMljbQDpDuS0ZODJYO"
+        "yDHhJBkWSAwOLqxOU5fveHRw8//Jg+9/Zo7vBab6i7BnA6Z5aXxOIiIzpw8zxUK4V+eqSCma"
+        "/k7vyHfaIxq6o3ps14/8UyJgeUFsu+lR0eAdNaqnrFQEXBl46PwSAAD//+QuUfYAAAAGSURB"
+        "VAMAAn/0LXbJ9EQAAAAASUVORK5CYII="
+    ),
     "selo_ok": (
         "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACOklEQVR4AYRQS2hTQRQ9M02k"
         "INIWaavWjRUUaxLzQchGs3An+FmIUt3aEhMrRGvENsFAxY2SKqL4AW0VwYXFVUU3ogsRP5Ek"

@@ -259,17 +259,18 @@ class AppSapataCompleto(tk.Tk):
 
     # ------------------------------------------------------------------ corpo
     def _montar_corpo(self) -> None:
-        """Etapas na ordem de trabalho: 1 a 4 são o formulário e a 5 mostra desenhos e verificações lado a lado."""
+        """Etapas na ordem de trabalho: 1 a 4 são o formulário e a 5 mostra
+        desenhos e verificações lado a lado. Critérios fica por último."""
         self.formulario = PainelEntrada(self)
         self.resultado = PainelResultado(self.formulario)
-        self.formulario.add(self.resultado, text="5. Resultados")
+        self.formulario.insert(4, self.resultado, text="5. Resultados")
         self.visualizacao = PainelVisualizacao(self.resultado.divisor)
         self.resultado.divisor.insert(0, self.visualizacao, weight=1)
         self.resultado.limpar("Preencha as abas 1 a 4 e clique em "
                               "Dimensionar sapata (F5).")
         self.formulario.ao_alterar(self._ao_alterar_entrada)
         self.formulario.bind("<<NotebookTabChanged>>", lambda e: self.lateral.marcar(
-            self.formulario.index("current")))
+            self.formulario.index("current")), add="+")
 
     def _ao_alterar_entrada(self) -> None:
         self._entrada_editada = True
@@ -334,7 +335,7 @@ class AppSapataCompleto(tk.Tk):
     def _calcular(self) -> None:
         try:
             pilar = self.formulario.ler_pilar()
-            solo = self.formulario.ler_solo()
+            solo = self.formulario.ler_solo_completo()
             concreto, aco, cobrimento = self.formulario.ler_materiais()
             casos = self.formulario.ler_casos()
             combinacoes = gerar_combinacoes(casos)
@@ -355,6 +356,9 @@ class AppSapataCompleto(tk.Tk):
             messagebox.showerror("Erro no cálculo",
                                  f"{type(erro).__name__}: {erro}")
             return
+
+        # Os alertas vão para a tela, o memorial, o PDF e o Excel.
+        resultado.alertas[:0] = self.formulario.criterios.alterados()
 
         self._sapata = sapata
         self._resultado = resultado
@@ -411,7 +415,7 @@ class AppSapataCompleto(tk.Tk):
             return
         try:
             pilar = self.formulario.ler_pilar()
-            solo = self.formulario.ler_solo()
+            solo = self.formulario.ler_solo_completo()
             concreto, aco, cobrimento = self.formulario.ler_materiais()
             casos = self.formulario.ler_casos()
             opcoes = self.formulario.ler_opcoes()
@@ -474,6 +478,11 @@ class AppSapataCompleto(tk.Tk):
                 "\n\nATENÇÃO — a tela não tem campo para os itens abaixo; "
                 "eles voltarão ao valor padrão do núcleo ao calcular (F5), "
                 "em vez do valor salvo no arquivo:\n" + linhas)
+        alterados = self.formulario.criterios.alterados()
+        if alterados:
+            msg_divergentes += (
+                "\n\nEste projeto usa critérios diferentes do padrão (etapa "
+                "Critérios):\n" + "\n".join(f"  • {a}" for a in alterados))
 
         self._invalidar_resultado(
             "Projeto carregado — calcule (F5) para atualizar o resultado.")
@@ -536,7 +545,7 @@ class AppSapataCompleto(tk.Tk):
             # reaplicado ao próprio solo). O objeto é reaproveitado abaixo
             # tanto para a mensagem "perfil mantido" quanto para o
             # `replace(...)` que grava o perfil novo — nunca lido de novo.
-            solo_atual = self.formulario.ler_solo()
+            solo_atual = self.formulario.solo_com_criterios()
         except ValueError as erro:
             messagebox.showerror("Erro ao importar planilha", str(erro))
             return
@@ -573,7 +582,7 @@ class AppSapataCompleto(tk.Tk):
         # o pilar já trocado e as cargas antigas na tela, um estado misto
         # que a própria mensagem de erro nega (D5 do GATE 2, rodada 1).
         try:
-            self.formulario.preencher_casos(casos)
+            self.formulario.preencher_casos(casos, com_criterios=False)
             self.formulario.preencher_pilar(pilar)
         except ValueError as erro:
             messagebox.showerror("Erro ao importar planilha", str(erro))

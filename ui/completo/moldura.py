@@ -15,14 +15,17 @@ from . import tema
 from .imagens import imagem
 
 ETAPAS = (("geometria", "Geometria"), ("cargas", "Cargas"), ("solo", "Solo"),
-          ("armaduras", "Armaduras"), ("resultados", "Resultados"))
+          ("armaduras", "Armaduras"), ("resultados", "Resultados"),
+          ("criterios", "Critérios"))
+SEPARADA = 5
+"""Critérios não é um passo: fica abaixo de uma linha e sem número."""
 
 SITUACOES = {"neutro": "selo_neutro", "ok": "selo_ok", "erro": "selo_erro",
              "alerta": "selo_alerta"}
 
 
 class BarraLateral(tk.Frame):
-    """Emblema, navegação pelas cinco etapas e situação do cálculo — esta
+    """Emblema, navegação pelas etapas e situação do cálculo — esta
     última fica à vista também enquanto se editam os dados."""
 
     def __init__(self, master: tk.Misc, ao_escolher: Callable[[int], None]
@@ -38,6 +41,9 @@ class BarraLateral(tk.Frame):
         self.botoes: list[ttk.Button] = []
         self._filetes: list[tk.Frame] = []
         for i, _ in enumerate(ETAPAS):
+            if i == SEPARADA:
+                tk.Frame(menu, bg=tema.OURO_APAGADO, height=1).pack(
+                    fill="x", padx=14, pady=8)
             linha = tk.Frame(menu, bg=tema.PETROLEO_ESCURO)
             linha.pack(fill="x", pady=1)
             filete = tk.Frame(linha, bg=tema.PETROLEO_ESCURO, width=3)
@@ -80,12 +86,18 @@ class BarraLateral(tk.Frame):
             sel = i == ativa
             self.botoes[i].configure(
                 image=imagem(self, f"nav_{chave}" + ("_ativo" if sel else "")),
-                text=nome if self.compacta else f"  {i + 1}   {nome}",
+                text=self._texto(i),
                 compound="top" if self.compacta else "left",
                 style=("NavAtiva" if sel else "Nav")
                 + ("Compacta" if self.compacta else "") + ".TButton")
             self._filetes[i].configure(
                 bg=tema.OURO if sel else tema.PETROLEO_ESCURO)
+
+    def _texto(self, i: int) -> str:
+        nome = ETAPAS[i][1]
+        if self.compacta:
+            return nome
+        return f"        {nome}" if i == SEPARADA else f"  {i + 1}   {nome}"
 
     def definir_situacao(self, estado: str, titulo: str,
                          detalhe: str = "") -> None:

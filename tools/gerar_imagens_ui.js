@@ -27,6 +27,7 @@ const D = {
   cargas: '<path stroke="o" d="M12 2.500v9M9 8.500l3 3 3-3"/><path d="M10 14h4l6 3.500V20H4v-2.500z"/>',
   solo: '<path d="M12 4l9 4.500-9 4.500-9-4.500z"/><path stroke="o" d="M3 12.500L12 17l9-4.500"/><path d="M3 16.500L12 21l9-4.500"/>',
   armaduras: '<path d="M4 4h16v16H4z"/><path stroke="o" d="M8.500 4v16M12 4v16M15.500 4v16M4 8.500h16M4 12h16M4 15.500h16"/>',
+  criterios: '<path d="M5 11h14v9.500H5z"/><path stroke="o" d="M8 11V8a4 4 0 0 1 8 0v3M12 14.500v2.500"/>',
   resultados: '<path d="M4 20V4M4 20h16"/><path stroke="o" d="M8 20v-6M12 20V8M16 20v-9M20 20V6"/>',
 };
 const icone = (nome, px, c, o) => ({ w: px, h: px, html:
@@ -39,7 +40,7 @@ const lista = {};
 for (const n of ['abrir', 'salvar', 'exemplo', 'modelo3d', 'momentos', 'reacao', 'perfil', 'spt', 'pilarete', 'pdf', 'excel'])
   lista['faixa_' + n] = icone(n, 26, PETROLEO, '#B08838');
 lista.faixa_calcular = icone('calcular', 26, ESCURO, ESCURO);
-for (const n of ['geometria', 'cargas', 'solo', 'armaduras', 'resultados']) {
+for (const n of ['geometria', 'cargas', 'solo', 'armaduras', 'resultados', 'criterios']) {
   lista['nav_' + n] = icone(n, 22, CREME, OURO);
   lista['nav_' + n + '_ativo'] = icone(n, 22, OURO, OURO);
 }

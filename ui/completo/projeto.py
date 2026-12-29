@@ -57,18 +57,16 @@ avisar nominalmente o que será perdido, ANTES de o usuário apertar F5 de
 novo. Campos sem widget na tela hoje:
 
   * `Pilar`: `n_barras`, `as_calc_efetiva`.
-  * `Solo`: `fator_atrito_base`, `fs_deslizamento`, `fs_tombamento`,
-    `coef_sigma_max_excentrico`.
-  * `Concreto`: `gamma_c`, `peso_especifico`.
-  * `Aco`: `gamma_s`, `Es` (`categoria` fica de fora: é sempre re-inferida
+  * `Aco`: `Es` (`categoria` fica de fora: é sempre re-inferida
     de `fyk`, que a tela restaura — ver `CAMPOS_NAO_REPOSTOS` abaixo).
-  * `CasoCarga` (cada caso G/Q/W): `tipo`, `psi0`, `psi1`, `psi2`,
-    `reversivel` — a tela sempre reconstrói o tipo/psi de fábrica do NOME
+  * `CasoCarga` (cada caso G/Q/W): `tipo` e `reversivel`; no caso G, também
+    `psi0`, `psi1` e `psi2` (os de Q e W estão na etapa Critérios) — a tela sempre reconstrói o tipo/psi de fábrica do NOME
     do slot (`CasoCarga(...)`/`.acidental(...)`/`.vento(...)`), não o valor
     salvo.
   * `OpcoesProjeto`: todos os campos escalares/avançados EXCETO
-    `modelo_reacao`, `modelo_armadura_rigida`, `geometria_imposta` e
-    `armaduras_impostas` (esses quatro têm widget e são repostos) — ver
+    `modelo_reacao`, `modelo_armadura_rigida`, `geometria_imposta`,
+    `armaduras_impostas` e os da etapa Critérios (`criterios.py`), que têm
+    widget e são repostos — ver
     `CAMPOS_NAO_REPOSTOS` abaixo para a lista completa e exata.
 
 Dar à tela um widget para cada um desses ~25 campos avançados (a correção
@@ -811,9 +809,6 @@ def carregar_projeto(caminho) -> dict:
 # --------------------------------------------------------------------------- #
 CAMPOS_NAO_REPOSTOS: dict[str, tuple[str, ...]] = {
     "pilar": ("n_barras", "as_calc_efetiva"),
-    "solo": ("fator_atrito_base", "fs_deslizamento", "fs_tombamento",
-             "coef_sigma_max_excentrico"),
-    "concreto": ("gamma_c", "peso_especifico"),
     # "categoria" fica FORA desta lista de propósito: `Aco.__post_init__`
     # sempre a INFERE de `fyk` quando ela não é explicitada (ver
     # `calc_core.sapata_isolada.materiais.Aco`) — como `fyk` É restaurado
@@ -824,14 +819,12 @@ CAMPOS_NAO_REPOSTOS: dict[str, tuple[str, ...]] = {
     # único caso real de perda (categoria explicitamente forçada,
     # divergente de fyk, só possível editando o `.s7proj` à mão) não vale
     # o ruído constante no caso comum.
-    "aco": ("gamma_s", "Es"),
-    "opcoes": ("modulo_dim", "dim_minima", "h_minima", "h0_minima",
-               "balanco_minimo", "peso_proprio_estimado", "folga_topo",
-               "inclinacao_max_graus", "espacamento_max", "espacamento_min",
-               "fator_armadura_minima", "travar_a", "travar_b",
-               "boa_aderencia", "ganchos_nas_pontas", "area_comprimida_minima",
+    "aco": ("Es",),
+    "opcoes": ("balanco_minimo", "peso_proprio_estimado", "folga_topo",
+               "inclinacao_max_graus", "fator_armadura_minima", "travar_a",
+               "travar_b", "boa_aderencia", "ganchos_nas_pontas",
                "considerar_excentricidade_puncao", "bitolas", "max_iteracoes",
-               "verificar_recalque", "limite_recalque_mm", "vida_util_anos",
+               "verificar_recalque", "vida_util_anos",
                "divisoes_grelha", "coef_braco_bielas", "theta_minimo_biela",
                "kv", "recalque_referencia_kv"),
 }
@@ -909,6 +902,8 @@ def campos_divergentes_do_default(dados: dict) -> list[str]:
         if referencia is None:
             continue
         for campo in CAMPOS_NAO_REPOSTOS_POR_CASO:
+            if campo.startswith("psi") and caso.nome in ("Q", "W"):
+                continue     # a etapa Critérios repõe
             try:
                 atual = getattr(caso, campo)
             except AttributeError:
