@@ -1,5 +1,20 @@
 # SAPATA-7 — Dimensionamento estrutural e geotécnico de sapatas
 
+## Trabalho em andamento: interface (ramo `claude/interface-sapata7`)
+
+Quando o usuário pedir para continuar a interface, leia primeiro
+`docs/CONTINUIDADE_INTERFACE.md`: diz o que foi pedido, o que está pronto e o
+que falta.
+
+- Próximo passo: aproximar o visual ao do VeigaStruct. Peça ao usuário o código
+  ou fotos da tela dele antes de mexer no visual; não invente.
+- Trabalhe em `ui/` e nos testes dela. Esta tarefa não altera `calc_core/` nem
+  `ruleset.yaml`.
+- Não gere o executável até o usuário pedir: use `[skip ci]` nos commits e rode
+  os testes localmente.
+
+Apague esta seção quando a tarefa terminar.
+
 ## Princípio mestre
 
 **O LLM raciocina, interpreta e escreve código. O LLM NUNCA executa o cálculo de
