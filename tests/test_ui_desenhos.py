@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import tkinter as tk
+from unittest import mock
 
 import pytest
 
@@ -315,3 +316,21 @@ def test_sem_pillow_os_desenhos_continuam(app, monkeypatch):
     assert not cena.pool.suave
     cena.definir_modelo(app._modelo)
     assert len(canvas.find_all()) > 50
+
+
+def test_reacao_do_solo_mostra_molas_e_os_numeros_do_nucleo(app):
+    app._mostrar_desenho("reacao")
+    app.update()
+    painel = app.visualizacao.aba_reacao.painel
+    textos: list[str] = []
+    original = painel.pool.texto
+    with mock.patch.object(painel.pool, "texto",
+                           side_effect=lambda *a, **k: (textos.append(a[2]),
+                                                        original(*a, **k))):
+        painel.definir_direcao("X")
+    r = app._resultado.reacoes["X"]
+    tudo = " ".join(textos)
+    for valor in (f"{r.pressao[0]:.0f} kPa", f"{r.pressao_linear[-1]:.0f} kPa",
+                  f"{r.recalque[-1] * 1000:.1f} mm", f"{r.momento_face:.1f}"):
+        assert valor in tudo
+    assert "Em uso no cálculo: distribuição linear" in tudo

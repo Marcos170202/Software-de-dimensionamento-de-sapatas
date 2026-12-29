@@ -437,7 +437,7 @@ class _DoNucleo(_Desenho):
         self.cena = visualizacao.suavizar({
             "momentos2d": visualizacao.MapaMomentos,
             "momentos3d": visualizacao.SuperficieMomentos3D,
-            "reacao2d": visualizacao.ReacaoSolo,
+            "reacao2d": visualizacao.DesenhoMolas,
             "reacao3d": visualizacao.SuperficieTensoes3D,
             "perfil": visualizacao.PerfilCortes}[nome](self.canvas))
         if nome == "perfil":

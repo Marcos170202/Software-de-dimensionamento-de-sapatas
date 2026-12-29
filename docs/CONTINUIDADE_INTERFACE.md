@@ -208,8 +208,8 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
 5. **Método do Bastos** (momento pela área de trapézios e retângulos), pedido
    pelo Marcos. A fonte está na raiz, `Sapatas.pdf`. É conta nova: precisa do
    ciclo A1 → A2 → A5 → A6 → A7 antes de aparecer na tela.
-6. O desenho "Reação do solo" ainda é o do núcleo; o Marcos pediu esquemas
-   melhores.
+6. Feito: "Reação do solo" mostra a sapata apoiada nas molas de Winkler
+   (`ui/completo/molas.py`), ao lado da distribuição linear.
 7. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 

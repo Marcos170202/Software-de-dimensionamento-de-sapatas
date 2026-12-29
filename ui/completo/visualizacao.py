@@ -19,7 +19,7 @@ from calc_core.sapata_isolada.momentos import (
     campo_momentos,
 )
 from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
-from calc_core.sapata_isolada.visual2d import MapaMomentos, PerfilCortes, ReacaoSolo
+from calc_core.sapata_isolada.visual2d import MapaMomentos, PerfilCortes
 from calc_core.sapata_isolada.visual3d_momentos import SuperficieMomentos3D
 from calc_core.sapata_isolada.visual3d_tensoes import (
     GradeTensoes,
@@ -31,6 +31,7 @@ from calc_core.sapata_isolada.visual3d_tensoes import (
 from . import tema
 from .cena3d import Cena3D, CenaArmacao
 from .cortes import ControlePlanos, PainelCortes, Planos
+from .molas import DesenhoMolas
 from .pagina import Legenda, Pagina
 from .papel import fundo_branco
 from .peca import CORES_ARMADURA, Peca
@@ -311,7 +312,7 @@ class AbaReacaoSolo(_PaginaDuasVistas):
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master)
         canvas2d, canvas3d = self._montar_vistas(ALTURA_REACAO)
-        self.painel = suavizar(ReacaoSolo(canvas2d))
+        self.painel = suavizar(DesenhoMolas(canvas2d))
         self.superficie3d = suavizar(SuperficieTensoes3D(canvas3d))
         self._da_vista["2d"] = self.escolha(
             "Corte na direção", self.v_direcao, (("X", "X"), ("Y", "Y")),
