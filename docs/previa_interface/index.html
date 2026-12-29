@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>SAPATA-7: prévia da interface</title>
+<meta name="claude:search" content="Prévia navegável da interface do SAPATA-7, programa de dimensionamento de sapata isolada. Mostra telas reais do programa com abas clicáveis: geometria, cargas, solo, armaduras e resultados com desenho 3D, momentos e verificações. Os campos não são editáveis e nada é calculado na página.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfe7f1,#0d1522);--ink:light-dark(#12233a,#e8eef7)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1400px;margin:auto;padding:20px 16px 32px}
+h1{font-size:26px;line-height:1.1;margin:0 0 6px}
+p{margin:0 0 14px;max-width:75ch}
+.rola{overflow-x:auto;border-radius:8px;box-shadow:0 10px 34px #0b1f3d44;background:#f3f3f3}
+#tela{position:relative;aspect-ratio:1360/864;min-width:1000px}
+#tela img{position:absolute;display:block}
+#tela button{position:absolute;padding:0;border:0;border-radius:3px;background:transparent;cursor:pointer}
+#tela button:hover{background:#1565c01f}
+#tela button:focus-visible{outline:3px solid #1565c0}
+#nota{margin:14px 0 0;min-height:1.5em}
+</style></head><body><main>
+<h1>SAPATA-7: prévia da interface</h1>
+<p>Clique nas abas e nos botões, como no programa. São telas reais do exemplo que vem com ele: aqui os campos não são editáveis e nada é calculado.</p>
+<div class="rola"><div id="tela"></div></div>
+<p id="nota" role="status"></p>
+</main><script>{
+const T={abas:[[6,118,177,34],[184,118,95,34],[280,118,79,34],[360,118,177,34],[538,118,119,34]],
+ esq:[16,309,847,433],dir:[869,309,475,433]};
+const nomes=['1. Geometria e materiais','2. Cargas','3. Solo','4. Armaduras e modelo','5. Resultados'];
+const desenhos=[['Modelo 3D',[16,309,88,34],'3d_iso'],['Momentos',[105,309,87,34],'mom2'],['Reação do solo',[193,309,115,34],'rea2'],['Perfil geológico',[309,309,117,34],'perfil']];
+const quadros=[['Utilização',[869,309,81,34]],['Verificações',[951,309,98,34]],['Armaduras',[1050,309,90,34]],['Recalques',[1141,309,85,34]],['Memorial',[1227,309,78,34]]];
+const vistas=[['ISO',24,'3d_iso'],['Corte X',138,'3d_frente'],['Corte Y',252,'3d_lado'],['Planta',366,'3d_topo']];
+const tela=document.getElementById('tela'),nota=document.getElementById('nota');
+let aba=0,esq='3d_iso',dir=0;
+const pos=(e,[x,y,w,h])=>Object.assign(e.style,{left:x/13.6+'%',top:y/8.64+'%',width:w/13.6+'%',height:h/8.64+'%'});
+const img=(src,b,alt)=>{const i=new Image;i.src='img/'+src+'.png';i.alt=alt;pos(i,b);tela.append(i)};
+const bot=(nome,b,f)=>{const e=document.createElement('button');e.ariaLabel=nome;e.title=nome;pos(e,b);
+ e.onclick=()=>{nota.textContent='';f();desenha();[...tela.querySelectorAll('button')].find(x=>x.title===nome)?.focus({preventScroll:true})};tela.append(e)};
+function desenha(){
+ tela.replaceChildren();
+ img('aba'+(aba+1),[0,0,1360,864],'Tela do programa, aba '+nomes[aba]);
+ nomes.forEach((n,i)=>bot(n,T.abas[i],()=>aba=i));
+ bot('Carregar exemplo',[8,40,129,31],()=>aba=0);
+ bot('Dimensionar sapata (F5)',[143,39,173,33],()=>aba=4);
+ [['Abrir projeto',336,110],['Salvar projeto',450,110],['Exportar memorial (PDF)',574,169],['Exportar Excel',747,110]].forEach(([n,x,w])=>
+  bot(n,[x,40,w,31],()=>nota.textContent='“'+n+'” só funciona no programa instalado.'));
+ if(aba<4)return;
+ img('e_'+esq,T.esq,'Desenho da sapata');img('d'+dir,T.dir,quadros[dir][0]);
+ desenhos.forEach(([n,b,k])=>bot(n,b,()=>esq=k));
+ quadros.forEach(([n,b],i)=>bot(n,b,()=>dir=i));
+ if(esq.startsWith('3d'))vistas.forEach(([n,x,k])=>bot(n,[x,346,110,31],()=>esq=k));
+ const g=esq.slice(0,3);
+ if(g==='mom'||g==='rea'){bot(g==='mom'?'Mapa 2D':'Corte 2D',[18,342,76,34],()=>esq=g+'2');bot('Superfície 3D',[95,342,104,34],()=>esq=g+'3')}
+}
+desenha();
+}</script></body></html>
