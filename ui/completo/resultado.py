@@ -23,6 +23,7 @@ from calc_core.sapata_isolada.sapata import (
 )
 
 from . import tema
+from .imagens import imagem
 
 ITEM_TENSOES = "NBR 6122:2022 §7.1/§7.6.1 — tensão admissível na base"
 ITEM_ESTABILIDADE = ("Deslizamento e tombamento — FS global = 1,5: prática "
@@ -65,9 +66,17 @@ class _Tile(ttk.Frame):
     """Um dos seis cartões de resumo do cabeçalho."""
 
     def __init__(self, master: tk.Misc, titulo: str) -> None:
-        super().__init__(master, style="Tile.TFrame", padding=(10, 8))
-        ttk.Label(self, text=titulo, style="Tile.TLabel",
-                  font=tema.FONTE_SECAO).pack(anchor="w")
+        super().__init__(master, style="Tile.TFrame", padding=(11, 8, 5, 8))
+        tk.Frame(self, bg=tema.OURO).place(
+            x=0, y=0, width=3, relheight=1, bordermode="outside")
+        cab = ttk.Frame(self, style="TileCab.TFrame")
+        cab.pack(fill="x")
+        ttk.Label(cab, text=titulo, style="Tile.TLabel",
+                  foreground=tema.TEXTO_FRACO,
+                  font=tema.FONTE_SECAO).pack(side="left")
+        self.selo = ttk.Label(cab, style="Tile.TLabel",
+                              image=imagem(self, "selo_neutro"))
+        self.selo.pack(side="right")
         self.valor = ttk.Label(self, text="—", style="Tile.TLabel",
                                font=("Consolas", 11, "bold"))
         self.valor.pack(anchor="w", pady=(4, 0))
@@ -83,6 +92,8 @@ class _Tile(ttk.Frame):
         self.detalhe.configure(text=detalhe)
         cor = tema.TEXTO_FRACO if ok is None else tema.cor_status(ok)
         self.valor.configure(foreground=cor)
+        self.selo.configure(image=imagem(self, {
+            None: "selo_neutro", True: "selo_ok", False: "selo_erro"}[ok]))
 
 
 def _tabela(pai: ttk.Frame, colunas: tuple[str, ...],
@@ -217,7 +228,7 @@ class PainelResultado(ttk.Frame):
                           text=f"{valor:.4g} / {limite:.4g} {unidade}".strip())
             fracao = min(valor / limite, 1.24) if limite > 0 else 1.24
             c.create_rectangle(x0, y + 11, largura - 12, y + 23,
-                               fill="#eeeeee", outline="")
+                               fill="#EFE6D5", outline="")
             c.create_rectangle(x0, y + 11, x0 + (x_limite - x0) * fracao,
                                y + 23, fill=tema.cor_status(ok), outline="")
             c.create_line(x_limite, y + 8, x_limite, y + 26,

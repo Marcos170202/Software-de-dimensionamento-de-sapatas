@@ -68,7 +68,7 @@ def test_modelo_3d_se_reenquadra_ao_mudar_o_tamanho(app):
     app.update()
     vis = app.visualizacao.aba_3d.visualizador
     focal = vis.focal
-    app.geometry("1180x700")
+    app.geometry("1240x700")
     app.update()
     lado = min(vis.canvas.winfo_width(), vis.canvas.winfo_height())
     assert vis.focal != focal
@@ -120,7 +120,7 @@ def _larguras_das_abas(notebook) -> dict[str, int]:
     return larguras
 
 
-@pytest.mark.parametrize("abertura", ["1180x700", "1360x860"])
+@pytest.mark.parametrize("abertura", ["1240x700", "1360x860"])
 def test_nada_sai_cortado_na_janela_minima(abertura):
     """Mede ANTES de alargar: a divisão guarda a proporção com que nasceu.
     A referência é a janela larga, em que tudo cabe — não depende da fonte."""
@@ -135,9 +135,9 @@ def test_nada_sai_cortado_na_janela_minima(abertura):
         app._carregar_exemplo()
         app._calcular()
         app.update()
-        app.geometry("1180x700")
+        app.geometry("1240x700")
         app.update()
-        assert app.winfo_width() == 1180
+        assert app.winfo_width() == 1240
         livros = (app.resultado.abas, app.visualizacao)
         apertadas = [_larguras_das_abas(n) for n in livros]
         for canvas in app.visualizacao._canvases():
@@ -176,7 +176,7 @@ def test_saidas_citam_a_nbr_6122_da_edicao_do_acervo(app, tmp_path):
 
 def test_desenhos_2d_nao_perdem_a_parte_de_baixo(app):
     """Na janela mínima o desenho inteiro existe e se alcança rolando."""
-    app.geometry("1180x700")
+    app.geometry("1240x700")
     app.update()
     app._carregar_exemplo()
     app._calcular()
@@ -224,7 +224,7 @@ def test_armaduras_lado_a_lado_com_os_valores_do_nucleo(app):
 
 
 def test_tabela_de_armaduras_mantem_a_rolagem_na_janela_minima(app):
-    app.geometry("1180x700")
+    app.geometry("1240x700")
     app.update()
     app._carregar_exemplo()
     app._calcular()
@@ -235,3 +235,172 @@ def test_tabela_de_armaduras_mantem_a_rolagem_na_janela_minima(app):
                  if w.winfo_class() == "TScrollbar")
     assert barra.winfo_width() >= barra.winfo_reqwidth()
     assert barra.winfo_x() + barra.winfo_width() <= quadro.winfo_width()
+
+
+# ------------------------------------------------- moldura no padrão do painel
+def _descendentes(widget):
+    for filho in widget.winfo_children():
+        yield filho
+        yield from _descendentes(filho)
+
+
+def _cortados(raiz) -> list[str]:
+    """Textos e botões visíveis que não cabem no lugar que receberam."""
+    ruins = []
+    for w in _descendentes(raiz):
+        if (w.winfo_class() not in ("TLabel", "TButton", "TCheckbutton", "Label")
+                or not w.winfo_viewable()):
+            continue
+        if (w.winfo_width() < w.winfo_reqwidth()
+                or w.winfo_x() + w.winfo_width() > w.master.winfo_width()):
+            ruins.append(str(w.cget("text")))
+    return ruins
+
+
+@pytest.mark.parametrize("tamanho", ["1240x700", "1359x700", "1360x860"])
+def test_nenhum_texto_cortado_em_nenhuma_etapa(app, tamanho):
+    app.geometry(tamanho)
+    app.update()
+    app._carregar_exemplo()
+    app._calcular()
+    for i in range(5):
+        app.formulario.select(i)
+        app.update()
+        assert _cortados(app) == [], app.formulario.tab(i, "text")
+        if i == 2:
+            tree = app.formulario.tree_camadas
+            assert sum(tree.column(c, "width") for c in tree["columns"]) <= (
+                tree.winfo_width())
+
+
+def test_barra_lateral_navega_e_acompanha_a_etapa(app):
+    for i, botao in enumerate(app.lateral.botoes):
+        botao.invoke()
+        app.update()
+        assert app.formulario.index("current") == i
+        assert str(botao.cget("style")).startswith("NavAtiva")
+        assert sum(str(b.cget("style")).startswith("NavAtiva")
+                   for b in app.lateral.botoes) == 1
+    app.formulario.select(1)      # troca vinda de fora da barra
+    app.update()
+    assert str(app.lateral.botoes[1].cget("style")).startswith("NavAtiva")
+
+
+def test_barra_lateral_compacta_em_janela_estreita(app):
+    assert app.lateral.compacta is False
+    larga = app.lateral.winfo_width()
+    app.geometry("1240x700")
+    app.update()
+    assert app.lateral.compacta is True
+    assert app.lateral.winfo_width() < larga / 1.5
+
+
+def test_situacao_na_barra_lateral_segue_o_calculo(app):
+    def titulo():
+        return app.lateral._situacao[1]
+
+    assert titulo() == "Não calculado"
+    app._carregar_exemplo()
+    app._calcular()
+    assert titulo() == ("APROVADA" if app._resultado.aprovado else "REPROVADA")
+    app.formulario.v_sigma_adm.set("40")
+    app.update()
+    assert titulo() == "Desatualizado"
+    app._resultado = replace(app._resultado)
+    app._atualizar_status(app._sapata, mock.Mock(
+        wraps=app._resultado, aprovado=False, reprovacoes=["tensão"],
+        a=1.0, b=1.0, h=0.5, tensoes=[]))
+    assert titulo() == "REPROVADA"
+    app._invalidar_resultado("outro projeto")
+    assert titulo() == "Não calculado"
+
+
+def test_aviso_de_escopo_visivel_em_todas_as_etapas(app):
+    for tamanho in ("1240x700", "1360x860"):
+        app.geometry(tamanho)
+        for i in range(5):
+            app.formulario.select(i)
+            app.update()
+            assert app._banner.winfo_viewable()
+            assert app._banner.winfo_height() >= app._banner.winfo_reqheight()
+            assert "PARCIALMENTE EM CONFERÊNCIA" in app._banner.cget("text")
+
+
+def test_botoes_da_faixa_acionam_cada_funcao(app):
+    botoes = app.faixa.botoes
+    botoes["exemplo"].invoke()
+    botoes["calcular"].invoke()
+    assert app._resultado is not None
+    for i, nome in enumerate(("modelo3d", "momentos", "reacao", "perfil")):
+        app.formulario.select(0)
+        botoes[nome].invoke()
+        app.update()
+        assert app.visualizacao.index("current") == i
+        assert app.formulario.index("current") == 4
+    with mock.patch.object(app.formulario, "_abrir_calculadora_sigma_adm") as spt:
+        botoes["spt"].invoke()
+    spt.assert_called_once()
+    botoes["pilarete"].invoke()
+    assert app.janela_pilarete.winfo_exists()
+
+
+def test_corte_do_terreno_segue_o_que_foi_digitado(app):
+    def textos():
+        c = app.formulario.corte_terreno
+        return " ".join(c.itemcget(i, "text") for i in c.find_all()
+                        if c.type(i) == "text")
+
+    app.formulario.select(2)
+    app.update()
+    assert "Adicione as camadas" in textos()
+    app._carregar_exemplo()
+    app.formulario.v_hf.set("2.2")
+    app.formulario.v_nivel_agua.set("3")
+    app.update()
+    assert "base em h_f = 2.2 m" in textos()
+    assert "N.A. 3 m" in textos()
+    for camada in app.formulario._camadas:
+        assert camada.nome in textos()
+    app.formulario.v_hf.set("1.e")     # digitação pela metade não derruba
+    assert "base em" not in textos()
+
+
+def test_sentidos_do_esquema_conferem_com_o_nucleo(app):
+    """O desenho diz que My e Hx carregam +X, e Mx e Hy, +Y."""
+    from calc_core.sapata_isolada.momentos import plano_tensoes
+
+    _, kx, ky = plano_tensoes(100.0, 0.0, 10.0, 2.0, 2.0)
+    assert kx > 0 and ky == 0
+    _, kx, ky = plano_tensoes(100.0, 10.0, 0.0, 2.0, 2.0)
+    assert kx == 0 and ky > 0
+
+    app._carregar_exemplo()
+    for momento, forca in (("My", "Hx"), ("Mx", "Hy")):
+        sigma = {}
+        for sinal in (1.0, -1.0):
+            esforcos = {"N": 600.0, momento: 40.0, forca: sinal * 20.0}
+            sigma[sinal] = _tensao_maxima(app, esforcos)
+        assert sigma[1.0] > sigma[-1.0], forca
+
+    app.formulario.select(1)
+    app.update()
+    c = app.formulario.esquema_esforcos
+    texto = " ".join(c.itemcget(i, "text") for i in c.find_all()
+                     if c.type(i) == "text")
+    assert "My e Hx positivos carregam mais o lado +X" in texto
+    assert "Mx e Hy positivos, o lado +Y" in texto
+
+
+def _tensao_maxima(app, esforcos: dict[str, float]) -> float:
+    from calc_core.sapata_isolada.acoes import CasoCarga, Esforcos, gerar_combinacoes
+    from calc_core.sapata_isolada.sapata import GeometriaImposta, Sapata
+
+    f = app.formulario
+    casos = [CasoCarga("G", Esforcos(**esforcos))]
+    concreto, aco, cobrimento = f.ler_materiais()
+    opcoes = replace(f.ler_opcoes(), geometria_imposta=GeometriaImposta(
+        a=2.0, b=2.0, h=0.6, h0=0.3))
+    sapata = Sapata(f.ler_pilar(), f.ler_solo(), concreto, aco,
+                    gerar_combinacoes(casos), cobrimento=cobrimento,
+                    opcoes=opcoes)
+    return max(t.sigma_max for t in sapata.dimensionar().tensoes)

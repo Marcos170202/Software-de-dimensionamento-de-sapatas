@@ -20,8 +20,8 @@ compartilhar com quem está começando.
 - Abas numeradas: Geometria e materiais, Cargas, Solo, Armaduras e modelo,
   Resultados. `PainelEntrada` passou a ser o `ttk.Notebook` principal; `app.py`
   acrescenta a aba 5.
-- Barra superior com "Carregar exemplo" (`ui/completo/exemplo.py`, dados
-  ilustrativos) e "Dimensionar sapata (F5)".
+- "Exemplo" na faixa de ferramentas (`ui/completo/exemplo.py`, dados
+  ilustrativos) e "Dimensionar (F5)".
 - Tabela única de cargas, perfil do solo com todas as colunas, croqui em planta.
 - Aba "Utilização": solicitante e limite que o núcleo devolve, em barras. A
   divisão feita ali é só escala de desenho.
@@ -40,26 +40,36 @@ Em 2026-12-29:
   o item passou de "§6.2/§7" para "§6.2.2.2/§7.4". Em `calc_core/` só mudou
   texto; nenhuma fórmula ou valor. A menção que resta em `geotecnia.py` conta a
   história de uma função removida.
-- Na janela mínima (1180 px), abas e barras de botões dos desenhos cabem
+- Na janela mínima, abas e barras de botões dos desenhos cabem
   inteiras (com teste).
 - Aba "Armaduras" em tabela, com as direções X e Y lado a lado e o veredito de
   cada verificação (domínio, armadura, espaçamento, ancoragem) em vez de um só.
 - Mapa de momentos, corte da reação do solo e perfil geológico têm altura
   mínima e rolagem quando a janela é baixa.
 
+- **Visual no padrão do painel de projetos da Veiga**, modelo escolhido pelo
+  Marcos: barra lateral petróleo com o brasão e as cinco etapas
+  (`ui/completo/moldura.py`), faixa de ferramentas com ícones em grupos, cartões
+  cor de papel sobre creme, ouro na ação principal. A situação do cálculo fica
+  no pé da barra lateral em todas as etapas. O cabeçalho das abas principais foi
+  escondido no tema; a API do `ttk.Notebook` continua a mesma. Abaixo de 1360 px
+  a barra lateral mostra só ícones.
+- Esquema dos sentidos positivos dos esforços (Cargas) e corte do terreno (Solo)
+  em `ui/completo/esquemas.py`; só há conta de escala de desenho.
+- Brasão e ícones embutidos em `ui/completo/imagens_dados.py`, gerado por
+  `node tools/gerar_imagens_ui.js`. O brasão é o do site público da Veiga e é
+  também o ícone da janela.
+- A largura mínima da janela passou de 1180 para 1240 px.
+
 `ruleset.yaml` não foi alterado.
 
 ## O que falta
 
-1. **Visual do VeigaStruct: não feito.** O visual atual imita o
-   EstruturasMetalicas. O código do VeigaStruct não foi encontrado no GitHub
-   e não há foto da tela. Só se sabe, por um estudo escrito com ele, que tem
-   um menu "Início › Abrir", uma "barra de vistas" com "Modal", um botão
-   "Calcular" e arquivos `.openstruct`. **Pedir ao Marcos o código ou fotos
-   (tela principal, painel de dados, resultados) antes de mexer no visual;
-   não inventar.** O Marcos citou também o **LigVeiga** (ligações metálicas)
-   como referência. Nenhum dos dois está no GitHub, no Drive ou nos artefatos
-   dele; o LigVeiga foi desenvolvido no computador dele.
+1. **VeigaStruct e LigVeiga: ainda não vistos.** Rodam só no computador do
+   Marcos; não estão no GitHub, no Drive nem nos artefatos dele. Em 2026-12-29
+   ele definiu o **painel de projetos da Veiga** como modelo do visual, que já
+   está aplicado. Só aproximar daqueles dois programas se ele mandar fotos ou o
+   código; não inventar.
 2. Testar no Windows. Até aqui só rodou em Linux, com Xvfb.
 3. Passar por A6 (GATE 2) e A7 (GATE 3). Esta mudança ainda não passou.
 4. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
@@ -67,7 +77,7 @@ Em 2026-12-29:
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: 907 passam, nenhuma falha. A falha antiga de
+`xvfb-run -a pytest tests/`: 917 passam, nenhuma falha. A falha antiga de
 `tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
 `pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
 estão em `tests/test_ui_abas_numeradas.py`.

@@ -35,6 +35,7 @@ from calc_core.sapata_isolada.sapata import (
 
 from . import tema
 from .dialogo_sigma_adm import AVISO_GAMMA_EFETIVO, DialogoSigmaAdm
+from .esquemas import desenhar_esforcos, desenhar_terreno
 
 AGREGADOS = ["basalto", "diabasio", "granito", "gnaisse", "calcario", "arenito"]
 CATEGORIAS_FYK = ["250", "500", "600"]
@@ -258,12 +259,19 @@ class PainelEntrada(ttk.Notebook):
         self._secao_materiais(geometria, 0, 1)
         self._secao_geometria(geometria, 0, 2)
         self._secao_croqui(geometria, 1)
+        geometria.rowconfigure(1, weight=1)
 
         cargas = self._pagina("2. Cargas", 1)
         self._secao_acoes(cargas, 0)
+        self._secao_esforcos(cargas, 1)
+        cargas.rowconfigure(1, weight=1)
 
         solo = self._pagina("3. Solo", 2)
         self._secao_solo(solo, 0)
+        self._secao_terreno(solo, 1)
+        solo.rowconfigure(1, weight=1)
+        solo.columnconfigure(0, weight=21, uniform="secoes")
+        solo.columnconfigure(1, weight=20, uniform="secoes")
 
         armaduras = self._pagina("4. Armaduras e modelo", 1)
         self._secao_armaduras(armaduras, 0)
@@ -273,13 +281,14 @@ class PainelEntrada(ttk.Notebook):
         """Uma aba com rolagem vertical (só aparece se faltar altura)."""
         aba = ttk.Frame(self, style="Painel.TFrame")
         self.add(aba, text=titulo)
-        canvas = tk.Canvas(aba, bg=tema.FUNDO_PAINEL, highlightthickness=0)
+        canvas = tk.Canvas(aba, bg=tema.FUNDO, highlightthickness=0)
         barra = ttk.Scrollbar(aba, orient="vertical", command=canvas.yview)
-        interior = ttk.Frame(canvas, style="Painel.TFrame", padding=(8, 6))
+        interior = ttk.Frame(canvas, padding=(8, 6))
         janela = canvas.create_window((0, 0), window=interior, anchor="nw")
 
         def ajustar(_evento: tk.Event | None = None) -> None:
-            canvas.itemconfigure(janela, width=canvas.winfo_width())
+            canvas.itemconfigure(janela, width=canvas.winfo_width(), height=max(
+                interior.winfo_reqheight(), canvas.winfo_height()))
             canvas.configure(scrollregion=canvas.bbox("all"))
             if interior.winfo_reqheight() > canvas.winfo_height():
                 barra.pack(side="right", fill="y", before=canvas)
@@ -427,6 +436,14 @@ class PainelEntrada(ttk.Notebook):
                   style="PainelFraco.TLabel").grid(
             row=4, column=0, columnspan=6, sticky="w", padx=12, pady=(6, 12))
 
+    def _secao_esforcos(self, pai: ttk.Frame, row: int) -> None:
+        f = ttk.LabelFrame(pai, text="Sentido positivo dos esforços")
+        f.grid(row=row, column=0, sticky="nsew", padx=8, pady=8)
+        c = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=250, highlightthickness=0)
+        c.pack(fill="both", expand=True, padx=8, pady=8)
+        c.bind("<Configure>", lambda e: desenhar_esforcos(c))
+        self.esquema_esforcos = c
+
     # ----------------------------------------------------------------- croqui
     def _secao_croqui(self, pai: ttk.Frame, row: int) -> None:
         f = ttk.LabelFrame(pai, text="Croqui em planta (o que foi digitado)")
@@ -471,7 +488,7 @@ class PainelEntrada(ttk.Notebook):
             c.create_text(cx + dx + 8, cy, text=rot_y, fill=borda, anchor="w")
 
         if sapata:
-            ret(sapata, "#e8f0fa", tema.DESTAQUE,
+            ret(sapata, tema.PETROLEO_FUNDO, tema.DESTAQUE,
                 f"a = {self.v_geo_a.get()} m", f"b = {self.v_geo_b.get()} m")
         ret(pilar, "#9e9e9e", tema.TEXTO, f"a_p = {self.v_ap.get()} m",
             f"b_p = {self.v_bp.get()} m")
@@ -483,7 +500,7 @@ class PainelEntrada(ttk.Notebook):
         if not sapata:
             c.create_text(larg / 2, 14, fill=tema.TEXTO_FRACO,
                           text="A sapata será dimensionada pelo programa; o "
-                               "resultado aparece na aba 5.")
+                               "resultado aparece em Resultados.")
 
     # -------------------------------------------------------------------- solo
     def _secao_solo(self, pai: ttk.Frame, row: int) -> None:
@@ -573,10 +590,10 @@ class PainelEntrada(ttk.Notebook):
         cols = ("nome", "espessura", "tipo", "gamma_nat", "gamma_sat", "phi",
                 "coesao", "nspt")
         self.tree_camadas = ttk.Treeview(cam, columns=cols, show="headings",
-                                          height=12)
+                                          height=7)
         rotulos = ("Nome", "e [m]", "Tipo", "γ nat", "γ sat", "φ' [°]",
                    "c' [kPa]", "N_SPT")
-        for c, rot, larg in zip(cols, rotulos, (130, 55, 80, 55, 55, 55, 65, 60)):
+        for c, rot, larg in zip(cols, rotulos, (110, 45, 70, 48, 48, 48, 58, 54)):
             self.tree_camadas.heading(c, text=rot)
             self.tree_camadas.column(c, width=larg, anchor="w")
         self.tree_camadas.grid(row=0, column=0, sticky="nsew", padx=6, pady=(6, 2))
@@ -885,8 +902,26 @@ class PainelEntrada(ttk.Notebook):
                     c.nome, f"{c.espessura:.2f}", c.tipo.value,
                     f"{c.gamma_nat:g}", f"{c.gamma_sat:g}", f"{c.phi:g}",
                     f"{c.coesao:g}", "—" if c.nspt is None else f"{c.nspt:g}"))
+        self._desenhar_terreno()
         if self._avisar_alteracao is not None:
             self._avisar_alteracao()
+
+    def _secao_terreno(self, pai: ttk.Frame, row: int) -> None:
+        f = ttk.LabelFrame(pai, text="Corte do terreno (o que foi digitado)")
+        f.grid(row=row, column=0, columnspan=2, sticky="nsew", padx=8, pady=8)
+        self.corte_terreno = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=190,
+                                       highlightthickness=0)
+        self.corte_terreno.pack(fill="both", expand=True, padx=8, pady=8)
+        self.corte_terreno.bind("<Configure>", self._desenhar_terreno)
+        for var in (self.v_hf, self.v_nivel_agua):
+            var.trace_add("write", self._desenhar_terreno)
+
+    def _desenhar_terreno(self, *_args) -> None:
+        desenhar_terreno(
+            self.corte_terreno,
+            PerfilGeotecnico(camadas=list(self._camadas),
+                             nivel_agua=_hf_valido(self.v_nivel_agua.get())),
+            _hf_valido(self.v_hf.get()))
 
     # -------------------------------------------------------------- geometria
     def _secao_geometria(self, pai: ttk.Frame, row: int, col: int) -> None:

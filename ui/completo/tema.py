@@ -5,28 +5,39 @@ Paleta clara e configuração do ttk.Style, compartilhadas por toda a
 interface do escopo amplo. Não há cálculo aqui — só cor e geometria de
 widget.
 
-Segue a linguagem visual do EstruturasMetalicas (fundo claro, azul #1565c0,
-vereditos em verde/vermelho), para que os dois programas pareçam da mesma
-família.
+Segue o painel de projetos da Veiga: verde-petróleo e ouro do brasão, cartões
+cor de papel sobre fundo creme. Verde e vermelho ficam só para vereditos.
 """
 from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
 
-FUNDO = "#f3f3f3"
-FUNDO_PAINEL = "#fafafa"
+PETROLEO = "#27525A"
+PETROLEO_ESCURO = "#1B3C42"
+PETROLEO_CLARO = "#3C6E76"
+PETROLEO_FUNDO = "#E3ECEB"
+OURO = "#CBA65C"
+OURO_ESCURO = "#BF984C"
+OURO_CLARO = "#E8D5A6"
+OURO_TEXTO = "#7E6026"
+OURO_APAGADO = "#475648"     # ouro a 25% sobre o petróleo escuro
+NAV_ATIVA = "#374D46"        # ouro a 16% sobre o petróleo escuro
+CREME = "#FBF3E6"
+
+FUNDO = CREME
+FUNDO_PAINEL = "#FFFCF6"
 FUNDO_CAMPO = "#ffffff"
-FUNDO_TILE = "#ffffff"
-BORDA = "#bdbdbd"
-TEXTO = "#212121"
-TEXTO_FRACO = "#5f6368"
-DESTAQUE = "#1565c0"
-LARANJA = "#e0a94f"
+FUNDO_TILE = FUNDO_PAINEL
+BORDA = "#D6C7AB"
+BORDA_CARTAO = "#E8DDC9"
+TEXTO = "#1F2A2C"
+TEXTO_FRACO = "#56605F"
+DESTAQUE = PETROLEO
 VERDE = "#2e7d32"
 VERMELHO = "#c62828"
 AMARELO = "#7a5200"
-FUNDO_AVISO = "#fff3e0"
+FUNDO_AVISO = "#F5EAD2"
 
 # Os desenhos vêm prontos do núcleo, que os pinta sobre fundo escuro; a
 # moldura do canvas acompanha essa cor, não a da janela.
@@ -37,6 +48,7 @@ FONTE = ("Segoe UI", 9)
 FONTE_TITULO = ("Segoe UI Semibold", 14)
 FONTE_SUBTITULO = ("Segoe UI", 9)
 FONTE_SECAO = ("Segoe UI Semibold", 9)
+FONTE_PEQUENA = ("Segoe UI", 8)
 FONTE_MONO = ("Consolas", 9)
 
 
@@ -52,7 +64,8 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     style.configure("TFrame", background=FUNDO)
     style.configure("Painel.TFrame", background=FUNDO_PAINEL)
     style.configure("Tile.TFrame", background=FUNDO_TILE, relief="solid",
-                     bordercolor=BORDA, borderwidth=1)
+                     bordercolor=BORDA_CARTAO, borderwidth=1)
+    style.configure("TileCab.TFrame", background=FUNDO_TILE)
     style.configure("TLabel", background=FUNDO, foreground=TEXTO)
     style.configure("Painel.TLabel", background=FUNDO_PAINEL, foreground=TEXTO)
     style.configure("Tile.TLabel", background=FUNDO_TILE, foreground=TEXTO)
@@ -77,16 +90,43 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
 
     style.configure("TButton", background=FUNDO_CAMPO, foreground=TEXTO,
                      bordercolor=BORDA, padding=(8, 4))
-    style.map("TButton", background=[("active", "#e3ecf7")])
+    style.map("TButton", background=[("active", PETROLEO_FUNDO)])
     # Botões das barras de desenho: largura do próprio texto (o 'clam' impõe um
     # mínimo de 11 caracteres), para a barra caber na janela mínima.
     style.configure("Barra.TButton", width=-5, padding=(8, 4))
     style.configure("Acento.TButton", background=DESTAQUE, foreground="#ffffff",
                      bordercolor=DESTAQUE, padding=(10, 5), font=FONTE_SECAO)
-    style.map("Acento.TButton", background=[("active", "#1e78d6")])
-    style.configure("Pdf.TButton", background=LARANJA, foreground="#212121",
-                     bordercolor=LARANJA, padding=(10, 5), font=FONTE_SECAO)
-    style.map("Pdf.TButton", background=[("active", "#ecc07a")])
+    style.map("Acento.TButton", background=[("active", PETROLEO_ESCURO)])
+
+    # Barra lateral
+    for nome, fundo, cor in (("Nav", PETROLEO_ESCURO, CREME),
+                             ("NavAtiva", NAV_ATIVA, OURO)):
+        for sufixo, opcoes in (("", {"anchor": "w", "padding": (12, 8)}),
+                               ("Compacta", {"padding": (2, 6),
+                                             "font": FONTE_PEQUENA})):
+            estilo = f"{nome}{sufixo}.TButton"
+            style.configure(estilo, background=fundo, foreground=cor,
+                            bordercolor=fundo, lightcolor=fundo,
+                            darkcolor=fundo, relief="flat", width=0,
+                            focuscolor=OURO, **opcoes)
+            style.map(estilo, background=[("active", PETROLEO)],
+                      bordercolor=[("active", PETROLEO)],
+                      lightcolor=[("active", PETROLEO)],
+                      darkcolor=[("active", PETROLEO)])
+
+    # Faixa de ferramentas
+    style.configure("Faixa.TFrame", background=FUNDO)
+    style.configure("Grupo.TLabel", background=FUNDO, foreground=TEXTO_FRACO,
+                    font=("Segoe UI", 7))
+    for estilo, fundo, ativo in (("Faixa.TButton", FUNDO, OURO_CLARO),
+                                 ("FaixaOuro.TButton", OURO, OURO_ESCURO)):
+        style.configure(estilo, background=fundo, foreground=PETROLEO_ESCURO,
+                        bordercolor=fundo, lightcolor=fundo, darkcolor=fundo,
+                        relief="flat", padding=(6, 4), font=FONTE_PEQUENA,
+                        width=0)
+        style.map(estilo, background=[("active", ativo)],
+                  bordercolor=[("active", ativo)], lightcolor=[("active", ativo)],
+                  darkcolor=[("active", ativo)])
 
     style.configure("TNotebook", background=FUNDO, bordercolor=BORDA)
     style.configure("TNotebook.Tab", background=FUNDO_PAINEL, foreground=TEXTO_FRACO,
@@ -98,10 +138,12 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
                      foreground=TEXTO, bordercolor=BORDA, rowheight=22)
     style.configure("Treeview.Heading", background=FUNDO_PAINEL, foreground=DESTAQUE,
                      relief="flat", font=FONTE_SECAO)
-    style.map("Treeview", background=[("selected", "#cfe0f5")],
+    style.map("Treeview", background=[("selected", OURO_CLARO)],
               foreground=[("selected", TEXTO)])
 
-    style.configure("TLabelframe", background=FUNDO_PAINEL, bordercolor=BORDA,
+    # Cartão: o título fica dentro da área cor de papel, sem linha de contorno.
+    style.configure("TLabelframe", labelmargins=(8, 6, 8, 2),
+                    background=FUNDO_PAINEL, bordercolor=FUNDO_PAINEL,
                      relief="groove")
     style.configure("TLabelframe.Label", background=FUNDO_PAINEL, foreground=DESTAQUE,
                      font=FONTE_SECAO)
@@ -110,19 +152,21 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     style.configure("TScrollbar", background=FUNDO_PAINEL, bordercolor=FUNDO,
                      arrowcolor=TEXTO_FRACO, troughcolor=FUNDO)
 
-    style.map("TEntry", fieldbackground=[("disabled", "#ececec")],
+    style.map("TEntry", fieldbackground=[("disabled", "#F3EADA")],
               foreground=[("disabled", TEXTO_FRACO)])
     # O 'clam' encolhe a aba ativa; aqui todas mantêm o tamanho e a ativa se
     # destaca pela cor.
     style.map("TNotebook.Tab", padding=[("selected", (9, 5))],
               foreground=[("selected", DESTAQUE)])
-    style.map("Principal.TNotebook.Tab", padding=[("selected", (16, 8))])
     style.configure("TRadiobutton", background=FUNDO_PAINEL, foreground=TEXTO)
     style.map("TRadiobutton", background=[("disabled", FUNDO_PAINEL),
                                           ("active", FUNDO_PAINEL)],
               foreground=[("disabled", TEXTO_FRACO)])
-    style.configure("Principal.TNotebook", background=FUNDO)
-    style.configure("Principal.TNotebook.Tab", padding=(16, 8))
+    style.configure("Principal.TNotebook", background=FUNDO, borderwidth=0,
+                    bordercolor=FUNDO, lightcolor=FUNDO, darkcolor=FUNDO)
+    # As etapas são escolhidas na barra lateral; as abas principais existem,
+    # mas sem o cabeçalho.
+    style.layout("Principal.TNotebook.Tab", [])
     _marcadores(root, style)
 
     style.configure("StatusOk.TLabel", background=VERDE, foreground="#ffffff",
@@ -151,7 +195,7 @@ def _marcadores(root: tk.Tk, style: ttk.Style) -> None:
                          (9, 5), (10, 4)):
                 img.put(marca, to=(x, y, x + 1, y + 3))
         return img
-    vazia = caixa("#8a8a8a", FUNDO_CAMPO, None)
+    vazia = caixa("#8F8468", FUNDO_CAMPO, None)
     cheia = caixa(DESTAQUE, DESTAQUE, "#ffffff")
     root._imagens_tema = (vazia, cheia)  # type: ignore[attr-defined]
     style.element_create(nome, "image", vazia, ("selected", cheia))

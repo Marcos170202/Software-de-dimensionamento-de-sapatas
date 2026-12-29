@@ -6,8 +6,9 @@ Quando o usuário pedir para continuar a interface, leia primeiro
 `docs/CONTINUIDADE_INTERFACE.md`: diz o que foi pedido, o que está pronto e o
 que falta.
 
-- Próximo passo: aproximar o visual ao do VeigaStruct. Peça ao usuário o código
-  ou fotos da tela dele antes de mexer no visual; não invente.
+- O visual segue o painel de projetos da Veiga, modelo escolhido pelo usuário.
+  Para aproximá-lo do VeigaStruct ou do LigVeiga, peça antes o código ou fotos
+  da tela; não invente.
 - Trabalhe em `ui/` e nos testes dela. Esta tarefa não altera `calc_core/` nem
   `ruleset.yaml`.
 - Não gere o executável até o usuário pedir: use `[skip ci]` nos commits e rode

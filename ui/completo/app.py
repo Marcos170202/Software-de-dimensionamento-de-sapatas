@@ -33,8 +33,10 @@ from calc_core.sapata_isolada.sapata import OpcoesProjeto, ResultadoSapata, Sapa
 
 from . import avisos, exemplo, projeto, tema
 from .formulario import PainelEntrada, _camada_e_abaixo_na, _hf_valido
+from .imagens import aplicar_icone
 from .janela_pilarete import JanelaPilarete
 from .modelo import construir_modelo_visual
+from .moldura import BarraLateral, FaixaFerramentas
 from .resultado import PainelResultado
 from .visualizacao import PainelVisualizacao
 
@@ -84,6 +86,9 @@ def _modulo_excel(nome: str):
 TITULO = "SAPATA ISOLADA"
 SUBTITULO = "NBR 6118:2023 · NBR 6122:2022 — escopo amplo"
 
+LARGURA_LATERAL_COMPLETA = 1360
+"""Abaixo disto a barra lateral mostra só ícones, para sobrar tela."""
+
 # Texto movido para `avisos.py` (sem dependência de tkinter) para que
 # `excel_export.py` também possa gravá-lo na aba "Resumo" do relatório
 # Excel (defeito D10 do GATE 2, rodada 1) sem precisar importar `app.py`
@@ -105,10 +110,11 @@ class AppSapataCompleto(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title(f"SAPATA-7 — {TITULO} (escopo amplo)")
+        self.title(f"SAPATA-7 — {TITULO} (escopo amplo) · Veiga Projetos Estruturais")
         self.geometry("1360x860")
-        self.minsize(1180, 700)
+        self.minsize(1240, 700)
         tema.aplicar_tema(self)
+        aplicar_icone(self)
 
         self._sapata: Sapata | None = None
         self._resultado: ResultadoSapata | None = None
@@ -119,11 +125,13 @@ class AppSapataCompleto(tk.Tk):
         do último `_calcular()` — ver ali e D-02 do GATE 2, rodada 3."""
 
         self._montar_menu()
+        self._montar_lateral()
         self._montar_topo()
         self._montar_banner()
         self._montar_status()
         self._montar_corpo()
-        self.formulario.pack(side="top", fill="both", expand=True, padx=6)
+        self.formulario.pack(side="top", fill="both", expand=True, padx=6,
+                             pady=(6, 0))
 
         self.bind("<F5>", lambda evento: self._calcular())
 
@@ -159,6 +167,8 @@ class AppSapataCompleto(tk.Tk):
 
     # ------------------------------------------------------------------ menu
     def _montar_menu(self) -> None:
+        self.option_add("*Menu.background", tema.FUNDO_PAINEL)
+        self.option_add("*Menu.relief", "flat")
         barra = tk.Menu(self)
         arquivo = tk.Menu(barra, tearoff=0)
         arquivo.add_command(label="Calcular\tF5", command=self._calcular)
@@ -206,43 +216,50 @@ class AppSapataCompleto(tk.Tk):
             "formata a saída.")
 
     # ------------------------------------------------------------------ topo
+    def _montar_lateral(self) -> None:
+        self.lateral = BarraLateral(self, lambda i: self.formulario.select(i))
+        self.lateral.pack(side="left", fill="y")
+        self.bind("<Configure>", self._ajustar_lateral, add="+")
+
+    def _ajustar_lateral(self, evento: tk.Event) -> None:
+        if evento.widget is self:
+            self.lateral.compactar(evento.width < LARGURA_LATERAL_COMPLETA)
+
     def _montar_topo(self) -> None:
-        topo = ttk.Frame(self, padding=(8, 6))
-        topo.pack(side="top", fill="x")
-        ttk.Button(topo, text="Carregar exemplo",
-                   command=self._carregar_exemplo).pack(side="left")
-        ttk.Button(topo, text="Dimensionar sapata (F5)", style="Acento.TButton",
-                   command=self._calcular).pack(side="left", padx=6)
-        ttk.Separator(topo, orient="vertical").pack(side="left", fill="y",
-                                                    padx=6)
-        ttk.Button(topo, text="Abrir projeto",
-                   command=self._abrir_projeto).pack(side="left", padx=(0, 4))
-        ttk.Button(topo, text="Salvar projeto",
-                   command=self._salvar_projeto).pack(side="left")
-        ttk.Separator(topo, orient="vertical").pack(side="left", fill="y",
-                                                    padx=6)
-        ttk.Button(topo, text="Exportar memorial (PDF)",
-                   command=self._exportar_pdf).pack(side="left", padx=(0, 4))
-        ttk.Button(topo, text="Exportar Excel",
-                   command=self._exportar_excel).pack(side="left")
-        ttk.Label(topo, text=SUBTITULO, style="Subtitulo.TLabel").pack(
-            side="right", padx=6)
+        self.faixa = FaixaFerramentas(self, (
+            ("Projeto", (("abrir", "Abrir", self._abrir_projeto),
+                         ("salvar", "Salvar", self._salvar_projeto),
+                         ("exemplo", "Exemplo", self._carregar_exemplo))),
+            ("Cálculo", (("calcular", "Dimensionar (F5)", self._calcular),)),
+            ("Desenhos", (
+                ("modelo3d", "Modelo 3D", lambda: self._mostrar_desenho(0)),
+                ("momentos", "Momentos", lambda: self._mostrar_desenho(1)),
+                ("reacao", "Reação", lambda: self._mostrar_desenho(2)),
+                ("perfil", "Perfil", lambda: self._mostrar_desenho(3)))),
+            ("Ferramentas", (
+                ("spt", "σ_adm por SPT", self._abrir_sigma_adm),
+                ("pilarete", "Pilarete", self._abrir_janela_pilarete))),
+            ("Exportar", (("pdf", "Memorial PDF", self._exportar_pdf),
+                          ("excel", "Excel", self._exportar_excel))),
+        ))
+        self.faixa.pack(side="top", fill="x")
+        tk.Frame(self, bg=tema.BORDA_CARTAO, height=1).pack(side="top", fill="x")
+
+    def _abrir_sigma_adm(self) -> None:
+        self.formulario.select(2)
+        self.formulario._abrir_calculadora_sigma_adm()
 
     def _montar_banner(self) -> None:
         banner = ttk.Label(self, text=AVISO_BANNER, style="Banner.TLabel",
-                           wraplength=1560, justify="left", padding=(14, 4))
+                           justify="left", padding=(14, 4))
         banner.pack(side="top", fill="x")
+        banner.bind("<Configure>", lambda e: banner.configure(
+            wraplength=max(400, e.width - 28)))
         self._banner = banner
-        self.bind("<Configure>", self._reajustar_banner)
-
-    def _reajustar_banner(self, evento: tk.Event) -> None:
-        if evento.widget is self:
-            self._banner.configure(wraplength=max(400, evento.width - 28))
 
     # ------------------------------------------------------------------ corpo
     def _montar_corpo(self) -> None:
-        """Abas numeradas, na ordem de trabalho: 1 a 4 são o formulário e a
-        5 mostra desenhos e verificações lado a lado."""
+        """Etapas na ordem de trabalho: 1 a 4 são o formulário e a 5 mostra desenhos e verificações lado a lado."""
         self.formulario = PainelEntrada(self)
         self.resultado = PainelResultado(self.formulario)
         self.formulario.add(self.resultado, text="5. Resultados")
@@ -251,11 +268,15 @@ class AppSapataCompleto(tk.Tk):
         self.resultado.limpar("Preencha as abas 1 a 4 e clique em "
                               "Dimensionar sapata (F5).")
         self.formulario.ao_alterar(self._ao_alterar_entrada)
+        self.formulario.bind("<<NotebookTabChanged>>", lambda e: self.lateral.marcar(
+            self.formulario.index("current")))
 
     def _ao_alterar_entrada(self) -> None:
         self._entrada_editada = True
         if self._resultado is not None:
             self.resultado.marcar_obsoleto()
+            self.lateral.definir_situacao("alerta", "Desatualizado",
+                                          "Os dados mudaram: F5")
 
     def _mostrar_desenho(self, indice: int) -> None:
         self.formulario.select(self.resultado)
@@ -306,6 +327,8 @@ class AppSapataCompleto(tk.Tk):
         self.status_esquerda.pack(side="left", padx=10, pady=4)
         self.status_direita = ttk.Label(barra, text="", style="Rodape.TLabel")
         self.status_direita.pack(side="right", padx=10, pady=4)
+        ttk.Label(barra, text=SUBTITULO, style="Rodape.TLabel").pack(
+            side="right", padx=10, pady=4)
 
     # -------------------------------------------------------------- cálculo
     def _calcular(self) -> None:
@@ -364,6 +387,12 @@ class AppSapataCompleto(tk.Tk):
                      if len(resultado.reprovacoes) > 3 else "")
             msg = f"Reprovado: {faltas}{extra}"
         self.status_esquerda.configure(text=msg)
+        dimensoes = (f"{resultado.a:.2f} × {resultado.b:.2f} × "
+                     f"{resultado.h:.2f} m")
+        if resultado.aprovado:
+            self.lateral.definir_situacao("ok", "APROVADA", dimensoes)
+        else:
+            self.lateral.definir_situacao("erro", "REPROVADA", dimensoes)
 
         n_comb = len(sapata.combinacoes)
         texto = f"{n_comb} combinações geradas"
@@ -482,6 +511,7 @@ class AppSapataCompleto(tk.Tk):
         self.visualizacao.limpar(mensagem)
         self.status_esquerda.configure(text=mensagem)
         self.status_direita.configure(text="")
+        self.lateral.definir_situacao("neutro", "Não calculado")
 
     # -------------------------------------------------------------- excel
     def _importar_excel(self) -> None:
