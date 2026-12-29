@@ -99,6 +99,7 @@ from calc_core.sapata_isolada.materiais import area_barra
 
 from . import tema
 from .criterios import BarraTrava
+from .simbolos import inserir, quadro, rotular
 
 # =============================================================================
 # REQ-UI-PILARETE-02 — colisão de método de segurança e a faixa permanente.
@@ -332,7 +333,7 @@ class JanelaPilarete(tk.Toplevel):
 
     # ============================================================ montagem
     def _montar(self) -> None:
-        ttk.Label(self, text=AVISO_METODO_DE_CALCULO, style="Banner.TLabel",
+        rotular(self, text=AVISO_METODO_DE_CALCULO, style="Banner.TLabel",
                   wraplength=880, justify="left", padding=(10, 6)).pack(
             fill="x")
 
@@ -340,7 +341,7 @@ class JanelaPilarete(tk.Toplevel):
         # sempre, nunca dentro de `frame_resultado` (não depende de
         # nenhuma verificação ter rodado). Empacotado ANTES da área
         # rolável para reservar a faixa inferior da janela.
-        ttk.Label(self, text=AVISO_PERSISTENCIA, style="Banner.TLabel",
+        rotular(self, text=AVISO_PERSISTENCIA, style="Banner.TLabel",
                   wraplength=880, justify="left", padding=(10, 6)).pack(
             side="bottom", fill="x")
 
@@ -438,7 +439,7 @@ class JanelaPilarete(tk.Toplevel):
 
     def _campo(self, pai: ttk.Frame, row: int, rotulo: str,
                largura: int = 12, valor_inicial: str = "") -> tk.StringVar:
-        ttk.Label(pai, text=rotulo, style="PainelFraco.TLabel",
+        rotular(pai, text=rotulo, style="PainelFraco.TLabel",
                   wraplength=320, justify="left").grid(
             row=row, column=0, sticky="w", padx=(8, 4), pady=2)
         var = tk.StringVar(value=valor_inicial)
@@ -453,7 +454,7 @@ class JanelaPilarete(tk.Toplevel):
         `exigir_um_de` existe para não deixar ninguém escolher (REQ-UI-
         PILARETE-03-2). `valores` é usado diretamente (nunca reescrito
         como string nova), sempre uma tupla importada do núcleo."""
-        ttk.Label(pai, text=rotulo, style="PainelFraco.TLabel",
+        rotular(pai, text=rotulo, style="PainelFraco.TLabel",
                   wraplength=320, justify="left").grid(
             row=row, column=0, sticky="w", padx=(8, 4), pady=2)
         var = tk.StringVar(value="")
@@ -470,7 +471,7 @@ class JanelaPilarete(tk.Toplevel):
 
     def _texto_explicativo(self, pai: ttk.Frame, row: int, texto: str,
                             columnspan: int = 2) -> None:
-        ttk.Label(pai, text=texto, style="PainelFraco.TLabel", wraplength=580,
+        rotular(pai, text=texto, style="PainelFraco.TLabel", wraplength=580,
                   justify="left", font=("Segoe UI", 8)).grid(
             row=row, column=0, columnspan=columnspan, sticky="w", padx=8,
             pady=(0, 6))
@@ -493,7 +494,7 @@ class JanelaPilarete(tk.Toplevel):
             f, 5, "Armadura constante ao longo do eixo (15.8.1)")
 
         # GRUPO 1 (REQ-UI-PILARETE-04): só existe com VINCULADO_DOIS_EXTREMOS.
-        self._frame_vinculado = ttk.LabelFrame(
+        self._frame_vinculado = quadro(
             f, text="Só com vinculação VINCULADO_DOIS_EXTREMOS (15.6) — "
                     "com ENGASTADO_BASE_LIVRE_TOPO a própria Norma escreve "
                     "ell_e = 2·ell e o número vem do núcleo")
@@ -553,7 +554,7 @@ class JanelaPilarete(tk.Toplevel):
         f.columnconfigure(1, weight=1)
 
         self.v_fck = self._campo(f, 0, "f_ck [MPa] (classe normalizada C20-C90)")
-        resumo = ttk.Label(f, style="PainelFraco.TLabel")
+        resumo = rotular(f, dinamico=True, style="PainelFraco.TLabel")
         resumo.grid(row=1, column=0, columnspan=2, sticky="w", padx=8, pady=2)
 
         def mostrar_coeficientes(*_args: object) -> None:
@@ -596,7 +597,7 @@ class JanelaPilarete(tk.Toplevel):
         bloco_barras = ttk.Frame(f, style="Painel.TFrame")
         bloco_barras.grid(row=10, column=0, columnspan=2, sticky="ew",
                           padx=8, pady=(2, 8))
-        ttk.Label(
+        rotular(
             bloco_barras,
             text="Barras longitudinais — POSIÇÕES REAIS (convenção de "
                  "BarraLongitudinal: pos_h/pos_b medidos a partir das "
@@ -618,13 +619,13 @@ class JanelaPilarete(tk.Toplevel):
         linha.pack(anchor="w", fill="x", pady=1)
         indice = len(self._linhas_barras) + 1
 
-        ttk.Label(linha, text=f"Barra {indice}:", style="PainelFraco.TLabel",
+        rotular(linha, text=f"Barra {indice}:", style="PainelFraco.TLabel",
                   width=9).pack(side="left")
-        ttk.Label(linha, text="pos_h [m]", style="PainelFraco.TLabel").pack(
+        rotular(linha, text="pos_h [m]", style="PainelFraco.TLabel").pack(
             side="left", padx=(6, 2))
         v_h = tk.StringVar(value="")
         ttk.Entry(linha, textvariable=v_h, width=9).pack(side="left")
-        ttk.Label(linha, text="pos_b [m]", style="PainelFraco.TLabel").pack(
+        rotular(linha, text="pos_b [m]", style="PainelFraco.TLabel").pack(
             side="left", padx=(10, 2))
         v_b = tk.StringVar(value="")
         ttk.Entry(linha, textvariable=v_b, width=9).pack(side="left")
@@ -680,8 +681,8 @@ class JanelaPilarete(tk.Toplevel):
         f.grid(row=5, column=0, sticky="ew", padx=6, pady=(0, 6))
         f.columnconfigure(1, weight=1)
 
-        self._label_grupo4_fechado = ttk.Label(
-            f, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
+        self._label_grupo4_fechado = rotular(
+            f, dinamico=True, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
             wraplength=580, justify="left")
         self._label_grupo4_fechado.grid(row=0, column=0, columnspan=2,
                                         sticky="w", padx=8, pady=8)
@@ -968,7 +969,7 @@ class JanelaPilarete(tk.Toplevel):
         card = ttk.LabelFrame(self.frame_resultado,
                               text="Entrada inválida")
         card.pack(fill="x", padx=4, pady=4)
-        ttk.Label(card, text=str(erro),
+        rotular(card, text=str(erro),
                   style="PainelFraco.TLabel", foreground=tema.VERMELHO,
                   wraplength=820, justify="left").pack(anchor="w", padx=8,
                                                         pady=8)
@@ -977,7 +978,7 @@ class JanelaPilarete(tk.Toplevel):
         card = ttk.LabelFrame(self.frame_resultado,
                               text="RECUSADO — fora do domínio aprovado")
         card.pack(fill="x", padx=4, pady=4)
-        ttk.Label(card, text=_texto_recusa_estrutural(erro),
+        rotular(card, text=_texto_recusa_estrutural(erro),
                   style="PainelFraco.TLabel", foreground=tema.VERMELHO,
                   wraplength=820, justify="left").pack(anchor="w", padx=8,
                                                         pady=8)
@@ -994,7 +995,7 @@ class JanelaPilarete(tk.Toplevel):
         card.pack(fill="x", padx=4, pady=4)
 
         cor_titulo = tema.VERDE if resultado.atendido else tema.VERMELHO
-        ttk.Label(card, text=resultado.nome_do_veredito, style="Painel.TLabel",
+        rotular(card, text=resultado.nome_do_veredito, style="Painel.TLabel",
                   foreground=cor_titulo, font=("Segoe UI", 11, "bold"),
                   wraplength=820, justify="left").pack(anchor="w", padx=8,
                                                         pady=(6, 4))
@@ -1011,7 +1012,7 @@ class JanelaPilarete(tk.Toplevel):
         for rotulo, atendido in parcelas:
             estado = "ATENDIDO" if atendido else "NÃO ATENDIDO"
             cor = tema.VERDE if atendido else tema.VERMELHO
-            ttk.Label(card, text=f"{rotulo}: {estado}", foreground=cor,
+            rotular(card, text=f"{rotulo}: {estado}", foreground=cor,
                       style="Painel.TLabel").pack(anchor="w", padx=8, pady=1)
 
         # REQ-UI-PILARETE-07-b: NUNCA um visto verde silencioso quando o
@@ -1020,26 +1021,26 @@ class JanelaPilarete(tk.Toplevel):
             estado = ("ATENDIDO" if resultado.elu_cortante.atendido
                       else "NÃO ATENDIDO")
             cor = tema.VERDE if resultado.elu_cortante.atendido else tema.VERMELHO
-            ttk.Label(card, text=f"ELU de FORÇA CORTANTE (17.4.2.1): {estado}",
+            rotular(card, text=f"ELU de FORÇA CORTANTE (17.4.2.1): {estado}",
                       foreground=cor, style="Painel.TLabel").pack(
                 anchor="w", padx=8, pady=1)
         else:
             primeira, segunda = classificacao_14_4_1.frases_obrigatorias_da_faixa_B(
                 resultado.classificacao)
-            ttk.Label(card, text="ELU de FORÇA CORTANTE (17.4.2.1): RECUSADA",
+            rotular(card, text="ELU de FORÇA CORTANTE (17.4.2.1): RECUSADA",
                       foreground=tema.AMARELO, font=("Segoe UI", 9, "bold"),
                       style="Painel.TLabel").pack(anchor="w", padx=8,
                                                   pady=(6, 0))
-            ttk.Label(card, text=primeira, foreground=tema.AMARELO,
+            rotular(card, text=primeira, foreground=tema.AMARELO,
                       style="Painel.TLabel", wraplength=820,
                       justify="left").pack(anchor="w", padx=8, pady=1)
-            ttk.Label(card, text=segunda, foreground=tema.AMARELO,
+            rotular(card, text=segunda, foreground=tema.AMARELO,
                       style="Painel.TLabel", wraplength=820,
                       justify="left").pack(anchor="w", padx=8, pady=(1, 6))
 
         # REQ-UI-PILARETE-07-d: a razão de 14.4.1 nas DUAS faixas.
         classificacao = resultado.classificacao
-        ttk.Label(
+        rotular(
             card, text=(
                 "NBR 6118:2023, 14.4.1: razão comprimento/maior dimensão "
                 f"= {classificacao.razao_14_4_1:.4f} contra o limite de "
@@ -1053,20 +1054,20 @@ class JanelaPilarete(tk.Toplevel):
             anchor="w", padx=8, pady=(4, 4))
 
         # REQ-UI-PILARETE-05: o cruzamento SEMPRE aparece, não só no falho.
-        ttk.Label(card, text=resultado.consistencia_de_cobrimento.linha_de_memorial,
+        rotular(card, text=resultado.consistencia_de_cobrimento.linha_de_memorial,
                   style="PainelFraco.TLabel", wraplength=820,
                   justify="left").pack(anchor="w", padx=8, pady=(0, 4))
 
         # REQ-UI-PILARETE-07-e: o que NÃO foi verificado, no MESMO bloco.
-        ttk.Label(card, text=resultado.memorial()[-1],
+        rotular(card, text=resultado.memorial()[-1],
                   style="PainelFraco.TLabel", foreground=tema.AMARELO,
                   wraplength=820, justify="left").pack(anchor="w", padx=8,
                                                         pady=(4, 8))
 
     def _desenhar_gamma_n(self, dados: DadosDoPilarete,
                           resultado: ResultadoPilarete) -> None:
-        card = ttk.LabelFrame(self.frame_resultado,
-                              text="gamma_n (13.2.3, Tabela 13.1) e N a gamma_f = 1,0")
+        card = quadro(self.frame_resultado,
+                      text="gamma_n (13.2.3, Tabela 13.1) e N a gamma_f = 1,0")
         card.pack(fill="x", padx=4, pady=4)
 
         if resultado.gamma_n_aplicado:
@@ -1085,7 +1086,7 @@ class JanelaPilarete(tk.Toplevel):
                 "gamma_n = 1,00 — não há majoração adicional (b_mín = "
                 f"{resultado.dimensoes.b_min_cm:.2f} cm >= 19 cm e área = "
                 f"{resultado.dimensoes.area_cm2:.2f} cm² >= 360 cm²).")
-        ttk.Label(card, text=texto_n, style="PainelFraco.TLabel",
+        rotular(card, text=texto_n, style="PainelFraco.TLabel",
                   wraplength=820, justify="left").pack(anchor="w", padx=8,
                                                         pady=(6, 4))
 
@@ -1104,7 +1105,7 @@ class JanelaPilarete(tk.Toplevel):
                     "N na combinação com gamma_f = 1,0 NÃO foi declarado: "
                     "a majoração de V_c pela compressão NÃO foi aplicada "
                     "(lado conservador).")
-            ttk.Label(card, text=texto_ngf1, style="PainelFraco.TLabel",
+            rotular(card, text=texto_ngf1, style="PainelFraco.TLabel",
                       wraplength=820, justify="left").pack(anchor="w", padx=8,
                                                            pady=(0, 6))
 
@@ -1122,7 +1123,7 @@ class JanelaPilarete(tk.Toplevel):
         caixa = tk.Text(card, height=18, wrap="none", bg=tema.FUNDO_CAMPO,
                          fg=tema.TEXTO, insertbackground=tema.TEXTO,
                          relief="flat", font=tema.FONTE_MONO)
-        caixa.insert("1.0", texto_memorial)
+        inserir(caixa, texto_memorial, literal=True)
         caixa.configure(state="disabled")
         vbar = ttk.Scrollbar(card, orient="vertical", command=caixa.yview)
         hbar = ttk.Scrollbar(card, orient="horizontal", command=caixa.xview)

@@ -147,7 +147,7 @@ def desenhar_geometria(c: tk.Canvas, medidas: dict[str, float | None],
                      outline=tema.PETROLEO, width=2, **traco)
     _cota(c, cx - dx, base + 12, cx + dx, base + 12, texto("a", "a"),
           ativa == "a")
-    _cota(c, cx + dx + 14, meio, cx + dx + 14, base, texto("h0", "h₀"),
+    _cota(c, cx + dx + 14, meio, cx + dx + 14, base, texto("h0", "h_0"),
           ativa == "h0")
     _cota(c, cx - dx - 14, topo, cx - dx - 14, base, texto("h", "h"),
           ativa == "h", a_esquerda=True)
@@ -156,7 +156,7 @@ def desenhar_geometria(c: tk.Canvas, medidas: dict[str, float | None],
     if not real:
         c.create_text(larg / 2, alt - 9, fill=tema.TEXTO_FRACO, text=(
             "Preencha a, b e h para ver a sapata em escala." if imposta else
-            "Tracejado: a, b, h e h₀ saem do dimensionamento (F5)."))
+            "Tracejado: a, b, h e h_0 saem do dimensionamento (F5)."))
 
 
 def desenhar_terreno(c: tk.Canvas, perfil: PerfilGeotecnico,

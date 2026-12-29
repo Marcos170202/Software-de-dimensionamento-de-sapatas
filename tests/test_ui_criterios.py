@@ -44,19 +44,23 @@ def test_nasce_travado_e_so_abre_com_confirmacao(app):
     app.formulario.select(5)
     app.update()
     assert c.trava.travado
-    assert {str(e.cget("state")) for e in c._entradas} == {"readonly"}
-    assert len(c._entradas) == len(criterios.CRITERIOS)
+    assert {str(w.cget("state")) for w, _ in c._controles} == {
+        "readonly", "disabled"}
+    assert len(c._controles) == (len(criterios.CRITERIOS) + len(criterios.SIM_NAO)
+                                 + 5)      # f_ck, agregado, cobrimento, f_yk, arranque
     _destravar(c.trava, resposta=False)
     assert c.trava.travado
     _destravar(c.trava).assert_called_once()
-    assert {str(e.cget("state")) for e in c._entradas} == {"normal"}
+    assert [str(w.cget("state")) for w, _ in c._controles] == [
+        livre for _, livre in c._controles]
 
 
 def test_teclado_nao_altera_criterio_travado(app):
     c = app.formulario.criterios
     app.formulario.select(5)
     app.update()
-    entrada = c._entradas[0]
+    entrada = next(w for w, _ in c._controles if str(w.cget("textvariable"))
+                   == str(c.vars["concreto.gamma_c"]))
     entrada.focus_force()
     entrada.event_generate("<Key-9>")
     app.update()
@@ -114,7 +118,7 @@ def test_alteracao_aparece_nos_alertas_no_memorial_e_no_calculo(app):
     app._calcular()
     assert app._sapata.concreto.fcd == pytest.approx(antes * 1.4 / 1.6)
     for texto in (app.resultado.texto_memorial, app.resultado.texto_alertas):
-        assert "γ_c do concreto = 1.6 (padrão 1.4" in texto.get("1.0", "end")
+        assert "γc do concreto = 1.6 (padrão 1.4" in texto.get("1.0", "end")
 
 
 @pytest.mark.parametrize("texto", ["", "abc", "0.9", "-1", "inf", "nan"])
@@ -123,7 +127,7 @@ def test_valor_invalido_recusa_o_calculo_dizendo_o_campo(app, texto):
     with mock.patch("ui.completo.app.messagebox.showerror") as erro:
         app._calcular()
     assert app._resultado is None
-    assert "γ_c do concreto" in erro.call_args[0][1]
+    assert "γc do concreto" in erro.call_args[0][1]
 
 
 def test_situacao_avisa_quando_fica_menos_seguro(app):
@@ -171,8 +175,8 @@ def test_projeto_salvo_devolve_os_criterios(app, tmp_path):
 
 # --------------------------------------------------------- dados da geometria
 @pytest.mark.parametrize("campo,nome", [
-    ("v_ap", "lado a_p"), ("v_bp", "lado b_p"), ("v_fck", "f_ck"),
-    ("v_cobrimento", "cobrimento"), ("v_sigma_adm", "σ_adm"), ("v_hf", "h_f")])
+    ("v_ap", "lado ap"), ("v_bp", "lado bp"), ("v_fck", "fck"),
+    ("v_cobrimento", "cobrimento"), ("v_sigma_adm", "σadm"), ("v_hf", "hf")])
 def test_campo_em_branco_recusa_em_vez_de_inventar_valor(app, campo, nome):
     getattr(app.formulario, campo).set("")
     with mock.patch("ui.completo.app.messagebox.showerror") as erro:
@@ -206,7 +210,7 @@ def test_croqui_mostra_e_destaca_as_medidas(app):
     for var, valor in ((f.v_geo_a, "2.2"), (f.v_geo_b, "2"), (f.v_geo_h, "0.6"),
                        (f.v_geo_h0, "0.3")):
         var.set(valor)
-    assert {"a = 2.2 m", "b = 2 m", "h = 0.6 m", "h₀ = 0.3 m"} <= set(textos())
+    assert {"a = 2.2 m", "b = 2 m", "h = 0.6 m", "h_0 = 0.3 m"} <= set(textos())
     f._destacar_cota("h")
     grossas = [i for i in f.croqui.find_all() if f.croqui.type(i) == "line"
                and float(f.croqui.itemcget(i, "width")) == 3]

@@ -8,6 +8,8 @@ from unittest import mock
 
 import pytest
 
+from ui.completo.simbolos import Rotulo
+
 tk = pytest.importorskip("tkinter")
 
 
@@ -211,8 +213,8 @@ def test_armaduras_lado_a_lado_com_os_valores_do_nucleo(app):
                 for i in t.get_children()}
 
     linhas = tabela()
-    assert linhas["M_d [kN·m]"][0] == (f"{x.Md:.1f}", f"{y.Md:.1f}")
-    assert linhas["A_s,mín [cm²]"][0] == (f"{x.As_min*1e4:.2f}",
+    assert linhas["Momento de cálculo [kN·m]"][0] == (f"{x.Md:.1f}", f"{y.Md:.1f}")
+    assert linhas["Armadura mínima [cm²]"][0] == (f"{x.As_min*1e4:.2f}",
                                           f"{y.As_min*1e4:.2f}")
     assert linhas["Espaçamento"] == (("OK", "OK"), ("OK",))
 
@@ -250,6 +252,7 @@ def _cortados(raiz) -> list[str]:
     ruins = []
     for w in _descendentes(raiz):
         if (w.winfo_class() not in ("TLabel", "TButton", "TCheckbutton", "Label")
+                and not isinstance(w, Rotulo)
                 or not w.winfo_viewable()):
             continue
         if (w.winfo_width() < w.winfo_reqwidth()
@@ -268,6 +271,10 @@ def test_nenhum_texto_cortado_em_nenhuma_etapa(app, tamanho):
         app.formulario.select(i)
         app.update()
         assert _cortados(app) == [], app.formulario.tab(i, "text")
+        for aba in app.formulario.criterios.abas.tabs() if i == 5 else ():
+            app.formulario.criterios.abas.select(aba)
+            app.update()
+            assert _cortados(app) == [], aba
         if i == 2:
             tree = app.formulario.tree_camadas
             assert sum(tree.column(c, "width") for c in tree["columns"]) <= (

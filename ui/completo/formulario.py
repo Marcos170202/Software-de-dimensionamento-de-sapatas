@@ -34,13 +34,11 @@ from calc_core.sapata_isolada.sapata import (
 )
 
 from . import tema
-from .criterios import PainelCriterios
+from .criterios import MESMO_ACO, PainelCriterios
 from .dialogo_sigma_adm import AVISO_GAMMA_EFETIVO, DialogoSigmaAdm
 from .esquemas import desenhar_esforcos, desenhar_geometria, desenhar_terreno
+from .simbolos import com_simbolos, rotular
 
-AGREGADOS = ["basalto", "diabasio", "granito", "gnaisse", "calcario", "arenito"]
-CATEGORIAS_FYK = ["250", "500", "600"]
-CLASSES_FCK = [str(f) for f in range(20, 95, 5)]
 TIPOS_SUBSTRATO = [t.value for t in TipoSubstrato]
 BITOLAS_TXT = [f"{b:g}" for b in BITOLAS_COMERCIAIS]
 MODELOS_REACAO = ["rigido", "elastico", "grelha", "envoltoria"]
@@ -179,7 +177,7 @@ class DialogoCamada(tk.Toplevel):
         self._vars: dict[str, tk.StringVar] = {}
         linha = 0
         for chave, rotulo, padrao in campos:
-            ttk.Label(self, text=rotulo, style="PainelFraco.TLabel").grid(
+            rotular(self, text=rotulo, style="PainelFraco.TLabel").grid(
                 row=linha, column=0, sticky="w", padx=8, pady=3)
             if camada_inicial is not None:
                 valor_inicial = _texto_campo(getattr(camada_inicial, chave))
@@ -191,7 +189,7 @@ class DialogoCamada(tk.Toplevel):
             self._vars[chave] = var
             linha += 1
 
-        ttk.Label(self, text="Tipo de substrato", style="PainelFraco.TLabel").grid(
+        rotular(self, text="Tipo de substrato", style="PainelFraco.TLabel").grid(
             row=linha, column=0, sticky="w", padx=8, pady=3)
         tipo_inicial = (camada_inicial.tipo.value if camada_inicial is not None
                         else TIPOS_SUBSTRATO[0])
@@ -291,9 +289,14 @@ class PainelEntrada(ttk.Notebook):
         self._secao_armaduras(armaduras, 0)
         self._secao_opcoes(armaduras, 1)
 
-        self.criterios = PainelCriterios(self._pagina("Critérios", 2))
-        self.v_criterios = self.criterios.vars
+        self.criterios = c = PainelCriterios(self._pagina("Critérios", 1),
+                                             self._abrir_janela_pilarete)
+        self.v_criterios = c.vars
+        self.v_fck, self.v_agregado, self.v_cobrimento = (
+            c.v_fck, c.v_agregado, c.v_cobrimento)
+        self.v_fyk, self.v_fyk_arranque = c.v_fyk, c.v_fyk_arranque
         for var in (self.v_fck, self.v_fyk, self.v_agregado, self.v_cobrimento,
+                    self.v_fyk_arranque,
                     *self.v_criterios.values()):
             var.trace_add("write", self._atualizar_resistencias)
         self._atualizar_resistencias()
@@ -362,7 +365,7 @@ class PainelEntrada(ttk.Notebook):
     def _campo_widget(self, parent: ttk.Frame, row: int, rotulo: str,
                        padrao: str = "", largura: int = 10
                        ) -> tuple[tk.StringVar, ttk.Entry]:
-        ttk.Label(parent, text=rotulo, style="PainelFraco.TLabel").grid(
+        rotular(parent, text=rotulo, style="PainelFraco.TLabel").grid(
             row=row, column=0, sticky="w", padx=(8, 4), pady=2)
         var = tk.StringVar(value=padrao)
         entrada = ttk.Entry(parent, textvariable=var, width=largura)
@@ -371,7 +374,7 @@ class PainelEntrada(ttk.Notebook):
 
     def _combo(self, parent: ttk.Frame, row: int, rotulo: str, valores, padrao: str,
                largura: int = 10) -> tk.StringVar:
-        ttk.Label(parent, text=rotulo, style="PainelFraco.TLabel").grid(
+        rotular(parent, text=rotulo, style="PainelFraco.TLabel").grid(
             row=row, column=0, sticky="w", padx=(8, 4), pady=2)
         var = tk.StringVar(value=padrao)
         ttk.Combobox(parent, textvariable=var, state="readonly", width=largura - 2,
@@ -386,14 +389,14 @@ class PainelEntrada(ttk.Notebook):
                 ) -> tuple[tk.StringVar, ttk.Entry]:
         """Linha "nome · símbolo · campo · unidade". O campo fica vermelho
         enquanto o texto não servir; `cota` acende a medida no croqui."""
-        ttk.Label(pai, text=nome, style="Painel.TLabel").grid(
+        rotular(pai, text=nome, style="Painel.TLabel").grid(
             row=row, column=0, sticky="w", padx=(10, 6), pady=3)
-        ttk.Label(pai, text=simbolo, style="Secao.TLabel").grid(
+        rotular(pai, text=simbolo, style="Secao.TLabel").grid(
             row=row, column=1, sticky="e", padx=(0, 6), pady=3)
         var = tk.StringVar(value=padrao)
         entrada = ttk.Entry(pai, textvariable=var, width=8, justify="right")
         entrada.grid(row=row, column=2, sticky="w", pady=3)
-        ttk.Label(pai, text=f"{unidade}  {dica}".strip(),
+        rotular(pai, text=f"{unidade}  {dica}".strip(),
                   style="PainelFraco.TLabel").grid(
             row=row, column=3, sticky="w", padx=(5, 10), pady=3)
 
@@ -440,42 +443,37 @@ class PainelEntrada(ttk.Notebook):
 
     # -------------------------------------------------------------- materiais
     def _secao_materiais(self, pai: ttk.Frame, row: int, col: int) -> None:
+        """Só leitura: os materiais são escolhidos na etapa Critérios."""
         f = ttk.LabelFrame(pai, text="Materiais")
         f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
+        self.lbl_calculo = rotular(f, dinamico=True, style="Painel.TLabel")
+        self.lbl_calculo.pack(anchor="w", padx=10, pady=(6, 8))
+        ttk.Button(f, text="Alterar em Critérios",
+                   command=self._abrir_materiais).pack(anchor="w", padx=8,
+                                                       pady=(0, 8))
 
-        def lista(r: int, nome: str, simbolo: str, unidade: str, valores,
-                  padrao: str, estado: str = "readonly") -> tk.StringVar:
-            ttk.Label(f, text=nome, style="Painel.TLabel").grid(
-                row=r, column=0, sticky="w", padx=(10, 6), pady=3)
-            ttk.Label(f, text=simbolo, style="Secao.TLabel").grid(
-                row=r, column=1, sticky="e", padx=(0, 6), pady=3)
-            var = tk.StringVar(value=padrao)
-            ttk.Combobox(f, textvariable=var, values=valores, state=estado,
-                         width=8).grid(row=r, column=2, sticky="w", pady=3)
-            ttk.Label(f, text=unidade, style="PainelFraco.TLabel").grid(
-                row=r, column=3, sticky="w", padx=(5, 10), pady=3)
-            return var
-
-        self.v_fck = lista(0, "Concreto", "f_ck", "MPa", CLASSES_FCK, "30",
-                           "normal")
-        self.v_fyk = lista(1, "Aço", "f_yk", "MPa", CATEGORIAS_FYK, "500")
-        self.v_agregado = lista(2, "Agregado graúdo", "", "", AGREGADOS,
-                                "granito")
-        self.v_cobrimento, _ = self._medida(f, 3, "Cobrimento", "c", "cm", "4.5")
-        self.lbl_calculo = ttk.Label(f, style="PainelFraco.TLabel",
-                                     justify="left")
-        self.lbl_calculo.grid(row=4, column=0, columnspan=4, sticky="w",
-                              padx=10, pady=(4, 8))
+    def _abrir_materiais(self) -> None:
+        self.criterios.abas.select(0)
+        self.select(self.index("end") - 1)
 
     def _atualizar_resistencias(self, *_args) -> None:
-        """Mostra os f_cd e f_yd que o núcleo devolve com os critérios atuais."""
+        """Mostra os valores que o núcleo devolve com os critérios atuais."""
         try:
-            concreto, aco, _ = self.ler_materiais()
-            texto = (f"f_cd = {concreto.fcd:.1f} MPa (γ_c = {concreto.gamma_c:g})"
-                     f"\nf_yd = {aco.fyd:.1f} MPa (γ_s = {aco.gamma_s:g})")
-        except ValueError:
-            texto = "f_cd e f_yd: complete os dados\n"
-        self.lbl_calculo.configure(text=texto)
+            concreto, aco, cobrimento = self.ler_materiais()
+        except ValueError as erro:
+            self.criterios.mostrar_materiais(None, None)
+            self.lbl_calculo.configure(text=f"Dados incompletos.\n{erro}",
+                                       wraplength=280)
+            return
+        self.criterios.mostrar_materiais(concreto, aco)
+        arranque = self.criterios.fyk_arranque()
+        self.lbl_calculo.configure(wraplength=0, text=(
+            f"Concreto C{concreto.fck:g}, {concreto.agregado}\n"
+            f"f_cd = {concreto.fcd:.1f} MPa (γ_c = {concreto.gamma_c:g})\n"
+            f"Aço {aco.categoria}\n"
+            f"f_yd = {aco.fyd:.1f} MPa (γ_s = {aco.gamma_s:g})\n"
+            f"Arranques: {'mesmo aço' if arranque is None else f'CA-{arranque / 10:g}'}\n"
+            f"Cobrimento c_nom = {cobrimento * 100:g} cm"))
 
     # ------------------------------------------------------------------ ações
     def _secao_acoes(self, pai: ttk.Frame, row: int) -> None:
@@ -484,11 +482,11 @@ class PainelEntrada(ttk.Notebook):
         f.grid(row=row, column=0, sticky="new", padx=8, pady=8)
         esforcos = (("N", "kN"), ("Mx", "kN·m"), ("My", "kN·m"),
                     ("Hx", "kN"), ("Hy", "kN"))
-        ttk.Label(f, text="Caso de carga", style="Secao.TLabel").grid(
+        rotular(f, text="Caso de carga", style="Secao.TLabel").grid(
             row=0, column=0, sticky="w", padx=12, pady=(10, 4))
         for i, (chave, unid) in enumerate(esforcos, start=1):
             f.columnconfigure(i, weight=1, uniform="esforcos")
-            ttk.Label(f, text=f"{chave} [{unid}]", style="Secao.TLabel").grid(
+            rotular(f, text=f"{chave} [{unid}]", style="Secao.TLabel").grid(
                 row=0, column=i, sticky="w", padx=6, pady=(10, 4))
 
         def linha(r: int) -> dict:
@@ -499,7 +497,7 @@ class PainelEntrada(ttk.Notebook):
                     row=r, column=i, sticky="ew", padx=6, pady=6)
             return vs
 
-        ttk.Label(f, text="Permanente (G) — sempre incluída",
+        rotular(f, text="Permanente (G) — sempre incluída",
                   style="Painel.TLabel").grid(row=1, column=0, sticky="w",
                                               padx=12)
         self.v_G = linha(1)
@@ -522,7 +520,7 @@ class PainelEntrada(ttk.Notebook):
         self.v_W["My"].set("45")
         self.v_W["Hx"].set("18")
 
-        ttk.Label(f, text="Só entram no cálculo os casos marcados. As "
+        rotular(f, text="Só entram no cálculo os casos marcados. As "
                           "combinações são montadas pelo núcleo ao dimensionar.",
                   style="PainelFraco.TLabel").grid(
             row=4, column=0, columnspan=6, sticky="w", padx=12, pady=(6, 12))
@@ -530,7 +528,8 @@ class PainelEntrada(ttk.Notebook):
     def _secao_esforcos(self, pai: ttk.Frame, row: int) -> None:
         f = ttk.LabelFrame(pai, text="Sentido positivo dos esforços")
         f.grid(row=row, column=0, sticky="nsew", padx=8, pady=8)
-        c = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=250, highlightthickness=0)
+        c = com_simbolos(tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=250,
+                                   highlightthickness=0))
         c.pack(fill="both", expand=True, padx=8, pady=8)
         c.bind("<Configure>", lambda e: desenhar_esforcos(c))
         self.esquema_esforcos = c
@@ -539,8 +538,8 @@ class PainelEntrada(ttk.Notebook):
     def _secao_croqui(self, pai: ttk.Frame, row: int) -> None:
         f = ttk.LabelFrame(pai, text="Croqui (o que foi digitado)")
         f.grid(row=row, column=0, columnspan=3, sticky="nsew", padx=8, pady=8)
-        self.croqui = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=270,
-                                highlightthickness=0)
+        self.croqui = com_simbolos(tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=270,
+                                highlightthickness=0))
         self.croqui.pack(fill="both", expand=True, padx=8, pady=8)
         self.croqui.bind("<Configure>", self._desenhar_croqui)
         for var in (self.v_ap, self.v_bp, self.v_geo_a, self.v_geo_b,
@@ -575,8 +574,8 @@ class PainelEntrada(ttk.Notebook):
         # ainda vier de um cálculo desta calculadora, na condição EXATA
         # que já existe para `ultimo_sigma_adm_calculado` (D-02/MÉDIA #4
         # do GATE 2, rodada 3).
-        self.lbl_sigma_adm_elu = ttk.Label(
-            f, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
+        self.lbl_sigma_adm_elu = rotular(
+            f, dinamico=True, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
             wraplength=520, justify="left")
         self.lbl_sigma_adm_elu.grid(row=10, column=0, columnspan=3, sticky="w",
                                      padx=8, pady=2)
@@ -595,7 +594,7 @@ class PainelEntrada(ttk.Notebook):
         # `lbl_sigma_adm_elu` — um único ponto para as duas metades do
         # requisito.
         self.v_sigma_adm.trace_add("write", self._ao_editar_sigma_adm)
-        ttk.Button(f, text="Calcular σ_adm a partir de SPT...",
+        ttk.Button(f, text="Calcular pelo SPT...",
                    command=self._abrir_calculadora_sigma_adm).grid(
             row=0, column=2, sticky="w", padx=(0, 8), pady=2)
         self.v_hf = self._campo(f, 1, "Cota da base h_f [m]", "1.5")
@@ -618,8 +617,8 @@ class PainelEntrada(ttk.Notebook):
         # (como nesta linha antes da correção) fazia o texto longo
         # (derivado+saturado+extrapolado, ou o aviso de perfil vazio)
         # empurrar os campos de 25px para ~93px de espaçamento entre si.
-        self.lbl_solo_derivado = ttk.Label(
-            f, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
+        self.lbl_solo_derivado = rotular(
+            f, dinamico=True, text="", style="PainelFraco.TLabel", foreground=tema.AMARELO,
             wraplength=440, justify="left")
         self.lbl_solo_derivado.grid(row=6, column=0, columnspan=3,
                                      sticky="w", padx=8, pady=(2, 2))
@@ -636,9 +635,9 @@ class PainelEntrada(ttk.Notebook):
         self.v_phi_solo.trace_add("write", self._ao_editar_solo_derivado)
         self.v_coesao.trace_add("write", self._ao_editar_solo_derivado)
 
-        ttk.Label(f, text="σ_adm sempre admite sobreposição manual pelo "
+        rotular(f, text="σ_adm sempre admite sobreposição manual pelo "
                           "engenheiro (NBR 6122 §7.2) — inclusive depois de "
-                          "\"Calcular σ_adm a partir de SPT...\": o botão só "
+                          "\"Calcular pelo SPT...\": o botão só "
                           "PREENCHE este campo, nunca o trava.",
                   style="PainelFraco.TLabel",
                   wraplength=520, justify="left").grid(
@@ -654,7 +653,7 @@ class PainelEntrada(ttk.Notebook):
         self.tree_camadas = ttk.Treeview(cam, columns=cols, show="headings",
                                           height=7)
         rotulos = ("Nome", "e [m]", "Tipo", "γ nat", "γ sat", "φ' [°]",
-                   "c' [kPa]", "N_SPT")
+                   "c' [kPa]", "SPT")
         for c, rot, larg in zip(cols, rotulos, (110, 45, 70, 48, 48, 48, 58, 54)):
             self.tree_camadas.heading(c, text=rot)
             self.tree_camadas.column(c, width=larg, anchor="w")
@@ -971,8 +970,8 @@ class PainelEntrada(ttk.Notebook):
     def _secao_terreno(self, pai: ttk.Frame, row: int) -> None:
         f = ttk.LabelFrame(pai, text="Corte do terreno (o que foi digitado)")
         f.grid(row=row, column=0, columnspan=2, sticky="nsew", padx=8, pady=8)
-        self.corte_terreno = tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=190,
-                                       highlightthickness=0)
+        self.corte_terreno = com_simbolos(tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=190,
+                                       highlightthickness=0))
         self.corte_terreno.pack(fill="both", expand=True, padx=8, pady=8)
         self.corte_terreno.bind("<Configure>", self._desenhar_terreno)
         for var in (self.v_hf, self.v_nivel_agua):
@@ -1006,7 +1005,7 @@ class PainelEntrada(ttk.Notebook):
         self.v_geo_h, e_h = self._medida(f, 4, "Altura total", "h", "m",
                                          cota="h")
         self.v_geo_h0, e_h0 = self._medida(
-            f, 5, "Altura da aba", "h₀", "m", opcional=True, cota="h0",
+            f, 5, "Altura da aba", "h_0", "m", opcional=True, cota="h0",
             dica="(ou vazio)")
         self._entradas_geometria = (e_a, e_b, e_h, e_h0)
 
@@ -1151,7 +1150,8 @@ class PainelEntrada(ttk.Notebook):
         self.v_phi_arranque.set(f"{pilar.phi_arranque_mm:.10g}")
 
     def preencher_materiais(self, concreto: Concreto, aco: Aco,
-                            cobrimento: float) -> None:
+                            cobrimento: float,
+                            fyk_arranque: float | None = None) -> None:
         """`cobrimento` é esperado em METROS — mesma unidade que
         `ler_materiais` devolve (o campo na tela é em cm; a conversão de
         volta espelha a que `ler_materiais` já faz ao ler)."""
@@ -1161,6 +1161,8 @@ class PainelEntrada(ttk.Notebook):
         self.criterios.preencher("concreto", concreto)
         self.criterios.preencher("aco", aco)
         self.v_cobrimento.set(f"{cobrimento*100:.10g}")
+        self.v_fyk_arranque.set(MESMO_ACO if fyk_arranque is None
+                                else f"{fyk_arranque:g}")
 
     def preencher_solo(self, solo: Solo) -> None:
         """`self.v_sigma_adm.set(...)` abaixo dispara

@@ -30,6 +30,7 @@ from calc_core.sapata_isolada.visual3d_tensoes import (
 )
 
 from . import tema
+from .simbolos import com_simbolos
 
 
 def _barra_ferramentas(pai: ttk.Frame) -> ttk.Frame:
@@ -39,7 +40,8 @@ def _barra_ferramentas(pai: ttk.Frame) -> ttk.Frame:
 
 
 def _canvas(pai: ttk.Frame) -> tk.Canvas:
-    c = tk.Canvas(pai, bg=tema.FUNDO_DESENHO, highlightthickness=0)
+    c = com_simbolos(tk.Canvas(pai, bg=tema.FUNDO_DESENHO,
+                               highlightthickness=0))
     c.pack(side="top", fill="both", expand=True, padx=4, pady=(0, 4))
     return c
 
@@ -60,7 +62,8 @@ def _canvas_rolavel(pai: ttk.Frame, altura_minima: int) -> tk.Canvas:
     barra = ttk.Scrollbar(moldura, orient="vertical", command=visor.yview)
     visor.configure(yscrollcommand=barra.set)
     visor.pack(side="left", fill="both", expand=True)
-    desenho = tk.Canvas(visor, bg=tema.FUNDO_DESENHO, highlightthickness=0)
+    desenho = com_simbolos(tk.Canvas(visor, bg=tema.FUNDO_DESENHO,
+                                     highlightthickness=0))
     item = visor.create_window((0, 0), window=desenho, anchor="nw")
 
     def ajustar(evento: tk.Event) -> None:

@@ -990,7 +990,7 @@ def test_importar_excel_ramo_b_hf_em_branco_compara_com_valor_pos_preenchimento(
     mensagem = info.call_args[0][1]
     assert "ATENÇÃO — divergência" in mensagem
     assert "Argila mole" in mensagem
-    assert "h_f = 1.5" in mensagem
+    assert "hf = 1.5" in mensagem
     assert "tela = 20" in mensagem and "= 15" in mensagem       # gamma
     assert "tela = 38" in mensagem and "= 18" in mensagem       # phi
     assert "tela = 10" in mensagem and "= 2" in mensagem        # coesao
@@ -1119,7 +1119,7 @@ def test_importar_excel_ramo_b_na_igual_hf_usa_gamma_nat_desempate_estrito(
 
     mensagem = info.call_args[0][1]
     assert "ATENÇÃO — divergência" in mensagem
-    assert "γ_solo: tela = 50" in mensagem
+    assert "γsolo: tela = 50" in mensagem
     assert "= 17" in mensagem     # gamma_nat, desempate correto (hf == NA -> ACIMA)
     assert "= 23" not in mensagem   # gamma_sat NUNCA deveria aparecer aqui
 

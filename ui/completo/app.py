@@ -28,16 +28,16 @@ if __package__ in (None, ""):
 
 from calc_core.sapata_isolada.acoes import gerar_combinacoes
 from calc_core.sapata_isolada.geotecnia import PerfilGeotecnico
-from calc_core.sapata_isolada.pranchas import gerar_memorial_pdf
 from calc_core.sapata_isolada.sapata import OpcoesProjeto, ResultadoSapata, Sapata
 
-from . import avisos, exemplo, projeto, tema
+from . import avisos, conferencia, exemplo, projeto, tema
 from .formulario import PainelEntrada, _camada_e_abaixo_na, _hf_valido
 from .imagens import aplicar_icone
 from .janela_pilarete import JanelaPilarete
 from .modelo import construir_modelo_visual
 from .moldura import BarraLateral, FaixaFerramentas
 from .resultado import PainelResultado
+from .simbolos import gerar_memorial_pdf, plano
 from .visualizacao import PainelVisualizacao
 
 # `excel_export`/`excel_import` importam `openpyxl` no topo do arquivo — uma
@@ -237,7 +237,7 @@ class AppSapataCompleto(tk.Tk):
                 ("reacao", "Reação", lambda: self._mostrar_desenho(2)),
                 ("perfil", "Perfil", lambda: self._mostrar_desenho(3)))),
             ("Ferramentas", (
-                ("spt", "σ_adm por SPT", self._abrir_sigma_adm),
+                ("spt", "Tensão por SPT", self._abrir_sigma_adm),
                 ("pilarete", "Pilarete", self._abrir_janela_pilarete))),
             ("Exportar", (("pdf", "Memorial PDF", self._exportar_pdf),
                           ("excel", "Excel", self._exportar_excel))),
@@ -343,7 +343,7 @@ class AppSapataCompleto(tk.Tk):
             sapata = Sapata(pilar, solo, concreto, aco, combinacoes,
                             cobrimento=cobrimento, opcoes=opcoes)
         except ValueError as erro:
-            messagebox.showerror("Entrada inválida", str(erro))
+            messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
         except Exception as erro:   # noqa: BLE001 — mostra ao usuário, não trava
             messagebox.showerror("Erro ao montar a sapata",
@@ -357,8 +357,14 @@ class AppSapataCompleto(tk.Tk):
                                  f"{type(erro).__name__}: {erro}")
             return
 
+        limites = conferencia.avisos(sapata, resultado)
+        fyk_arranque = self.formulario.criterios.fyk_arranque()
+        if fyk_arranque not in (None, aco.fyk):
+            limites.append(conferencia.trocar_aco_do_arranque(
+                sapata, resultado, replace(aco, fyk=fyk_arranque,
+                                           categoria=None)))
         # Os alertas vão para a tela, o memorial, o PDF e o Excel.
-        resultado.alertas[:0] = self.formulario.criterios.alterados()
+        resultado.alertas[:0] = self.formulario.criterios.alterados() + limites
 
         self._sapata = sapata
         self._resultado = resultado
@@ -383,17 +389,17 @@ class AppSapataCompleto(tk.Tk):
         self._atualizar_status(sapata, resultado)
 
     def _atualizar_status(self, sapata: Sapata, resultado: ResultadoSapata) -> None:
-        if resultado.aprovado:
+        if conferencia.aprovado(resultado):
             msg = "Cálculo concluído — todas as verificações atendidas."
         else:
             faltas = "; ".join(resultado.reprovacoes[:3])
             extra = (f" (+{len(resultado.reprovacoes) - 3} outra(s))"
                      if len(resultado.reprovacoes) > 3 else "")
             msg = f"Reprovado: {faltas}{extra}"
-        self.status_esquerda.configure(text=msg)
+        self.status_esquerda.configure(text=plano(msg))
         dimensoes = (f"{resultado.a:.2f} × {resultado.b:.2f} × "
                      f"{resultado.h:.2f} m")
-        if resultado.aprovado:
+        if conferencia.aprovado(resultado):
             self.lateral.definir_situacao("ok", "APROVADA", dimensoes)
         else:
             self.lateral.definir_situacao("erro", "REPROVADA", dimensoes)
@@ -420,9 +426,10 @@ class AppSapataCompleto(tk.Tk):
             casos = self.formulario.ler_casos()
             opcoes = self.formulario.ler_opcoes()
             projeto.salvar_projeto(caminho, pilar, solo, concreto, aco,
-                                   cobrimento, casos, opcoes)
+                                   cobrimento, casos, opcoes,
+                                   self.formulario.criterios.fyk_arranque())
         except ValueError as erro:
-            messagebox.showerror("Entrada inválida", str(erro))
+            messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
         except Exception as erro:   # noqa: BLE001 — mostra ao usuário, não trava
             messagebox.showerror("Erro ao salvar projeto",
@@ -458,7 +465,8 @@ class AppSapataCompleto(tk.Tk):
             self.formulario.preencher_pilar(dados["pilar"])
             self.formulario.preencher_solo(dados["solo"])
             self.formulario.preencher_materiais(dados["concreto"], dados["aco"],
-                                                dados["cobrimento"])
+                                                dados["cobrimento"],
+                                                dados["fyk_arranque"])
             self.formulario.preencher_opcoes(dados["opcoes"])
         except ValueError as erro:
             messagebox.showerror("Erro ao abrir projeto", str(erro))
@@ -482,7 +490,7 @@ class AppSapataCompleto(tk.Tk):
         if alterados:
             msg_divergentes += (
                 "\n\nEste projeto usa critérios diferentes do padrão (etapa "
-                "Critérios):\n" + "\n".join(f"  • {a}" for a in alterados))
+                "Critérios):\n" + "\n".join(f"  • {plano(a)}" for a in alterados))
 
         self._invalidar_resultado(
             "Projeto carregado — calcule (F5) para atualizar o resultado.")
@@ -547,7 +555,7 @@ class AppSapataCompleto(tk.Tk):
             # `replace(...)` que grava o perfil novo — nunca lido de novo.
             solo_atual = self.formulario.solo_com_criterios()
         except ValueError as erro:
-            messagebox.showerror("Erro ao importar planilha", str(erro))
+            messagebox.showerror("Erro ao importar planilha", plano(str(erro)))
             return
         except Exception as erro:   # noqa: BLE001
             messagebox.showerror("Erro ao importar planilha",
@@ -585,7 +593,7 @@ class AppSapataCompleto(tk.Tk):
             self.formulario.preencher_casos(casos, com_criterios=False)
             self.formulario.preencher_pilar(pilar)
         except ValueError as erro:
-            messagebox.showerror("Erro ao importar planilha", str(erro))
+            messagebox.showerror("Erro ao importar planilha", plano(str(erro)))
             return
 
         perfil_anterior = solo_atual.perfil
@@ -708,7 +716,7 @@ class AppSapataCompleto(tk.Tk):
         messagebox.showinfo(
             "Excel importado",
             f"Pilar e {len(casos)} caso(s) de carga importados de:\n"
-            f"{caminho}\n\n{msg_perfil}{msg_horizontais}\n\nO resultado "
+            f"{caminho}\n\n{plano(msg_perfil + msg_horizontais)}\n\nO resultado "
             "exibido na tela (se havia algum, de um cálculo anterior) foi "
             "marcado como obsoleto.")
 

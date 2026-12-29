@@ -14,7 +14,6 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
 
-from calc_core.sapata_isolada.relatorio import memorial
 from calc_core.sapata_isolada.sapata import (
     ArmaduraDirecao,
     ResultadoSapata,
@@ -23,7 +22,14 @@ from calc_core.sapata_isolada.sapata import (
 )
 
 from . import tema
+from .conferencia import aprovado
 from .imagens import imagem
+from .simbolos import (
+    com_simbolos,
+    inserir,
+    rotular,
+    texto_memorial,
+)
 
 ITEM_TENSOES = "NBR 6122:2022 §7.1/§7.6.1 — tensão admissível na base"
 ITEM_ESTABILIDADE = ("Deslizamento e tombamento — FS global = 1,5: prática "
@@ -62,6 +68,38 @@ def _pior_puncao(res: ResultadoSapata):
     return max(res.puncao, key=lambda p: p.aproveitamento)
 
 
+def _contorno_curto(nome: str) -> str:
+    """O nome do contorno que cabe na coluna da tabela."""
+    if nome.startswith("cisalhamento"):
+        return f"Cisalhamento {nome.split('dir. ')[1][0]} [kN/m]"
+    return {"C (": "C, compressão diagonal", "C' (a": "C', tração diagonal",
+            "C' (2": "C' fora da sapata"}[
+        next(p for p in ("C (", "C' (a", "C' (2") if nome.startswith(p))]
+
+
+def armadura_transversal(res: ResultadoSapata) -> str:
+    """Se a sapata precisa de armadura de punção ou de cisalhamento, segundo os
+    vereditos que o núcleo já deu."""
+    puncao = [p for p in res.puncao if p.contorno.startswith("C'")]
+    corte = [p for p in res.puncao if p.contorno.startswith("cisalhamento")]
+    if not all(p.ok for p in puncao):
+        return ("Armadura de punção: τ_Sd > τ_Rd1 em C'. Aumente h, ou "
+                "dimensione a armadura à parte (NBR 6118:2023, 19.5.3.3): o "
+                "programa não faz esse cálculo.")
+    if not all(p.ok for p in corte):
+        return ("Armadura de cisalhamento: V_Sd > V_Rd1. Aumente h: o programa "
+                "não dimensiona armadura transversal (NBR 6118:2023, 19.4.2).")
+    if not res.puncao:
+        return ""
+    if res.rigida:
+        motivo = "sapata rígida não rompe por tração diagonal (22.6.2.2)"
+    elif corte:
+        motivo = "V_Sd ≤ V_Rd1 (NBR 6118:2023, 19.4.1)"
+    else:
+        motivo = "τ_Sd ≤ τ_Rd1 em C' (NBR 6118:2023, 19.5.3.2)"
+    return f"Armadura de punção e de cisalhamento: dispensada; {motivo}."
+
+
 class _Tile(ttk.Frame):
     """Um dos seis cartões de resumo do cabeçalho."""
 
@@ -71,16 +109,16 @@ class _Tile(ttk.Frame):
             x=0, y=0, width=3, relheight=1, bordermode="outside")
         cab = ttk.Frame(self, style="TileCab.TFrame")
         cab.pack(fill="x")
-        ttk.Label(cab, text=titulo, style="Tile.TLabel",
+        rotular(cab, text=titulo, style="Tile.TLabel",
                   foreground=tema.TEXTO_FRACO,
                   font=tema.FONTE_SECAO).pack(side="left")
-        self.selo = ttk.Label(cab, style="Tile.TLabel",
+        self.selo = rotular(cab, style="Tile.TLabel",
                               image=imagem(self, "selo_neutro"))
         self.selo.pack(side="right")
-        self.valor = ttk.Label(self, text="—", style="Tile.TLabel",
+        self.valor = rotular(self, text="—", style="Tile.TLabel",
                                font=("Consolas", 11, "bold"))
         self.valor.pack(anchor="w", pady=(4, 0))
-        self.detalhe = ttk.Label(self, text="", style="Tile.TLabel",
+        self.detalhe = rotular(self, text="", style="Tile.TLabel",
                                  font=("Segoe UI", 8), wraplength=170,
                                  justify="left")
         self.detalhe.pack(anchor="w", pady=(2, 0))
@@ -119,17 +157,17 @@ class PainelResultado(ttk.Frame):
     def _montar(self) -> None:
         cab = ttk.Frame(self, style="Painel.TFrame")
         cab.pack(fill="x", padx=8, pady=(8, 4))
-        self.selo = ttk.Label(cab, text="—", style="StatusErro.TLabel",
+        self.selo = rotular(cab, text="—", style="StatusErro.TLabel",
                               anchor="center")
         self.selo.pack(side="left")
-        self.dims = ttk.Label(cab, text="—", style="Painel.TLabel",
+        self.dims = rotular(cab, text="—", style="Painel.TLabel",
                               font=("Consolas", 13, "bold"))
         self.dims.pack(side="left", padx=(14, 0))
-        self.governante = ttk.Label(cab, text="—", style="PainelFraco.TLabel",
+        self.governante = rotular(cab, text="—", style="PainelFraco.TLabel",
                                     wraplength=640, justify="left")
         self.governante.pack(side="left", padx=(14, 0))
 
-        self.aviso_obsoleto = ttk.Label(
+        self.aviso_obsoleto = rotular(
             self, style="Banner.TLabel", padding=(12, 6),
             text="Os dados de entrada mudaram depois deste cálculo. Os "
                  "resultados e as exportações ainda são os do cálculo "
@@ -173,8 +211,8 @@ class PainelResultado(ttk.Frame):
     def _montar_aba_utilizacao(self, notebook: ttk.Notebook) -> None:
         aba = ttk.Frame(notebook, style="Painel.TFrame")
         notebook.add(aba, text="Utilização")
-        self.canvas_utilizacao = tk.Canvas(aba, bg=tema.FUNDO_CAMPO,
-                                           highlightthickness=0)
+        self.canvas_utilizacao = com_simbolos(tk.Canvas(
+            aba, bg=tema.FUNDO_CAMPO, highlightthickness=0))
         barra = ttk.Scrollbar(aba, orient="vertical",
                               command=self.canvas_utilizacao.yview)
         self.canvas_utilizacao.configure(yscrollcommand=barra.set)
@@ -244,7 +282,7 @@ class PainelResultado(ttk.Frame):
 
         f1 = ttk.Frame(sub, style="Painel.TFrame")
         sub.add(f1, text="Tensões")
-        ttk.Label(f1, text=ITEM_TENSOES, style="PainelFraco.TLabel",
+        rotular(f1, text=ITEM_TENSOES, style="PainelFraco.TLabel",
                   font=("Segoe UI", 8)).pack(anchor="w", padx=4, pady=(4, 0))
         self.tab_tensoes = _tabela(
             f1, ("Combinação", "σ máx [kPa]", "σ mín [kPa]", "limite [kPa]",
@@ -252,7 +290,7 @@ class PainelResultado(ttk.Frame):
 
         f2 = ttk.Frame(sub, style="Painel.TFrame")
         sub.add(f2, text="Estabilidade")
-        ttk.Label(f2, text=ITEM_ESTABILIDADE, style="PainelFraco.TLabel",
+        rotular(f2, text=ITEM_ESTABILIDADE, style="PainelFraco.TLabel",
                   font=("Segoe UI", 8), wraplength=420).pack(anchor="w", padx=4,
                                                              pady=(4, 0))
         self.tab_estabilidade = _tabela(
@@ -261,17 +299,20 @@ class PainelResultado(ttk.Frame):
 
         f3 = ttk.Frame(sub, style="Painel.TFrame")
         sub.add(f3, text="Punção/Cisalhamento")
-        ttk.Label(f3, text=ITEM_PUNCAO, style="PainelFraco.TLabel",
+        rotular(f3, text=ITEM_PUNCAO, style="PainelFraco.TLabel",
                   font=("Segoe UI", 8), wraplength=420).pack(anchor="w", padx=4,
                                                               pady=(4, 0))
+        self.lbl_transversal = rotular(f3, dinamico=True, style="Painel.TLabel",
+                                      wraplength=420)
+        self.lbl_transversal.pack(anchor="w", padx=4, pady=4)
         self.tab_puncao = _tabela(
-            f3, ("Combinação", "Contorno", "Sd", "Rd", "Sd/Rd", "status"),
-            (100, 190, 60, 60, 60, 60))
+            f3, ("Combinação", "Contorno", "Atuante", "Limite", "Uso", "status"),
+            (92, 148, 58, 52, 40, 48))
 
     def _montar_aba_armaduras(self, notebook: ttk.Notebook) -> None:
         aba = ttk.Frame(notebook, style="Painel.TFrame")
         notebook.add(aba, text="Armaduras")
-        ttk.Label(aba, text=ITEM_ARMADURAS, style="PainelFraco.TLabel",
+        rotular(aba, text=ITEM_ARMADURAS, style="PainelFraco.TLabel",
                   font=("Segoe UI", 8), wraplength=420).pack(anchor="w", padx=6,
                                                               pady=(6, 4))
         self.frame_armaduras = ttk.Frame(aba, style="Painel.TFrame")
@@ -280,7 +321,7 @@ class PainelResultado(ttk.Frame):
     def _montar_aba_recalques(self, notebook: ttk.Notebook) -> None:
         aba = ttk.Frame(notebook, style="Painel.TFrame")
         notebook.add(aba, text="Recalques")
-        ttk.Label(aba, text=ITEM_RECALQUES, style="PainelFraco.TLabel",
+        rotular(aba, text=ITEM_RECALQUES, style="PainelFraco.TLabel",
                   font=("Segoe UI", 8)).pack(anchor="w", padx=6, pady=(6, 4))
         self.frame_recalques = ttk.Frame(aba, style="Painel.TFrame")
         self.frame_recalques.pack(fill="both", expand=True, padx=4, pady=4)
@@ -321,6 +362,7 @@ class PainelResultado(ttk.Frame):
         self.aviso_obsoleto.pack_forget()
         self._linhas_utilizacao = []
         self._desenhar_utilizacao()
+        self.lbl_transversal.configure(text="")
         for arv in (self.tab_tensoes, self.tab_estabilidade, self.tab_puncao):
             arv.delete(*arv.get_children())
         for filho in self.frame_armaduras.winfo_children():
@@ -361,13 +403,13 @@ class PainelResultado(ttk.Frame):
         self._atualizar_alertas(res)
 
     def _atualizar_cabecalho(self, res: ResultadoSapata) -> None:
-        if res.aprovado:
+        if aprovado(res):
             self.selo.configure(text="APROVADA", style="StatusOk.TLabel")
         else:
             self.selo.configure(text="REPROVADA", style="StatusErro.TLabel")
         self.dims.configure(
             text=f"{res.a:.2f} × {res.b:.2f} × {res.h:.2f} m"
-                 + (f"  (h0={res.h0:.2f})" if res.h0 != res.h else ""))
+                 + (f"  (aba {res.h0:.2f} m)" if res.h0 != res.h else ""))
         pior = _pior_tensao(res)
         modo = "verificação (geometria imposta)" if res.modo_verificacao else "dimensionamento automático"
         if pior is not None:
@@ -393,7 +435,7 @@ class PainelResultado(ttk.Frame):
         if pp is not None:
             self.tiles["Punção/cisalhamento"].definir(
                 f"{pp.tau_sd:.1f} / {pp.tau_rd:.1f}",
-                f"{pp.contorno} (Sd/Rd={pp.aproveitamento:.2f})", pp.ok)
+                f"{pp.contorno} (uso {pp.aproveitamento:.2f})", pp.ok)
         if res.classificacao is not None:
             c = res.classificacao
             lam = max(c.lambda_L_x, c.lambda_L_y)
@@ -419,6 +461,7 @@ class PainelResultado(ttk.Frame):
                                            "verificação desativada", None)
 
     def _atualizar_verificacoes(self, res: ResultadoSapata) -> None:
+        self.lbl_transversal.configure(text=armadura_transversal(res))
         for arv in (self.tab_tensoes, self.tab_estabilidade, self.tab_puncao):
             arv.delete(*arv.get_children())
         for t in res.tensoes:
@@ -434,7 +477,7 @@ class PainelResultado(ttk.Frame):
                 fmt(e.fs_tombamento_y), _status(e.ok)))
         for p in res.puncao:
             self.tab_puncao.insert("", "end", values=(
-                p.combinacao, p.contorno, f"{p.tau_sd:.1f}", f"{p.tau_rd:.1f}",
+                p.combinacao, _contorno_curto(p.contorno), f"{p.tau_sd:.1f}", f"{p.tau_rd:.1f}",
                 f"{p.aproveitamento:.2f}", _status(p.ok)))
 
     def _atualizar_armaduras(self, res: ResultadoSapata) -> None:
@@ -445,7 +488,7 @@ class PainelResultado(ttk.Frame):
         arv = _tabela(self.frame_armaduras,
                       ("Grandeza", *(f"Direção {ar.direcao}"
                                      for ar in res.armaduras)),
-                      (150, *(130 for _ in res.armaduras)))
+                      (190, *(110 for _ in res.armaduras)))
         arv.column("Grandeza", anchor="w")
         arv.heading("Grandeza", anchor="w")
         self.tab_armaduras = arv
@@ -468,16 +511,16 @@ class PainelResultado(ttk.Frame):
         veredito("Armadura suficiente", lambda ar: ar.as_suficiente)
         veredito("Espaçamento", lambda ar: ar.espacamento_ok)
         veredito("Ancoragem", lambda ar: ar.ancoragem_ok)
-        linha("M_d [kN·m]", lambda ar: f"{ar.Md:.1f}")
-        linha("d [m]", lambda ar: f"{ar.d:.3f}")
-        linha("x/d", lambda ar: f"{ar.x_d:.3f}")
+        linha("Momento de cálculo [kN·m]", lambda ar: f"{ar.Md:.1f}")
+        linha("Altura útil d [m]", lambda ar: f"{ar.d:.3f}")
+        linha("Linha neutra x/d", lambda ar: f"{ar.x_d:.3f}")
         linha("Modelo adotado", lambda ar: ar.modelo)
-        linha("A_s,calc [cm²]", lambda ar: f"{ar.As_calc*1e4:.2f}")
-        linha("A_s,mín [cm²]", lambda ar: f"{ar.As_min*1e4:.2f}")
-        linha("A_s adotada [cm²]", lambda ar: f"{ar.As_adot*1e4:.2f}")
-        linha("A_s efetiva [cm²]", lambda ar: f"{ar.As_efetiva*1e4:.2f}")
-        linha("l_b necessário [cm]", lambda ar: f"{ar.lb_necessario*100:.0f}")
-        linha("l_b disponível [cm]", lambda ar: f"{ar.lb_disponivel*100:.0f}")
+        linha("Armadura calculada [cm²]", lambda ar: f"{ar.As_calc*1e4:.2f}")
+        linha("Armadura mínima [cm²]", lambda ar: f"{ar.As_min*1e4:.2f}")
+        linha("Armadura adotada [cm²]", lambda ar: f"{ar.As_adot*1e4:.2f}")
+        linha("Armadura efetiva [cm²]", lambda ar: f"{ar.As_efetiva*1e4:.2f}")
+        linha("Ancoragem necessária [cm]", lambda ar: f"{ar.lb_necessario*100:.0f}")
+        linha("Ancoragem disponível [cm]", lambda ar: f"{ar.lb_disponivel*100:.0f}")
         linha("Comprimento da barra [m]",
               lambda ar: f"{ar.comprimento_barra:.2f}")
         linha("Peso total [kg]", lambda ar: f"{ar.peso_total:.1f}")
@@ -487,7 +530,7 @@ class PainelResultado(ttk.Frame):
             filho.destroy()
         r = res.recalques
         if r is None:
-            ttk.Label(self.frame_recalques,
+            rotular(self.frame_recalques,
                      text="Recalque não avaliado: nenhum perfil geotécnico foi "
                           "informado (ou a verificação de recalque está "
                           "desativada nas opções). Preencha o perfil em camadas "
@@ -507,11 +550,11 @@ class PainelResultado(ttk.Frame):
              f"{r.recalque_total_mm:.1f}  (limite {r.limite_mm:.0f})"),
         ]
         for i, (rot, val) in enumerate(linhas):
-            ttk.Label(resumo, text=rot, style="PainelFraco.TLabel").grid(
+            rotular(resumo, text=rot, style="PainelFraco.TLabel").grid(
                 row=i, column=0, sticky="w", padx=4, pady=1)
-            ttk.Label(resumo, text=val, style="Painel.TLabel").grid(
+            rotular(resumo, text=val, style="Painel.TLabel").grid(
                 row=i, column=1, sticky="w", padx=4, pady=1)
-        ttk.Label(resumo, text=_status(r.aprovado),
+        rotular(resumo, text=_status(r.aprovado),
                  foreground=tema.cor_status(r.aprovado),
                  background=tema.FUNDO_PAINEL, font=tema.FONTE_SECAO).grid(
             row=0, column=2, sticky="e", padx=8)
@@ -529,17 +572,17 @@ class PainelResultado(ttk.Frame):
 
     def _atualizar_memorial(self, sapata: Sapata, res: ResultadoSapata,
                             proveniencia_sigma_adm: dict | None = None) -> None:
-        texto = memorial(res, sapata, proveniencia_sigma_adm=proveniencia_sigma_adm)
+        texto = texto_memorial(res, sapata, proveniencia_sigma_adm=proveniencia_sigma_adm)
         self.texto_memorial.configure(state="normal")
         self.texto_memorial.delete("1.0", "end")
-        self.texto_memorial.insert("1.0", texto)
+        inserir(self.texto_memorial, texto)
         self.texto_memorial.configure(state="disabled")
 
     def _atualizar_alertas(self, res: ResultadoSapata) -> None:
         self.texto_alertas.configure(state="normal")
         self.texto_alertas.delete("1.0", "end")
         if res.alertas:
-            self.texto_alertas.insert("1.0", "\n".join(f"• {a}" for a in res.alertas))
+            inserir(self.texto_alertas, "\n".join(f"• {a}" for a in res.alertas))
         else:
             self.texto_alertas.insert("1.0", "Nenhum alerta do núcleo para esta "
                                               "geometria.")

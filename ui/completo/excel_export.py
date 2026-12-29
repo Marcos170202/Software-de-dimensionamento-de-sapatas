@@ -19,6 +19,8 @@ from openpyxl.styles import Font
 from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
 
 from .avisos import AVISO_ESCOPO_COMPLETO
+from .conferencia import aprovado
+from .simbolos import celula
 
 _CABECALHO = ("Seção", "Item", "Valor", "Unidade", "Situação")
 _INF = float("inf")
@@ -61,7 +63,7 @@ def exportar_relatorio_excel(caminho, sapata: Sapata, resultado: ResultadoSapata
 
     def linha(secao: str, item: str, valor: object, unidade: str = "",
               situacao: str = "") -> None:
-        ws.append([secao, item, valor, unidade, situacao])
+        ws.append([secao, celula(item), celula(valor), unidade, situacao])
 
     # ------------------------------------------------------------ aviso
     # Defeito D10 do GATE 2, rodada 1: esta planilha existe para circular
@@ -72,7 +74,7 @@ def exportar_relatorio_excel(caminho, sapata: Sapata, resultado: ResultadoSapata
 
     # --------------------------------------------------------- identificação
     linha("Situação geral", "Resultado",
-         "APROVADA" if resultado.aprovado else "REPROVADA")
+         "APROVADA" if aprovado(resultado) else "REPROVADA")
     linha("Situação geral", "Modo",
          "Verificação (geometria imposta)" if resultado.modo_verificacao
          else "Dimensionamento automático")

@@ -672,8 +672,9 @@ def _dict_para_opcoes(d: dict) -> OpcoesProjeto:
 #  API pública
 # --------------------------------------------------------------------------- #
 def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
-                   aco: Aco, cobrimento: float, casos: list, opcoes: OpcoesProjeto
-                   ) -> None:
+                   aco: Aco, cobrimento: float, casos: list,
+                   opcoes: OpcoesProjeto,
+                   fyk_arranque: float | None = None) -> None:
     """Salva o estado do formulário num arquivo `.s7proj` (JSON com cabeçalho).
 
     Não salva `ResultadoSapata` — só os dados de entrada. `cobrimento` é
@@ -691,6 +692,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
         "casos": [_caso_para_dict(c) for c in casos],
         "opcoes": _opcoes_para_dict(opcoes),
     }
+    if fyk_arranque is not None:      # ausente = mesmo aço da sapata
+        dados["fyk_arranque"] = fyk_arranque
     # Escreve num arquivo TEMPORÁRIO no mesmo diretório e troca com
     # `os.replace` (atômico no mesmo sistema de arquivos) em vez de abrir o
     # destino direto em "w": se `json.dump` falhar no meio (disco cheio,
@@ -794,12 +797,19 @@ def carregar_projeto(caminho) -> dict:
                           minimo=0, estrito=True)
         casos = [_dict_para_caso(c, i) for i, c in enumerate(dados["casos"])]
         opcoes = _dict_para_opcoes(dados["opcoes"])
+        fyk_arranque = _num(dados, "fyk_arranque", "projeto", minimo=0,
+                            estrito=True)
+        if fyk_arranque is _AUSENTE:
+            fyk_arranque = None
+        else:
+            Aco(fyk=fyk_arranque)     # recusa o que não for CA-25/50/60
     except (TypeError, KeyError, AttributeError) as erro:
         raise ValueError(
             f"Arquivo de projeto {caminho!r} malformado: {erro}") from erro
 
     return {"pilar": pilar, "solo": solo, "concreto": concreto, "aco": aco,
-            "cobrimento": cobrimento, "casos": casos, "opcoes": opcoes}
+            "cobrimento": cobrimento, "casos": casos, "opcoes": opcoes,
+            "fyk_arranque": fyk_arranque}
 
 
 # --------------------------------------------------------------------------- #
@@ -820,13 +830,10 @@ CAMPOS_NAO_REPOSTOS: dict[str, tuple[str, ...]] = {
     # divergente de fyk, só possível editando o `.s7proj` à mão) não vale
     # o ruído constante no caso comum.
     "aco": ("Es",),
-    "opcoes": ("balanco_minimo", "peso_proprio_estimado", "folga_topo",
-               "inclinacao_max_graus", "fator_armadura_minima", "travar_a",
-               "travar_b", "boa_aderencia", "ganchos_nas_pontas",
-               "considerar_excentricidade_puncao", "bitolas", "max_iteracoes",
-               "verificar_recalque", "vida_util_anos",
-               "divisoes_grelha", "coef_braco_bielas", "theta_minimo_biela",
-               "kv", "recalque_referencia_kv"),
+    "opcoes": ("peso_proprio_estimado", "travar_a", "travar_b",
+               "ganchos_nas_pontas", "bitolas", "max_iteracoes",
+               "verificar_recalque", "vida_util_anos", "divisoes_grelha",
+               "coef_braco_bielas", "kv", "recalque_referencia_kv"),
 }
 # `CasoCarga` é uma LISTA (um por G/Q/W), não um objeto único — tratado à
 # parte em `campos_divergentes_do_default` abaixo.

@@ -65,6 +65,21 @@ Em 2026-12-29:
   e é salvo no `.s7proj`. γ_f fica só à vista: o núcleo escreve "1.4G" no nome
   das combinações, e editar o valor sem mudar isso faria o memorial mentir.
   A janela do pilarete tem a própria aba Critérios, com γ_c e γ_s.
+- **Índices de verdade** (`ui/completo/simbolos.py`): o texto continua escrito
+  `γ_c`, `A_s,mín` ou `x^{1/3}`, e é desenhado com subscrito e sobrescrito em
+  rótulos, desenhos, memorial, PDF e Excel. Também converte os nomes por extenso
+  do núcleo (`fcd`, `gamma_solo`, `phi`). Rótulo novo: usar `rotular(...)`.
+  Botão, título de tabela e caixa de mensagem não aceitam índice: usar palavras
+  ou `plano(...)`. No pilarete o conteúdo do memorial continua literal.
+- Critérios em cinco subabas. f_ck, aço, agregado e cobrimento foram para lá; em
+  Geometria ficou só o resumo. O aço dos arranques pode ser outro
+  (`fyk_arranque` no `.s7proj`): a ancoragem deles sai de uma segunda chamada ao
+  núcleo com a mesma sapata. Aço diferente nas direções X e Y exige mudar o
+  núcleo, que recebe um `Aco` só.
+- Resultados dizem se a armadura de punção ou de cisalhamento é dispensada.
+- A tela reprova quando o núcleo lista item não atendido
+  (`conferencia.aprovado`). Antes, arranque sem ancoragem aparecia APROVADA na
+  tela e "NÃO ATENDE" no PDF.
 - Entrada de geometria e materiais com nome, símbolo, campo e unidade; campo
   inválido em vermelho; croqui em planta e corte que destaca a medida em edição.
 - Campo obrigatório em branco agora recusa o cálculo. Antes virava em silêncio
@@ -85,15 +100,33 @@ Em 2026-12-29:
    código; não inventar.
 2. Testar no Windows. Até aqui só rodou em Linux, com Xvfb.
 3. Passar por A6 (GATE 2) e A7 (GATE 3). Esta mudança ainda não passou.
-4. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
+4. **Defeitos do núcleo achados em 2026-12-29** lendo a NBR 6118:2023. Não
+   foram corrigidos (esta tarefa não altera `calc_core/`); a tela avisa nos
+   casos em que pesam (`ui/completo/conferencia.py`):
+   - Contorno C (19.5.3.1, p. 167): τ_Sd sem a parcela K·M/(W_p·d) de 19.5.2.2.
+     Contra a segurança. No exemplo, 1225 kPa viram 1799 (+47 %); o limite é
+     5091. Medido com C1 na direção da excentricidade.
+   - Cisalhamento (19.4.1): V_Sd usa a pressão média, sem o momento. Contra a
+     segurança.
+   - τ_Rd de 19.4.1 (p. 161) sem o teto de f_ck = 60 MPa. Contra a segurança
+     acima de C60.
+   - ρ_mín da Tabela 17.3 (p. 131) usado para qualquer aço e γ; só vale para
+     CA-50, γ_c = 1,4 e γ_s = 1,15.
+   - `aprovado` ignora a ancoragem dos arranques (22.6.4.1.2).
+   - A armadura de punção (19.5.3.3, 19.5.3.4) não existe no núcleo nem tem
+     regra aprovada no ruleset.
+   - O aviso fixo da tela e o ruleset dizem que punção e cisalhamento foram
+     auditados; rever quando isto for corrigido.
+5. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: 963 passam, nenhuma falha. A falha antiga de
+`xvfb-run -a pytest tests/`: 1004 passam, nenhuma falha. A falha antiga de
 `tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
 `pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
-estão em `tests/test_ui_abas_numeradas.py`.
+estão em `tests/test_ui_abas_numeradas.py`; os de índices, aço por elemento e
+punção, em `tests/test_ui_simbolos.py`.
 
 ## Cuidados
 

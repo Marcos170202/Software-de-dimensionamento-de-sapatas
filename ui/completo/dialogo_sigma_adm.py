@@ -277,6 +277,7 @@ from calc_core.modelos import (
 )
 
 from . import tema
+from .simbolos import plano, rotular
 
 AVISO_ESCOPO_SIGMA_ADM = (
     "Escopo desta calculadora (NBR 6122:2022 §7.3.2/§7.3.3): sapata "
@@ -428,7 +429,7 @@ class DialogoSigmaAdm(tk.Toplevel):
 
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master)
-        self.title("Calcular σ_adm — parcela de ELU (NBR 6122:2022 §7.3)")
+        self.title("Tensão admissível do solo — parcela de ELU (NBR 6122:2022 §7.3)")
         self.configure(bg=tema.FUNDO_PAINEL)
         self.geometry("820x760")
         self.minsize(680, 520)
@@ -462,7 +463,7 @@ class DialogoSigmaAdm(tk.Toplevel):
 
     # ------------------------------------------------------------ montagem
     def _montar(self) -> None:
-        ttk.Label(self, text=AVISO_ESCOPO_SIGMA_ADM, style="Banner.TLabel",
+        rotular(self, text=AVISO_ESCOPO_SIGMA_ADM, style="Banner.TLabel",
                   wraplength=780, justify="left", padding=(10, 6)).pack(
             fill="x")
 
@@ -533,7 +534,7 @@ class DialogoSigmaAdm(tk.Toplevel):
             return
         for filho in filhos:
             filho.destroy()
-        aviso = ttk.Label(
+        aviso = rotular(
             frame_resultado, text=_AVISO_ENTRADAS_ALTERADAS,
             style="PainelFraco.TLabel", wraplength=700, justify="left",
             foreground=tema.VERMELHO, font=("Segoe UI", 9, "bold"),
@@ -569,7 +570,7 @@ class DialogoSigmaAdm(tk.Toplevel):
 
     def _campo(self, pai: ttk.Frame, row: int, rotulo: str, padrao: str,
                largura: int = 12) -> tk.StringVar:
-        ttk.Label(pai, text=rotulo, style="PainelFraco.TLabel").grid(
+        rotular(pai, text=rotulo, style="PainelFraco.TLabel").grid(
             row=row, column=0, sticky="w", padx=(8, 4), pady=2)
         var = tk.StringVar(value=padrao)
         ttk.Entry(pai, textvariable=var, width=largura).grid(
@@ -578,7 +579,7 @@ class DialogoSigmaAdm(tk.Toplevel):
 
     def _combo(self, pai: ttk.Frame, row: int, rotulo: str, valores,
                padrao: str, largura: int = 16) -> tk.StringVar:
-        ttk.Label(pai, text=rotulo, style="PainelFraco.TLabel").grid(
+        rotular(pai, text=rotulo, style="PainelFraco.TLabel").grid(
             row=row, column=0, sticky="w", padx=(8, 4), pady=2)
         var = tk.StringVar(value=padrao)
         ttk.Combobox(pai, textvariable=var, state="readonly", width=largura,
@@ -605,7 +606,7 @@ class DialogoSigmaAdm(tk.Toplevel):
             campos, 5, "γ ACIMA da base [kN/m³] (efetivo)", "18")
         self.t_gamma_abaixo = self._campo(
             campos, 6, "γ ABAIXO da base [kN/m³] (efetivo)", "18")
-        ttk.Label(campos, text=AVISO_GAMMA_EFETIVO, style="PainelFraco.TLabel",
+        rotular(campos, text=AVISO_GAMMA_EFETIVO, style="PainelFraco.TLabel",
                   wraplength=560, justify="left", font=("Segoe UI", 8)).grid(
             row=7, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 6))
 
@@ -669,7 +670,7 @@ class DialogoSigmaAdm(tk.Toplevel):
                 solo_homogeneo_no_bulbo_declarado=self.t_homogeneo.get(),
             )
         except ValueError as erro:
-            messagebox.showerror("Entrada inválida", str(erro))
+            messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
 
         try:
@@ -699,7 +700,7 @@ class DialogoSigmaAdm(tk.Toplevel):
         campos.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
 
         self.s_nspt = self._campo(campos, 0, "N_SPT [golpes]", "15")
-        ttk.Label(
+        rotular(
             campos, text="Para a regra N/50 é o valor MÉDIO NO BULBO de "
                          "tensões; Teixeira (1996) não declara a "
                          "profundidade de amostragem — ver avisos do "
@@ -729,7 +730,7 @@ class DialogoSigmaAdm(tk.Toplevel):
                          "(obrigatório — §7.3.3 (c), sem default afirmativo)",
             variable=self.s_regional).grid(
             row=9, column=0, columnspan=2, sticky="w", padx=8, pady=(6, 2))
-        ttk.Label(campos, text=DECLARACAO_REGIONAL_EXIGIDA,
+        rotular(campos, text=DECLARACAO_REGIONAL_EXIGIDA,
                   style="PainelFraco.TLabel", wraplength=560, justify="left",
                   font=("Segoe UI", 8)).grid(
             row=10, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
@@ -753,7 +754,7 @@ class DialogoSigmaAdm(tk.Toplevel):
 
     def _campo_com_widget(self, pai: ttk.Frame, row: int, rotulo: str,
                            padrao: str) -> tuple[tk.StringVar, ttk.Entry]:
-        ttk.Label(pai, text=rotulo, style="PainelFraco.TLabel").grid(
+        rotular(pai, text=rotulo, style="PainelFraco.TLabel").grid(
             row=row, column=0, sticky="w", padx=(8, 4), pady=2)
         var = tk.StringVar(value=padrao)
         entrada = ttk.Entry(pai, textvariable=var, width=12)
@@ -787,7 +788,7 @@ class DialogoSigmaAdm(tk.Toplevel):
                 q_MPa=_float_opt(self.s_q.get()) if considerar_q else None,
             )
         except ValueError as erro:
-            messagebox.showerror("Entrada inválida", str(erro))
+            messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
 
         try:
@@ -814,7 +815,7 @@ class DialogoSigmaAdm(tk.Toplevel):
             return
 
         if dispersao.dispersao_relativa is not None:
-            ttk.Label(
+            rotular(
                 self.frame_resultado_semi,
                 text=f"Dispersão observável entre os métodos aplicáveis: "
                      f"{dispersao.dispersao_relativa:.1%} (§7.3.3 (b) — a "
@@ -839,24 +840,24 @@ class DialogoSigmaAdm(tk.Toplevel):
         botão precisa já está fechado (closure) sobre `resultado`."""
         f = ttk.LabelFrame(pai, text=resultado.nome_do_metodo)
         f.pack(fill="x", padx=4, pady=4)
-        ttk.Label(f, text=f"{resultado.sigma_adm_ELU_kPa:.1f} kPa",
+        rotular(f, text=f"{resultado.sigma_adm_ELU_kPa:.1f} kPa",
                   style="Painel.TLabel", font=("Consolas", 13, "bold")).pack(
             anchor="w", padx=8, pady=(6, 0))
-        ttk.Label(f, text=resultado.rotulo_ELU, style="PainelFraco.TLabel",
+        rotular(f, text=resultado.rotulo_ELU, style="PainelFraco.TLabel",
                   wraplength=700, justify="left",
                   foreground=tema.AMARELO).pack(anchor="w", padx=8, pady=(2, 0))
-        ttk.Label(f, text=resultado.rotulo_fonte, style="PainelFraco.TLabel",
+        rotular(f, text=resultado.rotulo_fonte, style="PainelFraco.TLabel",
                   wraplength=700, justify="left").pack(anchor="w", padx=8,
                                                         pady=(2, 0))
         try:
             fsg_txt = f"FSg efetivo (por trás deste valor) = {resultado.FSg_efetivo:.3f}"
         except ValueError:
             fsg_txt = "FSg efetivo indisponível para este resultado."
-        ttk.Label(f, text=fsg_txt, style="PainelFraco.TLabel").pack(
+        rotular(f, text=fsg_txt, style="PainelFraco.TLabel").pack(
             anchor="w", padx=8, pady=(2, 0))
         if resultado.avisos:
             texto_avisos = "\n".join(f"• {a}" for a in resultado.avisos)
-            ttk.Label(f, text=texto_avisos, style="PainelFraco.TLabel",
+            rotular(f, text=texto_avisos, style="PainelFraco.TLabel",
                       wraplength=700, justify="left",
                       font=("Segoe UI", 8)).pack(anchor="w", padx=8,
                                                   pady=(4, 4))
@@ -898,7 +899,7 @@ class DialogoSigmaAdm(tk.Toplevel):
     def _card_recusa(self, pai: tk.Misc, texto: str) -> None:
         f = ttk.LabelFrame(pai, text="Recusado — fora do domínio")
         f.pack(fill="x", padx=4, pady=4)
-        ttk.Label(f, text=texto, style="PainelFraco.TLabel", wraplength=700,
+        rotular(f, text=texto, style="PainelFraco.TLabel", wraplength=700,
                   justify="left", foreground=tema.VERMELHO).pack(
             anchor="w", padx=8, pady=6)
 
@@ -931,12 +932,12 @@ class DialogoSigmaAdm(tk.Toplevel):
                     "estrutural que governa este caso",
             variable=self.v_vento_principal, command=self._alternar_vento
         ).grid(row=0, column=0, columnspan=3, sticky="w", padx=8, pady=(6, 0))
-        ttk.Label(f, text=AVISO_ACAO_PRINCIPAL_NAO_E_INFERIDA,
+        rotular(f, text=AVISO_ACAO_PRINCIPAL_NAO_E_INFERIDA,
                   style="PainelFraco.TLabel", wraplength=760, justify="left",
                   font=("Segoe UI", 8)).grid(row=1, column=0, columnspan=3,
                                               sticky="w", padx=8, pady=(0, 6))
 
-        ttk.Label(f, text="Tipo de obra (lista FECHADA, §6.3.2)",
+        rotular(f, text="Tipo de obra (lista FECHADA, §6.3.2)",
                   style="PainelFraco.TLabel").grid(row=2, column=0, sticky="w",
                                                     padx=8)
         opcoes_obra = [_SEM_LISTA_FECHADA, *TIPOS_DE_OBRA_DOS_30_POR_CENTO]
@@ -947,7 +948,7 @@ class DialogoSigmaAdm(tk.Toplevel):
         self.combo_tipo_obra.grid(row=3, column=0, columnspan=3, sticky="w",
                                    padx=8, pady=(0, 6))
 
-        ttk.Label(f, text="k_v adotado (0 = não majora; teto 0,15 ou 0,30 "
+        rotular(f, text="k_v adotado (0 = não majora; teto 0,15 ou 0,30 "
                           "conforme o tipo de obra e o piso de FSg = 1,6) — "
                           "lido de novo a cada clique em \"Calcular "
                           "majoração...\" de qualquer card, nunca travado "
@@ -1002,7 +1003,7 @@ class DialogoSigmaAdm(tk.Toplevel):
                 continue
             for filho in filhos:
                 filho.destroy()
-            aviso = ttk.Label(
+            aviso = rotular(
                 saida, text=_AVISO_VENTO_ALTERADO, style="PainelFraco.TLabel",
                 wraplength=680, justify="left", foreground=tema.VERMELHO,
                 font=("Segoe UI", 9, "bold"), padding=(6, 6))
@@ -1029,7 +1030,7 @@ class DialogoSigmaAdm(tk.Toplevel):
         try:
             FSg = resultado.FSg_efetivo
         except ValueError as erro:
-            ttk.Label(saida, text=f"Sem FSg: {erro}",
+            rotular(saida, text=f"Sem FSg: {erro}",
                       style="PainelFraco.TLabel", foreground=tema.VERMELHO,
                       wraplength=680, justify="left").pack(
                 anchor="w", pady=(2, 4))
@@ -1040,7 +1041,7 @@ class DialogoSigmaAdm(tk.Toplevel):
         try:
             k_v = _float(self.v_kv.get(), K_V_DEFAULT)
         except ValueError:
-            ttk.Label(saida, text="k_v deve ser numérico.",
+            rotular(saida, text="k_v deve ser numérico.",
                       style="PainelFraco.TLabel", foreground=tema.VERMELHO
                       ).pack(anchor="w", pady=(2, 4))
             return
@@ -1054,7 +1055,7 @@ class DialogoSigmaAdm(tk.Toplevel):
                 vento_e_acao_variavel_principal=principal,
                 tipo_de_obra_da_lista_dos_30_por_cento=lista_30, k_v=k_v)
         except (MajoracaoDeVentoError, ValueError) as erro:
-            ttk.Label(saida, text=f"RECUSADO:\n{erro}",
+            rotular(saida, text=f"RECUSADO:\n{erro}",
                       style="PainelFraco.TLabel", foreground=tema.VERMELHO,
                       wraplength=680, justify="left").pack(
                 anchor="w", pady=(2, 4))
@@ -1069,7 +1070,7 @@ class DialogoSigmaAdm(tk.Toplevel):
             f"(piso exigido: 1,6)\n\n" + majoracao.rotulo_ELU + "\n\n"
             + "\n".join(f"• {a}" for a in majoracao.avisos)
         )
-        ttk.Label(saida, text=texto, style="PainelFraco.TLabel",
+        rotular(saida, text=texto, style="PainelFraco.TLabel",
                   wraplength=680, justify="left").pack(anchor="w", pady=(2, 4))
         ttk.Button(
             saida, text="Usar valor majorado →",
@@ -1080,7 +1081,7 @@ class DialogoSigmaAdm(tk.Toplevel):
     def _montar_rodape(self, pai: tk.Misc) -> None:
         f = ttk.Frame(pai, style="Painel.TFrame")
         f.pack(fill="x", padx=10, pady=(0, 10))
-        ttk.Label(
+        rotular(
             f, text="Cada resultado acima tem seu próprio botão \"Usar "
                     "este valor →\" (base ou majorado por vento) — não há "
                     "um valor \"selecionado\" à parte guardado nesta "
