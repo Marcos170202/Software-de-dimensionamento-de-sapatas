@@ -45,8 +45,10 @@ recalcular depois de abrir outro projeto (ids velhos no `PoolCanvas`).
    não inventar.**
 2. Testar no Windows. Até aqui só rodou em Linux, com Xvfb.
 3. Passar por A6 (GATE 2) e A7 (GATE 3). Esta mudança ainda não passou.
-4. Rótulos de `ui/completo/resultado.py` citam "NBR 6122:2019"; o acervo é a de
-   2022. Conferir os itens antes de trocar o ano.
+4. "NBR 6122:2019" ainda é citada, e o acervo é a de 2022: nos rótulos de
+   `ui/completo/resultado.py`, no **memorial em texto** (`relatorio.py:58`), na
+   **prancha do PDF** (`pranchas.py:67`) e em docstrings de `calc_core/`.
+   Conferir os itens antes de trocar o ano.
 5. Na largura mínima (1180 px), os títulos das abas à direita saem cortados.
 
 ## Testes
