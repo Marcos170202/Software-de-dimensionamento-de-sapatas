@@ -1,13 +1,12 @@
 """Testes da janela em abas numeradas (`ui/completo/app.py`)."""
 from __future__ import annotations
 
-import re
-import zlib
 from dataclasses import replace
 from unittest import mock
 
 import pytest
 
+from tests.apoio_memorial import texto_das_folhas
 from ui.completo.simbolos import Rotulo
 
 tk = pytest.importorskip("tkinter")
@@ -38,19 +37,20 @@ def _visiveis(app) -> list[int]:
 
 def test_abas_na_ordem_de_trabalho(app):
     titulos = [app.formulario.tab(i, "text") for i in app.formulario.tabs()]
-    assert [t[:2] for t in titulos[:5]] == ["1.", "2.", "3.", "4.", "5."]
-    assert "Resultados" in titulos[4]
-    assert titulos[5:] == ["Critérios"]
+    assert titulos == ["1. Geometria", "2. Cargas", "3. Solo", "4. Armaduras",
+                       "5. Resultados", "6. Desenhos", "7. Memorial", "Critérios"]
 
 
-def test_exemplo_calcula_e_abre_a_aba_de_resultados(app):
+@pytest.mark.parametrize("etapa", range(8))
+def test_calcular_nao_troca_de_tela(app, etapa):
+    app.formulario.select(etapa)
     app._carregar_exemplo()
     assert app._resultado is None
     app._calcular()
     app.update()
     assert app._resultado is not None
     assert app._resultado.recalques is not None
-    assert app.formulario.select() == str(app.resultado)
+    assert app.formulario.index("current") == etapa
 
 
 def test_desenhos_voltam_ao_recalcular_depois_de_limpar(app):
@@ -59,7 +59,8 @@ def test_desenhos_voltam_ao_recalcular_depois_de_limpar(app):
     antes = _visiveis(app)
     assert min(antes) > 5
     app._carregar_exemplo()
-    assert len(app.visualizacao._coberturas) == 10
+    assert len(app.visualizacao._coberturas) == len(
+        app.visualizacao._canvases())
     app._calcular()
     assert _visiveis(app) == antes
     assert app.visualizacao._coberturas == []
@@ -79,17 +80,43 @@ def test_modelo_3d_se_reenquadra_ao_mudar_o_tamanho(app):
     assert vis.focal == pytest.approx(lado * 3.2)
 
 
-def test_editar_entrada_avisa_que_o_resultado_ficou_antigo(app):
+def _lugares(app) -> dict[str, tuple[int, int]]:
+    """Onde está cada botão, aba e quadro à vista."""
+    lugares, fila = {}, [app]
+    while fila:
+        w = fila.pop()
+        fila += w.winfo_children()
+        if w.winfo_viewable() and w.winfo_class() in (
+                "TButton", "TCheckbutton", "TNotebook", "TLabelframe", "Canvas"):
+            lugares[str(w)] = (w.winfo_rootx(), w.winfo_rooty())
+    return lugares
+
+
+@pytest.mark.parametrize("tela", range(4, 7))
+@pytest.mark.parametrize("tamanho", ["1240x700", "1360x860"])
+def test_nada_muda_de_lugar_quando_os_dados_mudam(app, tela, tamanho):
+    """Aviso, veredito, alertas: tudo aparece sem empurrar o que está na tela."""
+    app.geometry(tamanho)
+    app.v_automatico.set(False)
     app._carregar_exemplo()
     app._calcular()
+    app.formulario.select(tela)
     app.update()
-    assert not app.resultado.aviso_obsoleto.winfo_ismapped()
+    antes = _lugares(app)
+    assert len(antes) > 10
     app.formulario.v_G["N"].set("900")
     app.update()
-    assert app.resultado.aviso_obsoleto.winfo_ismapped()
+    assert "Desatualizado" in app.estado.texto
+    assert _lugares(app) == antes
+    app.formulario.v_sigma_adm.set("1.e")
+    assert not app._atualizar_sozinho()
+    app.update()
+    assert _lugares(app) == antes
+    app.formulario.v_sigma_adm.set("300")
     app._calcular()
     app.update()
-    assert not app.resultado.aviso_obsoleto.winfo_ismapped()
+    assert "Em dia" in app.estado.texto
+    assert _lugares(app) == antes
 
 
 def test_exemplo_nao_apaga_dados_digitados_sem_perguntar(app):
@@ -159,28 +186,24 @@ def test_nada_sai_cortado_na_janela_minima(abertura):
         app.destroy()
 
 
-def test_saidas_citam_a_nbr_6122_da_edicao_do_acervo(app, tmp_path):
+def test_saidas_citam_a_nbr_6122_da_edicao_do_acervo(app):
     """O acervo é a edição de 2022; a de 2019 não existe nele."""
-    from calc_core.sapata_isolada.pranchas import gerar_memorial_pdf
     from ui.completo import resultado
 
     app._carregar_exemplo()
     app._calcular()
-    texto = app.resultado.texto_memorial.get("1.0", "end")
-    assert "ABNT NBR 6122:2022" in texto
-    assert "6122:2019" not in texto
-    pdf = tmp_path / "memorial.pdf"
-    gerar_memorial_pdf(str(pdf), app._sapata, app._resultado, app._modelo)
-    folhas = b"".join(zlib.decompress(s) for s in re.findall(
-        rb"stream\r?\n(.*?)\r?\nendstream", pdf.read_bytes(), re.DOTALL))
-    assert b"NBR 6118:2023 / NBR 6122:2022" in folhas
-    assert b"6122:2019" not in folhas
+    memorial = app.memorial
+    memorial.v_pranchas.set(True)
+    memorial.refazer()
+    folhas = texto_das_folhas(memorial.memorial)
+    assert "NBR 6122:2022" in folhas and "NBR 6118:2023" in folhas
+    assert "6122:2019" not in folhas
     itens = [v for k, v in vars(resultado).items() if k.startswith("ITEM_")]
     assert itens and not [i for i in itens if "6122:2019" in i]
 
 
 def test_desenhos_2d_nao_perdem_a_parte_de_baixo(app):
-    """Na janela mínima o desenho inteiro existe e se alcança rolando."""
+    """Na janela mínima o desenho inteiro está à vista, sem rolar."""
     app.geometry("1240x700")
     app.update()
     app._carregar_exemplo()
@@ -191,15 +214,8 @@ def test_desenhos_2d_nao_perdem_a_parte_de_baixo(app):
         canvas = pintor.canvas
         _mostrar_abas_ate(canvas)
         app.update()
-        visor = canvas.master
         assert canvas.bbox("all")[3] <= canvas.winfo_height()
-        assert visor.winfo_height() < canvas.winfo_height()
-        canvas.event_generate("<Button-5>")
-        for _ in range(20):
-            visor.yview_scroll(1, "units")
-        app.update()
-        assert visor.yview()[1] == 1.0
-        assert canvas.winfo_y() + canvas.winfo_height() == visor.winfo_height()
+        assert canvas.winfo_height() == canvas.master.winfo_height()
 
 
 def test_armaduras_lado_a_lado_com_os_valores_do_nucleo(app):
@@ -269,11 +285,11 @@ def test_nenhum_texto_cortado_em_nenhuma_etapa(app, tamanho):
     app.update()
     app._carregar_exemplo()
     app._calcular()
-    for i in range(6):
+    for i in range(8):
         app.formulario.select(i)
         app.update()
         assert _cortados(app) == [], app.formulario.tab(i, "text")
-        for aba in app.formulario.criterios.abas.tabs() if i == 5 else ():
+        for aba in app.formulario.criterios.abas.tabs() if i == 7 else ():
             app.formulario.criterios.abas.select(aba)
             app.update()
             assert _cortados(app) == [], aba
@@ -328,12 +344,58 @@ def test_situacao_na_barra_lateral_segue_o_calculo(app):
 def test_aviso_de_escopo_visivel_em_todas_as_etapas(app):
     for tamanho in ("1240x700", "1360x860"):
         app.geometry(tamanho)
-        for i in range(6):
+        for i in range(8):
             app.formulario.select(i)
             app.update()
             assert app._banner.winfo_viewable()
             assert app._banner.winfo_height() >= app._banner.winfo_reqheight()
             assert "PARCIALMENTE EM CONFERÊNCIA" in app._banner.cget("text")
+
+
+def test_cabecalho_mostra_as_paginas_do_modulo_no_mesmo_lugar(app):
+    app._carregar_exemplo()
+    app._calcular()
+    c = app.cabecalho
+    alturas, inicios = set(), set()
+    for i in range(8):
+        app.formulario.select(i)
+        app.update()
+        alturas.add((c.winfo_rooty(), c.winfo_height()))
+        inicios.add(c._paginas.winfo_x())
+        assert c.titulo.cget("text") in app.formulario.tab(i, "text")
+    assert len(alturas) == len(inicios) == 1
+
+    app.formulario.select(app.resultado)
+    app.update()
+    assert [b.cget("text") for b in c.botoes] == [
+        "Resumo", "Solo e estabilidade", "Punção e cisalhamento", "Armaduras",
+        "Recalques", "Alertas"]
+    c.botoes[3].invoke()
+    app.update()
+    assert app.resultado.abas.index("current") == 3
+    assert [b.cget("style").startswith("PaginaAtiva") for b in c.botoes] == [
+        i == 3 for i in range(6)]
+
+
+def test_resumo_mostra_todas_as_verificacoes_com_os_valores_do_nucleo(app):
+    app._carregar_exemplo()
+    app._calcular()
+    res = app._resultado
+    linhas = app.resultado.linhas
+    assert list(dict.fromkeys(x.grupo for x in linhas)) == [
+        "Tensão no solo", "Estabilidade", "Rigidez", "Punção e cisalhamento",
+        "Flexão", "Ancoragem das barras", "Recalque"]
+    por = {(x.grupo, x.nome): x for x in linhas}
+    pior = max(res.tensoes, key=lambda t: t.sigma_max / t.limite)
+    tensao = por["Tensão no solo", "Pior combinação"]
+    assert tensao.valor == f"{pior.sigma_max:.4g} kPa" and tensao.ok == pior.ok
+    assert por["Flexão", "Barras na direção X"].valor.startswith(
+        f"{res.armaduras[0].n_barras} Ø")
+    ruim = replace(res, armaduras=[replace(res.armaduras[0], as_suficiente=False),
+                                   res.armaduras[1]])
+    app.resultado._atualizar_resumo(ruim)
+    assert [x.nome for x in app.resultado.linhas if x.ok is False] == [
+        "Barras na direção X"]
 
 
 def test_botoes_da_faixa_acionam_cada_funcao(app):
@@ -343,14 +405,14 @@ def test_botoes_da_faixa_acionam_cada_funcao(app):
     assert app._resultado is not None
     for i, nome in enumerate(app.visualizacao.ORDEM):
         app.formulario.select(0)
-        botoes[nome].invoke()
+        app._mostrar_desenho(nome)
         app.update()
         assert app.visualizacao.index("current") == i
-        assert app.formulario.index("current") == 4
+        assert app.formulario.index("current") == 5
     with mock.patch.object(app.formulario, "_abrir_calculadora_sigma_adm") as spt:
-        botoes["spt"].invoke()
+        app._abrir_sigma_adm()
     spt.assert_called_once()
-    botoes["pilarete"].invoke()
+    app._abrir_janela_pilarete()
     assert app.janela_pilarete.winfo_exists()
 
 

@@ -9,20 +9,21 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import font as tkfont
 from tkinter import ttk
 
 from . import tema
+from .cena3d import FAIXAS_BARRA
+from .pagina import Legenda, Pagina
 from .peca import (
     COR_AGUA,
     COR_CONTORNO,
     CORES_ARMADURA,
     SOBRA_ARRANQUE,
     Peca,
-    legenda_no_rodape,
     misturar,
     secao,
 )
+from .pintura_suave import suavizar_canvas
 from .simbolos import com_simbolos, rotular
 
 FONTE = ("Segoe UI", 8)
@@ -64,12 +65,9 @@ class Planos:
 class DesenhoCorte:
     """Um corte num canvas; redesenha ao mudar de tamanho."""
 
-    def __init__(self, canvas: tk.Canvas, corte: str, planos: Planos,
-                 com_legenda: bool) -> None:
+    def __init__(self, canvas: tk.Canvas, corte: str, planos: Planos) -> None:
         self.canvas, self.corte, self.planos = canvas, corte, planos
-        self.com_legenda = com_legenda
         self.peca: Peca | None = None
-        self._medidor = tkfont.Font(root=canvas, font=FONTE)
         canvas.bind("<Configure>", lambda e: self.desenhar())
         planos.ouvir(self.desenhar)
 
@@ -87,18 +85,10 @@ class DesenhoCorte:
         pos = self.planos.var(self.corte).get()
         comp = (p.a, p.b)[corre]
 
-        rodape = legenda_no_rodape(
-            p.legenda_barras(), W, H,
-            lambda x, y, t: c.create_text(x, y, text=t, anchor="w",
-                                          fill=tema.TEXTO, font=FONTE),
-            lambda x0, y0, x1, y1, cor: c.create_rectangle(
-                x0, y0, x1, y1, fill=cor, outline=COR_CONTORNO),
-            self._medidor.measure) if self.com_legenda else 0
-
         # Escala única nas duas direções, com lugar reservado para as cotas.
         folga = 0.14 * comp
         z_fundo, z_cima = p.z_base - 0.16 * p.m["hf"], p.z_pilar + SOBRA_ARRANQUE
-        esq, dir_, cima, baixo = 78, 104, 8, 34 + rodape
+        esq, dir_, cima, baixo = 78, 104, 8, 34
         esc = max(min((W - esq - dir_) / (comp + 2 * folga),
                       (H - cima - baixo) / (z_cima - z_fundo)), 5.0)
         x_meio = esq + (W - esq - dir_) / 2
@@ -110,6 +100,8 @@ class DesenhoCorte:
         def pz(z: float) -> float:
             return y_cima + (z_cima - z) * esc
 
+        c.create_text(14, 16, text=f"Corte {self.corte}", anchor="w",
+                      fill=tema.DESTAQUE, font=tema.FONTE_SECAO)
         x0, x1 = px(-comp / 2 - folga), px(comp / 2 + folga)
         for z0, z1, cor in p.faixas(z_fundo):
             c.create_rectangle(x0, pz(z1), x1, pz(z0), fill=cor, outline="")
@@ -169,9 +161,14 @@ class DesenhoCorte:
         cor = CORES_ARMADURA[b.grupo]
         pontos = [v for q in b.pontos for v in (px(q[corre]), pz(q[2]))]
         w = max(3.0, b.phi * esc)
-        for tom, larg in ((misturar(cor, "#000000", 0.4), w + 1.2), (cor, w)):
-            self.canvas.create_line(*pontos, fill=tom, width=larg,
-                                    joinstyle="round", capstyle="round")
+        reta = b.grupo != "arranque"
+        for parte, puxa, outra, tom in FAIXAS_BARRA:
+            # O brilho vai para o lado de cima (ou da esquerda, nas em pé).
+            dx, dy = (0.0, -w * puxa) if reta else (-w * puxa, 0.0)
+            self.canvas.create_line(
+                *(v + (dy if i % 2 else dx) for i, v in enumerate(pontos)),
+                fill=misturar(cor, outra, tom), joinstyle="round",
+                width=w + 1.2 if parte is None else max(w * parte, 0.7))
 
     def _cotas(self, px, pz, esc, comp, x0, x1, z_fundo) -> None:
         """Embaixo o lado; à esquerda h_f; à direita h e h_0, em duas linhas."""
@@ -217,46 +214,36 @@ class DesenhoCorte:
                       fill=tema.PETROLEO, font=FONTE_COTA)
 
 
-class PainelCortes(ttk.Frame):
-    """Os dois cortes, cada um com o controle que move o plano. Empilhados ao
-    lado do 3D dispensam a legenda, que já está nele."""
+class ControlePlanos(ttk.Frame):
+    """Move os dois planos. Está nos Cortes e no Modelo 3D: é a mesma posição."""
 
-    def __init__(self, master: tk.Misc, planos: Planos, lado_a_lado: bool) -> None:
+    def __init__(self, master: tk.Misc, planos: Planos) -> None:
         super().__init__(master, style="Painel.TFrame")
         self.planos = planos
-        self.desenhos: dict[str, DesenhoCorte] = {}
         self._escalas: dict[str, ttk.Scale] = {}
         self._valores: dict[str, ttk.Label] = {}
+        self.columnconfigure(0, weight=1)
         for i, corte in enumerate("XY"):
-            quadro = ttk.Frame(self, style="Painel.TFrame")
-            linha, coluna = (0, i) if lado_a_lado else (i, 0)
-            quadro.grid(row=linha, column=coluna, sticky="nsew", padx=3, pady=3)
-            self.rowconfigure(linha, weight=1, uniform="cortes")
-            self.columnconfigure(coluna, weight=1, uniform="cortes")
-            barra = ttk.Frame(quadro, style="Painel.TFrame")
-            barra.pack(fill="x", padx=6, pady=(4, 0))
-            ttk.Label(barra, text=f"Corte {corte}", style="Painel.TLabel",
-                      foreground=tema.DESTAQUE, font=tema.FONTE_SECAO).pack(
-                side="left", padx=(0, 10))
-            rotular(barra, text=f"plano em {'y' if corte == 'X' else 'x'} =",
-                    style="PainelFraco.TLabel").pack(side="left")
-            valor = ttk.Label(barra, text="0.00 m", width=7,
+            rotular(self, text=f"Corte {corte}, plano em "
+                               f"{'y' if corte == 'X' else 'x'}",
+                    style="Painel.TLabel").grid(row=2 * i, column=0, sticky="w",
+                                                pady=(4, 0))
+            valor = ttk.Label(self, text="0.00 m", width=7, anchor="e",
                               style="PainelFraco.TLabel")
-            valor.pack(side="left", padx=(4, 6))
-            ttk.Button(barra, text="Centro", style="Barra.TButton",
-                       command=lambda c=corte: planos.var(c).set(0.0)).pack(
-                side="right")
-            escala = ttk.Scale(barra, from_=-0.5, to=0.5,
+            valor.grid(row=2 * i, column=1, sticky="e", pady=(4, 0))
+            escala = ttk.Scale(self, from_=-0.5, to=0.5,
                                variable=planos.var(corte))
-            escala.pack(side="left", fill="x", expand=True, padx=(0, 8))
-            canvas = com_simbolos(tk.Canvas(quadro, bg=tema.FUNDO_DESENHO,
-                                            highlightthickness=0, width=10,
-                                            height=10))
-            canvas.pack(fill="both", expand=True, padx=4, pady=4)
-            self.desenhos[corte] = DesenhoCorte(
-                canvas, corte, planos, com_legenda=lado_a_lado)
+            escala.grid(row=2 * i + 1, column=0, columnspan=2, sticky="ew",
+                        pady=(2, 4))
             self._escalas[corte], self._valores[corte] = escala, valor
+        ttk.Button(self, text="Voltar ao centro", style="Barra.TButton",
+                   command=self._centrar).grid(row=4, column=0, columnspan=2,
+                                               sticky="w", pady=(4, 0))
         planos.ouvir(self._escrever)
+
+    def _centrar(self) -> None:
+        self.planos.x.set(0.0)
+        self.planos.y.set(0.0)
 
     def _escrever(self) -> None:
         for corte, rotulo in self._valores.items():
@@ -264,14 +251,48 @@ class PainelCortes(ttk.Frame):
             rotulo.configure(
                 text=f"{round(self.planos.var(corte).get(), 2) + 0.0:.2f} m")
 
-    def canvases(self) -> list[tk.Canvas]:
-        return [d.canvas for d in self.desenhos.values()]
-
-    def atualizar(self, peca: Peca) -> None:
+    def ajustar(self) -> None:
+        """Curso das barras: o tamanho da sapata."""
         meio_a, meio_b = self.planos.limites
         self._escalas["X"].configure(from_=-meio_b, to=meio_b)
         self._escalas["Y"].configure(from_=-meio_a, to=meio_a)
         self._escrever()
+
+
+class PainelCortes(Pagina):
+    """Página Cortes: os dois, ou um só em tamanho maior."""
+
+    def __init__(self, master: tk.Misc, planos: Planos) -> None:
+        super().__init__(master)
+        self.desenhos: dict[str, DesenhoCorte] = {}
+        for corte in "XY":
+            canvas = suavizar_canvas(com_simbolos(tk.Canvas(
+                self.area, bg=tema.FUNDO_DESENHO, highlightthickness=0, width=10,
+                height=10)))
+            self.desenhos[corte] = DesenhoCorte(canvas, corte, planos)
+        self.v_ver = tk.StringVar(self, "XY")
+        self.escolha("Ver", self.v_ver, (
+            ("Os dois cortes", "XY"), ("Só o corte X", "X"),
+            ("Só o corte Y", "Y")), self._dispor)
+        self._dispor()
+        self.controle = ControlePlanos(self.grupo("Posição dos cortes"), planos)
+        self.controle.pack(fill="x")
+        self.legenda = Legenda(self.grupo("Legenda"))
+        self.legenda.pack(anchor="w")
+
+    def _dispor(self) -> None:
+        """Um embaixo do outro: a sapata é larga e baixa."""
+        for corte, desenho in self.desenhos.items():
+            desenho.canvas.pack_forget()
+            if corte in self.v_ver.get():
+                desenho.canvas.pack(fill="both", expand=True, padx=4, pady=2)
+
+    def canvases(self) -> list[tk.Canvas]:
+        return [d.canvas for d in self.desenhos.values()]
+
+    def atualizar(self, peca: Peca) -> None:
+        self.controle.ajustar()
+        self.legenda.mostrar(peca.legenda())
         for desenho in self.desenhos.values():
             desenho.definir(peca)
 

@@ -17,6 +17,7 @@ barra superior) e no rodapé do memorial — nunca só num popup de abertura.
 from __future__ import annotations
 
 import importlib
+import pathlib
 import sys
 import tkinter as tk
 from dataclasses import replace
@@ -24,7 +25,6 @@ from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
 if __package__ in (None, ""):
-    import pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent))
 
 from calc_core.sapata_isolada.acoes import gerar_combinacoes
@@ -36,10 +36,13 @@ from .envio_memorial import MODULOS
 from .formulario import PainelEntrada, _camada_e_abaixo_na, _hf_valido
 from .imagens import aplicar_icone
 from .janela_pilarete import JanelaPilarete
+from .leitura import linhas_do_resumo
+from .memorial_opcoes import nome_de_arquivo
 from .modelo import construir_modelo_visual
-from .moldura import BarraDeEstado, BarraLateral, FaixaFerramentas
+from .moldura import BarraDeEstado, BarraLateral, Cabecalho, FaixaFerramentas
+from .painel_memorial import PainelMemorial
 from .resultado import PainelResultado
-from .simbolos import gerar_memorial_pdf, plano
+from .simbolos import plano
 from .visualizacao import PainelVisualizacao
 
 # `excel_export`/`excel_import` importam `openpyxl` no topo do arquivo — uma
@@ -138,12 +141,11 @@ class AppSapataCompleto(tk.Tk):
         self._montar_menu()
         self._montar_lateral()
         self._montar_topo()
-        self._montar_banner()
         self._montar_status()
+        self._montar_banner()
         self._montar_corpo()
-        self.estado.pack(side="top", fill="x", padx=6, pady=(4, 0))
-        self.formulario.pack(side="top", fill="both", expand=True, padx=6,
-                             pady=(2, 0))
+        self.cabecalho.pack(side="top", fill="x")
+        self.formulario.pack(side="top", fill="both", expand=True)
 
         self.bind("<F5>", lambda evento: self._calcular())
 
@@ -191,7 +193,10 @@ class AppSapataCompleto(tk.Tk):
         arquivo.add_command(label="Gerar modelo de planilha...",
                             command=self._gerar_modelo_excel)
         arquivo.add_separator()
-        arquivo.add_command(label="Exportar PDF...", command=self._exportar_pdf)
+        arquivo.add_command(label="Exportar memorial em PDF...",
+                            command=self._exportar_pdf)
+        arquivo.add_command(label="Exportar memorial em Word...",
+                            command=self._exportar_word)
         arquivo.add_command(label="Exportar relatório Excel...",
                             command=self._exportar_excel)
         arquivo.add_separator()
@@ -199,13 +204,20 @@ class AppSapataCompleto(tk.Tk):
         barra.add_cascade(label="Arquivo", menu=arquivo)
 
         vista = tk.Menu(barra, tearoff=0)
-        for rotulo, nome in (("Modelo 3D", "modelo3d"), ("Cortes", "cortes"),
+        for rotulo, nome in (("Armação 3D", "armacao"), ("Modelo 3D", "modelo3d"), ("Cortes", "cortes"),
                              ("Momentos", "momentos"),
                              ("Reação do solo", "reacao"),
-                             ("Perfil geológico", "perfil")):
+                             ("Perfil do solo", "perfil")):
             vista.add_command(label=rotulo,
                               command=lambda n=nome: self._mostrar_desenho(n))
         barra.add_cascade(label="Vista", menu=vista)
+
+        ferramentas = tk.Menu(barra, tearoff=0)
+        ferramentas.add_command(label="Tensão admissível por SPT...",
+                                command=self._abrir_sigma_adm)
+        ferramentas.add_command(label="Pilarete de concreto...",
+                                command=self._abrir_janela_pilarete)
+        barra.add_cascade(label="Ferramentas", menu=ferramentas)
 
         ajuda = tk.Menu(barra, tearoff=0)
         ajuda.add_command(label="Sobre o escopo em conferência",
@@ -237,23 +249,14 @@ class AppSapataCompleto(tk.Tk):
 
     def _montar_topo(self) -> None:
         self.faixa = FaixaFerramentas(self, (
-            ("Projeto", (("abrir", "Abrir", self._abrir_projeto),
-                         ("salvar", "Salvar", self._salvar_projeto),
-                         ("exemplo", "Exemplo", self._carregar_exemplo))),
-            ("Cálculo", (("calcular", "Dimensionar (F5)", self._calcular),)),
-            ("Desenhos", tuple(
-                (nome, rotulo, lambda n=nome: self._mostrar_desenho(n))
-                for nome, rotulo in (("modelo3d", "Modelo 3D"),
-                                     ("cortes", "Cortes"),
-                                     ("momentos", "Momentos"),
-                                     ("reacao", "Reação"),
-                                     ("perfil", "Perfil")))),
-            ("Ferramentas", (
-                ("spt", "Tensão por SPT", self._abrir_sigma_adm),
-                ("pilarete", "Pilarete", self._abrir_janela_pilarete))),
-            ("Exportar", (("pdf", "Memorial PDF", self._exportar_pdf),
-                          ("excel", "Excel", self._exportar_excel))),
-        ))
+            (("abrir", "Abrir", self._abrir_projeto),
+             ("salvar", "Salvar", self._salvar_projeto),
+             ("exemplo", "Exemplo", self._carregar_exemplo)),
+            (("calcular", "Dimensionar (F5)", self._calcular),)))
+        self.estado = BarraDeEstado(self.faixa, self._verificar_valores,
+                                    self.v_automatico)
+        self.estado.pack(side="left", fill="y")
+        self.v_automatico.trace_add("write", lambda *_: self._agendar())
         self.faixa.pack(side="top", fill="x")
         tk.Frame(self, bg=tema.BORDA_CARTAO, height=1).pack(side="top", fill="x")
 
@@ -264,32 +267,40 @@ class AppSapataCompleto(tk.Tk):
     def _montar_banner(self) -> None:
         banner = ttk.Label(self, text=AVISO_BANNER, style="Banner.TLabel",
                            justify="left", padding=(14, 4))
-        banner.pack(side="top", fill="x")
+        banner.pack(side="bottom", fill="x")
         banner.bind("<Configure>", lambda e: banner.configure(
             wraplength=max(400, e.width - 28)))
         self._banner = banner
 
     # ------------------------------------------------------------------ corpo
     def _montar_corpo(self) -> None:
-        """Etapas na ordem de trabalho: 1 a 4 são o formulário e a 5 mostra
-        verificações, desenhos e memorial. Critérios fica por último."""
+        """Um módulo por tela, na ordem de trabalho: 1 a 4 são o formulário;
+        depois resultados, desenhos e memorial. Critérios fica por último."""
         self.formulario = PainelEntrada(self)
         self.resultado = PainelResultado(self.formulario)
         self.formulario.insert(4, self.resultado, text="5. Resultados")
-        self.visualizacao = PainelVisualizacao(self.resultado.aba_desenhos)
-        self.visualizacao.pack(fill="both", expand=True)
-        self.resultado.limpar("Preencha as abas 1 a 4 e clique em "
-                              "Dimensionar sapata (F5).")
+        self.visualizacao = PainelVisualizacao(self.formulario)
+        self.formulario.insert(5, self.visualizacao, text="6. Desenhos")
+        self.memorial = PainelMemorial(self.formulario)
+        self.formulario.insert(6, self.memorial, text="7. Memorial")
+        mensagem = ("Preencha as etapas 1 a 4 e clique em Dimensionar sapata "
+                    "(F5).")
+        self.resultado.limpar(mensagem)
+        self.memorial.limpar(mensagem)
         self.formulario.ao_alterar(self._ao_alterar_entrada)
-        self.estado = BarraDeEstado(self, self._verificar_valores,
-                                    self._enviar_etapa, self.v_automatico)
-        self.v_automatico.trace_add("write", lambda *_: self._agendar())
-        self.resultado.ao_mudar_envio = self._mostrar_envio
+        self.cabecalho = Cabecalho(self, self._enviar_etapa)
+        self._cadernos = {4: self.resultado.abas, 5: self.visualizacao,
+                          6: self.memorial.abas, 7: self.formulario.criterios.abas}
+        self.memorial.ao_mudar_envio = self._mostrar_envio
+        self.memorial.ao_exportar = self._exportar_memorial
+        self.memorial.ao_exportar_excel = self._exportar_excel
         self.formulario.bind("<<NotebookTabChanged>>", self._mudar_etapa, add="+")
-        self._mostrar_envio()
+        self._mudar_etapa()
 
-    def _mudar_etapa(self, _evento: tk.Event) -> None:
-        self.lateral.marcar(self.formulario.index("current"))
+    def _mudar_etapa(self, _evento: tk.Event | None = None) -> None:
+        i = self.formulario.index("current")
+        self.lateral.marcar(i)
+        self.cabecalho.definir(i, self._cadernos.get(i))
         self._mostrar_envio()
 
     # ------------------------------------------------- envio para o memorial
@@ -300,13 +311,13 @@ class AppSapataCompleto(tk.Tk):
 
     def _mostrar_envio(self) -> None:
         etapa = self._etapa()
-        self.estado.envio(etapa, etapa is not None
-                          and self.resultado.enviados[etapa].get())
+        self.cabecalho.envio(etapa, etapa is not None
+                          and self.memorial.enviados[etapa].get())
 
     def _enviar_etapa(self) -> None:
         """Põe a etapa aberta no memorial, ou tira se ela já estiver lá."""
         etapa = self._etapa()
-        var = self.resultado.enviados[etapa]
+        var = self.memorial.enviados[etapa]
         var.set(not var.get())
         if not var.get():
             msg = f"{etapa}: retirado do memorial."
@@ -322,7 +333,6 @@ class AppSapataCompleto(tk.Tk):
         self._entrada_editada = True
         if self._resultado is not None:
             self._desatualizado = True
-            self.resultado.marcar_obsoleto()
             self.lateral.definir_situacao("alerta", "Desatualizado",
                                           "Os dados mudaram: F5")
             self.estado.situacao("alerta", "Desatualizado: os dados mudaram")
@@ -361,8 +371,8 @@ class AppSapataCompleto(tk.Tk):
         valores = {"Situação": "aprovada" if conferencia.aprovado(res)
                    else "reprovada",
                    "Dimensões": f"{res.a:.2f} × {res.b:.2f} × {res.h:.2f} m"}
-        valores |= {nome: tile.valor.cget("text")
-                    for nome, tile in self.resultado.tiles.items()}
+        valores |= {f"{x.grupo}, {x.nome}": x.valor
+                    for x in linhas_do_resumo(res, False)}
         valores |= {f"Barras {x.direcao}": f"{x.n_barras} Ø {x.phi_mm:g} c/ "
                                            f"{x.espacamento * 100:.0f} cm"
                     for x in res.armaduras}
@@ -404,8 +414,7 @@ class AppSapataCompleto(tk.Tk):
         return False
 
     def _mostrar_desenho(self, nome: str) -> None:
-        self.formulario.select(self.resultado)
-        self.resultado.abas.select(self.resultado.aba_desenhos)
+        self.formulario.select(self.visualizacao)
         self.visualizacao.select(self.visualizacao.ORDEM.index(nome))
 
     def _carregar_exemplo(self) -> None:
@@ -423,7 +432,6 @@ class AppSapataCompleto(tk.Tk):
         self.formulario.solo_colapsivel.set(False)
         self._invalidar_resultado(
             "Exemplo carregado — clique em Dimensionar sapata (F5).")
-        self.formulario.select(0)
         self._entrada_editada = False
 
     # -------------------------------------------------- pilarete de concreto
@@ -484,8 +492,6 @@ class AppSapataCompleto(tk.Tk):
             messagebox.showerror("Erro no cálculo",
                                  f"{type(erro).__name__}: {erro}")
             return
-        self.formulario.select(self.resultado)
-        self.update_idletasks()
         self._aplicar(sapata, casos, resultado)
 
     def _dimensionar(self, sapata: Sapata) -> ResultadoSapata:
@@ -520,8 +526,9 @@ class AppSapataCompleto(tk.Tk):
             self.formulario.registrar_resultado_automatico(resultado)
 
         self.visualizacao.atualizar(sapata, resultado, self._modelo)
-        self.resultado.atualizar(sapata, resultado, self._proveniencia_sigma_adm,
-                                 casos)
+        self.resultado.atualizar(resultado)
+        self.memorial.atualizar(sapata, resultado, self._modelo, casos,
+                                self._proveniencia_sigma_adm)
         self._desatualizado = False
         self._atualizar_status(sapata, resultado)
         self.estado.situacao("ok", f"Em dia com os dados "
@@ -567,8 +574,9 @@ class AppSapataCompleto(tk.Tk):
             projeto.salvar_projeto(caminho, pilar, solo, concreto, aco,
                                    cobrimento, casos, opcoes,
                                    self.formulario.criterios.fyk_arranque(),
-                                   [m for m, v in self.resultado.enviados.items()
-                                    if v.get()])
+                                   [m for m, v in self.memorial.enviados.items()
+                                    if v.get()],
+                                   self.memorial.opcoes())
         except ValueError as erro:
             messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
@@ -635,8 +643,9 @@ class AppSapataCompleto(tk.Tk):
 
         self._invalidar_resultado(
             "Projeto carregado — calcule (F5) para atualizar o resultado.")
-        for modulo, var in self.resultado.enviados.items():
+        for modulo, var in self.memorial.enviados.items():
             var.set(modulo in dados["memorial"])
+        self.memorial.repor_opcoes(dados["documento"])
         messagebox.showinfo(
             "Projeto aberto",
             f"Projeto carregado de:\n{caminho}\n\nRevise os campos e calcule "
@@ -672,6 +681,7 @@ class AppSapataCompleto(tk.Tk):
         self._cancelar_espera()
         self.estado.situacao("neutro", "Ainda não calculado")
         self.resultado.limpar(mensagem)
+        self.memorial.limpar(mensagem)
         self.visualizacao.limpar(mensagem)
         self.status_esquerda.configure(text=mensagem)
         self.status_direita.configure(text="")
@@ -912,30 +922,37 @@ class AppSapataCompleto(tk.Tk):
             return
         messagebox.showinfo("Excel exportado", f"Relatório salvo em:\n{caminho}")
 
-    # ---------------------------------------------------------------- pdf
+    # ----------------------------------------------------------- memorial
     def _exportar_pdf(self) -> None:
-        if self._resultado is None or self._sapata is None or self._modelo is None:
+        self._exportar_memorial("pdf")
+
+    def _exportar_word(self) -> None:
+        self._exportar_memorial("docx")
+
+    def _exportar_memorial(self, formato: str) -> None:
+        nome = {"pdf": "PDF", "docx": "Word"}[formato]
+        if self._resultado is None:
             messagebox.showinfo(
                 "Nada para exportar",
-                "Calcule a sapata (F5) antes de exportar o memorial em PDF.")
+                f"Calcule a sapata (F5) antes de exportar o memorial em {nome}.")
             return
         if not self._pode_exportar():
             return
+        memorial = self.memorial.pronto()
         caminho = filedialog.asksaveasfilename(
-            title="Salvar memorial em PDF", defaultextension=".pdf",
-            filetypes=[("PDF", "*.pdf")])
+            title=f"Salvar memorial em {nome}", defaultextension=f".{formato}",
+            initialfile=nome_de_arquivo(memorial.opcoes.identificacao),
+            filetypes=[(nome, f"*.{formato}")])
         if not caminho:
             return
         try:
-            gerar_memorial_pdf(
-                caminho, self._sapata, self._resultado, self._modelo,
-                proveniencia_sigma_adm=self._proveniencia_sigma_adm,
-                anexo=self.resultado.anexo_memorial())
+            conteudo = memorial.pdf() if formato == "pdf" else memorial.docx()
+            pathlib.Path(caminho).write_bytes(conteudo)
         except Exception as erro:   # noqa: BLE001 — mostra ao usuário, não trava
-            messagebox.showerror("Erro ao exportar PDF",
+            messagebox.showerror(f"Erro ao exportar {nome}",
                                  f"{type(erro).__name__}: {erro}")
             return
-        messagebox.showinfo("PDF exportado", f"Memorial salvo em:\n{caminho}")
+        messagebox.showinfo(f"{nome} exportado", f"Memorial salvo em:\n{caminho}")
 
 
 def main() -> None:

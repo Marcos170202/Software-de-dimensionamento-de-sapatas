@@ -80,13 +80,14 @@ def test_barras_sao_as_do_calculo_com_dobra_e_cobrimento():
     y = [b for b in p.barras if b.grupo == "Y"]
     assert (len(x), len(y)) == (9, 11)
     for b in x:
-        (xa, _, topo), (_, _, pe), _, (xb, _, _) = b.pontos
+        (xa, _, topo), (xb, _, _) = b.pontos[0], b.pontos[-1]
+        pe = min(z for *_, z in b.pontos)
         assert (xa, xb) == pytest.approx((-0.95, 0.95))
         assert topo - pe == pytest.approx(0.16)
         assert pe - 0.0125 / 2 == pytest.approx(p.z_base + 0.05)
     # A camada Y apoia na X, sem se atravessarem.
-    assert y[0].pontos[1][2] - x[0].pontos[1][2] == pytest.approx(
-        (0.0125 + 0.010) / 2)
+    fundo = [min(z for *_, z in b[0].pontos) for b in (x, y)]
+    assert fundo[1] - fundo[0] == pytest.approx((0.0125 + 0.010) / 2)
     assert {b.pontos[0][1] for b in x} >= {-0.75, 0.75}
 
 
@@ -153,8 +154,8 @@ def test_plano_de_corte_e_o_mesmo_no_3d_e_nos_dois_paineis(app):
     app.update()
     assert tracejado()
     assert v.aba_3d.visualizador.corte == [0.0, 0.6]
-    for painel in (v.aba_cortes, v.aba_3d.cortes):
-        assert painel._valores["X"].cget("text") == "0.60 m"
+    for painel in (v.aba_cortes, v.aba_3d):
+        assert painel.controle._valores["X"].cget("text") == "0.60 m"
     # Uma sapata menor traz o plano para dentro dela.
     v.planos.ajustar(1.0, 0.8)
     assert v.planos.y.get() == pytest.approx(0.4)
@@ -215,3 +216,100 @@ def test_perfil_usa_um_tom_por_camada_a_cada_desenho():
                 geo.CORES_SOLO["granular"][:2])
     finally:
         raiz.destroy()
+
+
+# --------------------------------------------------------------- armação em 3D
+def _armacao(app):
+    app._mostrar_desenho("armacao")
+    app.update()
+    return app.visualizacao.aba_armacao
+
+
+def test_armacao_mostra_cada_posicao_e_esconde_uma_a_uma(app):
+    pagina = _armacao(app)
+    cena, res = pagina.cena, app._resultado
+    n = {ar.direcao: ar.n_barras for ar in res.armaduras}
+
+    def quantas() -> dict[str, int]:
+        grupos = [b.grupo for b in cena._visiveis()]
+        return {g: grupos.count(g) for g in set(grupos)}
+
+    assert quantas() == {**n, "arranque": 4}
+    cena.alternar("Y", False)
+    assert quantas() == {"X": n["X"], "arranque": 4}
+    textos = [cena.canvas.itemcget(i, "text")
+              for i in cena.pool._textos[:cena.pool._i_txt]]
+    assert any(t.startswith("N1") for t in textos)
+    assert not any(t.startswith("N2") for t in textos)
+    comp = res.armaduras[0].comprimento_barra
+    assert f"direção X, C = {comp:.2f} m" in textos
+
+
+@pytest.mark.parametrize("tamanho", ["1240x700", "1360x860"])
+@pytest.mark.parametrize("separacao", [0.0, 1.0])
+def test_chamadas_da_armacao_cabem_e_nao_se_encostam(app, tamanho, separacao):
+    app.geometry(tamanho)
+    cena = _armacao(app).cena
+    c = cena.canvas
+    cena.separar(separacao)
+    for yaw in [k * math.pi / 6 + 0.05 for k in range(12)]:
+        cena.yaw = yaw
+        cena.enquadrar()
+        cena.desenhar()
+        caixas = [c.bbox(i) for i in cena.pool._textos[:cena.pool._i_txt]]
+        assert len(caixas) == 6
+        for i, k in enumerate(caixas):
+            assert k[0] >= 0 and k[1] >= 0
+            assert k[2] <= c.winfo_width() and k[3] <= c.winfo_height()
+            for o in caixas[:i]:
+                assert k[2] <= o[0] or o[2] <= k[0] or k[3] <= o[1] or o[3] <= k[1]
+
+
+def test_separar_so_afasta_as_camadas(app):
+    cena = _armacao(app).cena
+    base = {g: [b.pontos for b in cena._visiveis() if b.grupo == g] for g in "XY"}
+    cena.separar(1.0)
+    depois = {g: [b.pontos for b in cena._visiveis() if b.grupo == g] for g in "XY"}
+    assert depois["X"] == base["X"]
+    subidas = {round(q[2] - p[2], 9) for a, b in zip(base["Y"], depois["Y"],
+                                                     strict=True)
+               for p, q in zip(a, b, strict=True)}
+    assert len(subidas) == 1 and subidas.pop() > 0
+
+
+def test_recalcular_nao_tira_o_3d_do_lugar(app):
+    app._mostrar_desenho("modelo3d")
+    app.update()
+    cena = app.visualizacao.aba_3d.visualizador
+    cena.yaw, cena.dist = 0.4, cena.dist * 0.6
+    zoom = cena.dist / cena._justo[0]
+    app.formulario.v_G["N"].set("900")
+    assert app._atualizar_sozinho()
+    assert cena.yaw == 0.4
+    assert cena.dist / cena._justo[0] == pytest.approx(zoom)
+
+
+# --------------------------------------------------------------- pintor suave
+def test_pintor_suave_tem_meio_tom_na_borda_e_transparencia(app):
+    suave = pytest.importorskip("ui.completo.pintura_suave")
+    if suave.Image is None:
+        pytest.skip("sem Pillow")
+    pool = suave.PoolSuave(tk.Canvas(app, background="#ffffff"))
+    pool.iniciar()
+    pool.linha(0, 0, 40, 23, "#000000", 2)
+    tons = {p[0] for p in pool.imagem(40, 24, 3).getdata()}
+    assert {0, 255} <= tons and len(tons) > 6
+    pool.iniciar()
+    pool.poligono([0, 0, 40, 0, 40, 24, 0, 24], "#000000", alfa=0.5)
+    assert abs(pool.imagem(40, 24, 3).getpixel((20, 12))[0] - 127) <= 1
+
+
+def test_sem_pillow_os_desenhos_continuam(app, monkeypatch):
+    from ui.completo import pintura_suave
+    monkeypatch.setattr(pintura_suave, "Image", None)
+    from ui.completo.cena3d import CenaArmacao
+    canvas = tk.Canvas(app, width=600, height=400)
+    cena = CenaArmacao(canvas)
+    assert not cena.pool.suave
+    cena.definir_modelo(app._modelo)
+    assert len(canvas.find_all()) > 50

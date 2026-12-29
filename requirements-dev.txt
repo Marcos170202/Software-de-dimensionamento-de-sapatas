@@ -18,3 +18,7 @@ openpyxl>=3.1
 # em CI, não reproduzido localmente porque o ambiente de desenvolvimento já
 # tinha pyyaml instalado por outra dependência transitiva).
 pyyaml>=6.0
+
+# Desenhos com bordas suaves e transparência (ui/completo/pintura_suave.py).
+# Opcional: sem ela o programa abre e desenha com o canvas comum do Tk.
+pillow>=10.0

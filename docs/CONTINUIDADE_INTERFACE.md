@@ -112,6 +112,40 @@ Em 2026-12-29:
   `_quebrar_na_largura` em `resultado.py`. Ligar `wraplength` direto ao
   `<Configure>` já travou a janela num laço sem fim.
 
+### Organização das telas (2026-12-29, à noite)
+
+O Marcos achou bagunçadas as abas dentro de abas. O que vale agora, no lugar do
+que os itens acima dizem sobre abas e faixa:
+
+- **Uma estrutura só.** Barra lateral = módulo (Geometria, Cargas, Solo,
+  Armaduras, Resultados, Desenhos, Memorial, Critérios). `Cabecalho`, em
+  `moldura.py`, mostra o nome do módulo e as páginas dele, sempre no mesmo lugar.
+  Uma página trata de um assunto. Não criar `ttk.Notebook` com cabeçalho próprio:
+  usar o estilo `Principal.TNotebook` e registrar em `app._cadernos`.
+- **Opções à direita.** Nos desenhos, `pagina.Pagina` tem a coluna de opções com
+  largura fixa. Opção que não vale para a vista atual fica apagada, não some.
+- **Nada muda de lugar.** Calcular não troca de tela; aviso, veredito e
+  "desatualizado" não empurram o conteúdo (`test_nada_muda_de_lugar...`).
+  Recalcular mantém o giro e o zoom do 3D e a página do memorial.
+- A faixa do alto tem só o que vale para o programa todo. O aviso de escopo
+  amplo ficou no rodapé, sempre à vista. SPT e pilarete estão na etapa deles e
+  no menu Ferramentas.
+- **Armação 3D** (`cena3d.CenaArmacao`): barras com sombra de cilindro e dobra
+  em curva, concreto transparente, chamada em cada posição, camadas que se
+  afastam e o esquema de dobramento com as medidas do núcleo.
+- **`pintura_suave.py`**: bordas suaves e transparência, com Pillow. Sem Pillow
+  o programa abre e usa o canvas comum.
+
+### Memorial em PDF e Word (2026-12-29)
+
+Segue os memoriais que o Marcos já gera em outros programas. O caminho é
+`memorial_conteudo.montar` (blocos neutros de `documento.py`) →
+`memorial_folhas.diagramar` (folhas, usadas no PDF e na prévia) e
+`memorial_word.gerar_docx`. Nada disso importa `tkinter`. As contas escritas
+trazem os números do núcleo; `tests/test_memorial.py` refaz cada uma. Os dados do
+responsável ficam em `~/.sapata7/responsavel.json` e nunca no repositório, que é
+público.
+
 `ruleset.yaml` não foi alterado.
 
 ## O que falta
@@ -145,7 +179,7 @@ Em 2026-12-29:
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: 1030 passam, nenhuma falha. A falha antiga de
+`xvfb-run -a pytest tests/`: todos passam em 2026-12-29. A falha antiga de
 `tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
 `pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
 estão em `tests/test_ui_abas_numeradas.py`; os de índices, aço por elemento e

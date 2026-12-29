@@ -11,7 +11,7 @@ Eixos: x e y no plano, z para cima, com z = 0 no nível do terreno.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 Ponto = tuple[float, float, float]
 Poligono = list[Ponto]
@@ -141,6 +141,27 @@ class Barra:
     grupo: str          # "X", "Y" ou "arranque"
 
 
+RAIO_DOBRA = 3.0
+"""Raio da dobra no eixo da barra, em diâmetros: pino de 5 Ø (NBR 6118:2023,
+Tabela 9.1, CA-50 com Ø < 20 mm). Só para o desenho."""
+
+
+def com_dobras(barra: Barra, partes: int = 5) -> Barra:
+    """A mesma barra com as quinas em curva."""
+    pts = barra.pontos
+    saida = [pts[0]]
+    for a, v, b in zip(pts, pts[1:], pts[2:]):
+        la, lb = (sum((p[i] - v[i]) ** 2 for i in range(3)) ** 0.5 for p in (a, b))
+        r = min(RAIO_DOBRA * barra.phi, 0.8 * la, 0.8 * lb)
+        p, q = (tuple(v[i] + (e[i] - v[i]) * r / m for i in range(3))
+                for e, m in ((a, la), (b, lb)))
+        for k in range(partes + 1):
+            t = k / partes
+            saida.append(tuple((1 - t) ** 2 * p[i] + 2 * t * (1 - t) * v[i]
+                               + t * t * q[i] for i in range(3)))
+    return replace(barra, pontos=(*saida, pts[-1]))
+
+
 class Peca:
     """Tudo o que se desenha de um modelo calculado."""
 
@@ -160,7 +181,7 @@ class Peca:
         self.pilar = tronco(m["ap"], m["bp"], self.z_topo, m["ap"], m["bp"],
                             self.z_pilar, misturar(COR_CONCRETO, "#7C8684", 0.35),
                             "pilar")
-        self.barras = self._barras()
+        self.barras = [com_dobras(b) for b in self._barras()]
         self.camadas = self._camadas()
 
     def _camadas(self) -> list[dict]:
@@ -249,25 +270,3 @@ class Peca:
             itens.append((CORES_ARMADURA["arranque"],
                           f"Arranques Ø {self.m['phi_arranque_mm']:g}"))
         return itens
-
-
-def legenda_no_rodape(itens: Sequence[tuple[str, str]], largura: float,
-                      altura: float, escrever, quadrado, medir) -> float:
-    """Legenda em linhas, encostada embaixo. Devolve a altura que ocupou."""
-    linhas: list[list[tuple[str, str, float]]] = [[]]
-    x = 0.0
-    for cor, texto in itens:
-        w = medir(texto) + 34
-        if linhas[-1] and x + w > largura - 20:
-            linhas.append([])
-            x = 0.0
-        linhas[-1].append((cor, texto, w))
-        x += w
-    total = 17 * len(linhas) + 8
-    for i, linha in enumerate(linhas):
-        x, y = 12.0, altura - total + 17 * i + 10
-        for cor, texto, w in linha:
-            quadrado(x, y - 5, x + 10, y + 5, cor)
-            escrever(x + 15, y, texto)
-            x += w
-    return total

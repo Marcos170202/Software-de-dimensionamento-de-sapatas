@@ -47,6 +47,7 @@ FONTE = ("Segoe UI", 9)
 FONTE_TITULO = ("Segoe UI Semibold", 14)
 FONTE_SUBTITULO = ("Segoe UI", 9)
 FONTE_SECAO = ("Segoe UI Semibold", 9)
+FONTE_MODULO = ("Segoe UI Semibold", 13)
 FONTE_PEQUENA = ("Segoe UI", 8)
 FONTE_MONO = ("Consolas", 9)
 
@@ -91,6 +92,9 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     # Botões das barras de desenho: largura do próprio texto (o 'clam' impõe um
     # mínimo de 11 caracteres), para a barra caber na janela mínima.
     style.configure("Barra.TButton", width=-5, padding=(8, 4))
+    style.configure("TMenubutton", background=FUNDO_CAMPO, foreground=TEXTO,
+                    bordercolor=BORDA, arrowcolor=DESTAQUE, padding=(8, 4))
+    style.map("TMenubutton", background=[("active", PETROLEO_FUNDO)])
     style.configure("Acento.TButton", background=DESTAQUE, foreground="#ffffff",
                      bordercolor=DESTAQUE, padding=(10, 5), font=FONTE_SECAO)
     style.map("Acento.TButton", background=[("active", PETROLEO_ESCURO)])
@@ -116,19 +120,30 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
                       lightcolor=[("active", PETROLEO)],
                       darkcolor=[("active", PETROLEO)])
 
-    # Faixa de ferramentas
+    # Faixa de comandos
     style.configure("Faixa.TFrame", background=FUNDO)
-    style.configure("Grupo.TLabel", background=FUNDO, foreground=TEXTO_FRACO,
-                    font=("Segoe UI", 7))
+    style.configure("Faixa.TCheckbutton", background=FUNDO)
+    style.map("Faixa.TCheckbutton", background=[("active", FUNDO)])
     for estilo, fundo, ativo in (("Faixa.TButton", FUNDO, OURO_CLARO),
                                  ("FaixaOuro.TButton", OURO, OURO_ESCURO)):
         style.configure(estilo, background=fundo, foreground=PETROLEO_ESCURO,
                         bordercolor=fundo, lightcolor=fundo, darkcolor=fundo,
-                        relief="flat", padding=(6, 4), font=FONTE_PEQUENA,
-                        width=0)
+                        relief="flat", padding=(8, 4), width=0)
         style.map(estilo, background=[("active", ativo)],
                   bordercolor=[("active", ativo)], lightcolor=[("active", ativo)],
                   darkcolor=[("active", ativo)])
+
+    # Páginas do módulo aberto
+    for estilo, cor in (("Pagina.TButton", TEXTO_FRACO),
+                        ("PaginaAtiva.TButton", PETROLEO)):
+        style.configure(estilo, background=FUNDO_PAINEL, foreground=cor,
+                        bordercolor=FUNDO_PAINEL, lightcolor=FUNDO_PAINEL,
+                        darkcolor=FUNDO_PAINEL, relief="flat", width=0,
+                        padding=(10, 6), font=FONTE_SECAO)
+        style.map(estilo, background=[("active", PETROLEO_FUNDO)],
+                  bordercolor=[("active", PETROLEO_FUNDO)],
+                  lightcolor=[("active", PETROLEO_FUNDO)],
+                  darkcolor=[("active", PETROLEO_FUNDO)])
 
     style.configure("TNotebook", background=FUNDO, bordercolor=BORDA)
     style.configure("TNotebook.Tab", background=FUNDO_PAINEL, foreground=TEXTO_FRACO,

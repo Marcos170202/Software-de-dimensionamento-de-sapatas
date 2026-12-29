@@ -12,12 +12,15 @@ import pytest
 pytest.importorskip("tkinter")
 
 from ui.completo import app as modulo_app
-from ui.completo import projeto
+from ui.completo import memorial_opcoes, projeto
+from ui.completo.folhas import Texto
 
 
 @pytest.fixture
-def app(monkeypatch):
+def app(monkeypatch, tmp_path):
     monkeypatch.setattr(modulo_app, "ESPERA_MS", 40)
+    monkeypatch.setattr(memorial_opcoes, "ARQUIVO_DO_PROFISSIONAL",
+                        tmp_path / "responsavel.json")
     try:
         janela = modulo_app.AppSapataCompleto()
     except tk.TclError:
@@ -37,7 +40,11 @@ def _esperar(app, segundos: float = 0.6) -> None:
 
 
 def _memorial(app) -> str:
-    return app.resultado.texto_memorial.get("1.0", "end")
+    """O texto das folhas que a prévia mostra."""
+    folhas = app.memorial.memorial.folhas.paginas
+    return "\n".join("".join(t.texto for t in i.trechos) for f in folhas
+                     for i in f.itens if isinstance(i, Texto)).replace(
+        "\u00a0", " ")
 
 
 # ------------------------------------------------------------------ atualização
@@ -56,7 +63,7 @@ def test_mudar_um_dado_atualiza_tudo_sem_trocar_de_tela(app):
     # Cabeçalho, memorial, 3D e cortes são todos do mesmo cálculo.
     medida = f"{novo.a:.2f}"
     assert medida in app.resultado.dims.cget("text")
-    assert f"a (direção X) ....... {medida} m" in _memorial(app)
+    assert medida.replace(".", ",") + " m" in _memorial(app)
     v = app.visualizacao
     assert v.aba_3d.visualizador.peca.a == novo.a
     assert v.aba_cortes.desenhos["X"].peca.a == novo.a
@@ -133,62 +140,123 @@ def test_nunca_exporta_resultado_vencido(app, metodo):
 def test_cada_etapa_vai_para_o_memorial_e_acompanha_os_dados(app):
     app._calcular()
     inteiro = _memorial(app)
-    assert "ANEXO" not in inteiro
+    assert "Anexo" not in inteiro
     for i in range(5):
         app.formulario.select(i)
         app.update()
-        app.estado.botao_enviar.invoke()
+        app.cabecalho.botao_enviar.invoke()
     texto = _memorial(app)
-    for titulo in ("A1. GEOMETRIA", "A2. CARGAS", "A3. SOLO", "A4. ARMADURAS",
-                   "A5. RESULTADOS"):
-        assert titulo in texto
-    # O memorial do núcleo continua inteiro na frente do anexo.
-    assert texto.startswith(inteiro.rstrip())
-    assert all(c.nome[:25] in texto for c in app._sapata.combinacoes)
+    for letra, titulo in zip("ABCDE", ("Geometria", "Cargas", "Solo", "Armaduras",
+                                       "Resultados")):
+        assert f"Anexo {letra}  {titulo}" in texto
+    # Os capítulos continuam os mesmos na frente dos anexos.
+    documento = app.memorial.memorial.documento
+    assert len(documento.capitulos) == 11
+    combinacoes = sum(len(b.linhas) for b in documento.anexos[1].blocos
+                      if getattr(b, "legenda", "").startswith("Combinações"))
+    assert combinacoes == len(app._sapata.combinacoes)
     app.formulario.v_G["N"].set("987")
     _esperar(app)
-    assert "987.0" in _memorial(app).split("A2. CARGAS")[1]
+    assert "987,0" in _memorial(app).split("ANEXO B  CARGAS")[1]
     app.formulario.select(1)
     app.update()
-    assert "✓ Cargas" in app.estado.botao_enviar.cget("text")
-    app.estado.botao_enviar.invoke()
+    assert "✓ No memorial" in app.cabecalho.botao_enviar.cget("text")
+    app.cabecalho.botao_enviar.invoke()
     assert "CARGAS" not in _memorial(app)
-    assert not app.resultado.enviados["Cargas"].get()
+    assert "Anexo D  Resultados" in _memorial(app)
+    assert not app.memorial.enviados["Cargas"].get()
 
 
 def test_criterios_nao_tem_botao_de_envio(app):
-    app.formulario.select(5)
+    app.formulario.select(7)
     app.update()
-    assert not app.estado.botao_enviar.winfo_ismapped()
+    assert not app.cabecalho.botao_enviar.winfo_ismapped()
     app.formulario.select(0)
     app.update()
-    assert app.estado.botao_enviar.winfo_ismapped()
+    assert app.cabecalho.botao_enviar.winfo_ismapped()
+
+
+@pytest.mark.parametrize("formato", ["pdf", "docx"])
+def test_exportar_sugere_nome_e_grava_o_que_a_previa_mostra(app, tmp_path,
+                                                            formato):
+    app._exportar_memorial(formato)
+    app.caixas.showinfo.assert_called_once()       # ainda não calculado
+    app._calcular()
+    app.memorial.campos["elemento"].set("S1")
+    destino = tmp_path / f"m.{formato}"
+    with mock.patch.object(modulo_app.filedialog, "asksaveasfilename",
+                           return_value=str(destino)) as salvar:
+        app._exportar_memorial(formato)
+    assert salvar.call_args.kwargs["initialfile"] == "Memorial de cálculo - S1"
+    assert destino.read_bytes()[:4] == {"pdf": b"%PDF", "docx": b"PK\3\4"}[formato]
+    app.caixas.showerror.assert_not_called()
+
+
+def test_identificacao_entra_no_memorial_e_fica_guardada(app):
+    app._calcular()
+    painel = app.memorial
+    assert "10 campos" in painel.lbl_falta.cget("text")
+    painel.campos["obra"].set("Residência")
+    painel.campos["responsavel"].set("Fulano de Tal")
+    painel._guardar()
+    # Quem exporta logo depois de digitar leva o que digitou.
+    assert painel.pronto().opcoes.identificacao.obra == "Residência"
+    assert "Residência" in _memorial(app) and "Fulano de Tal" in _memorial(app)
+    assert "8 campos" in painel.lbl_falta.cget("text")
+    guardado = memorial_opcoes.ARQUIVO_DO_PROFISSIONAL.read_text(encoding="utf-8")
+    assert "Fulano de Tal" in guardado and "Residência" not in guardado
+
+
+def test_previa_desenha_so_a_folha_a_vista_e_guarda_o_lugar(app):
+    app._calcular()
+    app.formulario.select(app.memorial)
+    app.update()
+    previa = app.memorial.previa
+    total = len(previa.folhas.paginas)
+    assert 0 in previa._prontas and len(previa._prontas) < total
+    previa.ir_para(4)
+    app.update()
+    assert "Página 4 de" in app.memorial.lbl_pagina.cget("text")
+    app.memorial.capitulos["recalques"].set(False)
+    app.memorial.refazer()
+    app.update()
+    assert "Página 4 de" in app.memorial.lbl_pagina.cget("text")
+    assert "RECALQUES" not in _memorial(app)
+    app.memorial.limpar("vazio")
+    app.update()
+    assert not previa._posicoes
 
 
 def test_pdf_leva_as_etapas_enviadas(app, tmp_path):
     pymupdf = pytest.importorskip("pymupdf")
     app._calcular()
-    app.resultado.enviados["Solo"].set(True)
+    app.memorial.enviados["Solo"].set(True)
     pdf = str(tmp_path / "m.pdf")
     with mock.patch.object(modulo_app.filedialog, "asksaveasfilename",
                            return_value=pdf):
         app._exportar_pdf()
     texto = "".join(p.get_text() for p in pymupdf.open(pdf))
-    assert "A1. SOLO" in texto and "Areia compacta" in texto
+    assert "ANEXO A  SOLO" in texto and "Areia compacta" in texto
 
 
 def test_projeto_guarda_as_etapas_enviadas(app, tmp_path):
     arq = str(tmp_path / "p.s7proj")
-    app.resultado.enviados["Cargas"].set(True)
+    app.memorial.enviados["Cargas"].set(True)
+    app.memorial.campos["obra"].set("Obra guardada")
+    app.memorial.capitulos["bielas"].set(False)
     with mock.patch.object(modulo_app.filedialog, "asksaveasfilename",
                            return_value=arq):
         app._salvar_projeto()
-    app.resultado.enviados["Cargas"].set(False)
-    app.resultado.enviados["Solo"].set(True)
+    app.memorial.enviados["Cargas"].set(False)
+    app.memorial.enviados["Solo"].set(True)
+    app.memorial.campos["obra"].set("Outra")
+    app.memorial.capitulos["bielas"].set(True)
     with mock.patch.object(modulo_app.filedialog, "askopenfilename",
                            return_value=arq):
         app._abrir_projeto()
-    assert [m for m, v in app.resultado.enviados.items() if v.get()] == ["Cargas"]
+    assert [m for m, v in app.memorial.enviados.items() if v.get()] == ["Cargas"]
+    assert app.memorial.identificacao.obra == "Obra guardada"
+    assert app.memorial.opcoes().retirados == {"bielas"}
     import json
     import pathlib
     dados = json.loads(pathlib.Path(arq).read_text(encoding="utf-8"))
@@ -231,15 +299,17 @@ def test_verificacoes_cabem_na_janela_minima(app, todas):
     app.geometry("1240x700")
     app._calcular()
     r = app.resultado
-    r.abas.select(2)
+    app.formulario.select(r)
     r.v_todas.set(todas)
     r._mudar_combinacoes()
     app.update()
-    fundo = r._aba_verificacoes.winfo_rooty() + r._aba_verificacoes.winfo_height()
-    for arv in (r.tab_tensoes, r.tab_estabilidade, r.tab_puncao):
+    fundo = r.winfo_rooty() + r.winfo_height()
+    for pagina, arv in ((1, r.tab_tensoes), (1, r.tab_estabilidade),
+                        (2, r.tab_puncao)):
+        r.abas.select(pagina)
+        app.update()
         colunas = arv["columns"] if todas else arv["displaycolumns"]
         assert sum(arv.column(c, "width") for c in colunas) <= arv.winfo_width()
         assert arv.winfo_rooty() + arv.winfo_height() <= fundo
-    if not todas:       # todas as linhas à vista, sem rolar
-        for arv in (r.tab_tensoes, r.tab_estabilidade, r.tab_puncao):
+        if not todas:       # todas as linhas à vista, sem rolar
             assert all(arv.bbox(i) for i in arv.get_children())

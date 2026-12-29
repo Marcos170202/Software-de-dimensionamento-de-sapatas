@@ -121,6 +121,7 @@ from calc_core.sapata_isolada.sapata import (
 # X/Xvfb."""
 from .envio_memorial import MODULOS
 from .formulario import MODELOS_ARMADURA, MODELOS_REACAO
+from .memorial_opcoes import OpcoesMemorial
 
 FORMATO = "sapata7-projeto"
 VERSAO = 1
@@ -676,7 +677,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
                    aco: Aco, cobrimento: float, casos: list,
                    opcoes: OpcoesProjeto,
                    fyk_arranque: float | None = None,
-                   memorial: list[str] | None = None) -> None:
+                   memorial: list[str] | None = None,
+                   documento: OpcoesMemorial | None = None) -> None:
     """Salva o estado do formulário num arquivo `.s7proj` (JSON com cabeçalho).
 
     Não salva `ResultadoSapata` — só os dados de entrada. `cobrimento` é
@@ -698,6 +700,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
         dados["fyk_arranque"] = fyk_arranque
     if memorial:                      # etapas enviadas para o memorial
         dados["memorial"] = memorial
+    if documento is not None:         # identificação e capítulos do memorial
+        dados["documento"] = documento.para_dict()
     # Escreve num arquivo TEMPORÁRIO no mesmo diretório e troca com
     # `os.replace` (atômico no mesmo sistema de arquivos) em vez de abrir o
     # destino direto em "w": se `json.dump` falhar no meio (disco cheio,
@@ -816,10 +820,15 @@ def carregar_projeto(caminho) -> dict:
         raise ValueError(
             f"{contexto_arquivo}.memorial: esperada uma lista com etapas entre "
             f"{', '.join(MODULOS)}; recebido {memorial!r}.")
+    try:
+        documento = OpcoesMemorial.de_dict(dados.get("documento", {}))
+    except ValueError as erro:
+        raise ValueError(f"{contexto_arquivo}.{erro}") from erro
 
     return {"pilar": pilar, "solo": solo, "concreto": concreto, "aco": aco,
             "cobrimento": cobrimento, "casos": casos, "opcoes": opcoes,
-            "fyk_arranque": fyk_arranque, "memorial": memorial}
+            "fyk_arranque": fyk_arranque, "memorial": memorial,
+            "documento": documento}
 
 
 # --------------------------------------------------------------------------- #

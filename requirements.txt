@@ -12,3 +12,7 @@ pyinstaller>=6.0
 # Excel). NÃO é dependência de calc_core/ nem de ui/app_desktop.py: o .exe
 # mínimo (Sapata7.exe) não cresce por causa disto, só Sapata7Completo.exe.
 openpyxl>=3.1
+
+# Desenhos com bordas suaves e transparência (ui/completo/pintura_suave.py).
+# Opcional: sem ela o programa abre e desenha com o canvas comum do Tk.
+pillow>=10.0

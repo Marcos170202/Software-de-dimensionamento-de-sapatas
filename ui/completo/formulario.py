@@ -37,6 +37,7 @@ from . import tema
 from .criterios import MESMO_ACO, PainelCriterios
 from .dialogo_sigma_adm import AVISO_GAMMA_EFETIVO, DialogoSigmaAdm
 from .esquemas import desenhar_esforcos, desenhar_geometria, desenhar_terreno
+from .pintura_suave import suavizar_canvas
 from .simbolos import com_simbolos, rotular
 
 TIPOS_SUBSTRATO = [t.value for t in TipoSubstrato]
@@ -266,10 +267,9 @@ class PainelEntrada(ttk.Notebook):
 
     # ------------------------------------------------------------- estrutura
     def _montar_abas(self) -> None:
-        geometria = self._pagina("1. Geometria e materiais", 3)
+        geometria = self._pagina("1. Geometria", 2)
         self._secao_pilar(geometria, 0, 0)
-        self._secao_materiais(geometria, 0, 1)
-        self._secao_geometria(geometria, 0, 2)
+        self._secao_geometria(geometria, 0, 1)
         self._secao_croqui(geometria, 1)
         geometria.rowconfigure(1, weight=1)
 
@@ -285,7 +285,7 @@ class PainelEntrada(ttk.Notebook):
         solo.columnconfigure(0, weight=21, uniform="secoes")
         solo.columnconfigure(1, weight=20, uniform="secoes")
 
-        armaduras = self._pagina("4. Armaduras e modelo", 1)
+        armaduras = self._pagina("4. Armaduras", 1)
         self._secao_armaduras(armaduras, 0)
         self._secao_opcoes(armaduras, 1)
 
@@ -442,38 +442,14 @@ class PainelEntrada(ttk.Notebook):
         self.winfo_toplevel()._abrir_janela_pilarete()
 
     # -------------------------------------------------------------- materiais
-    def _secao_materiais(self, pai: ttk.Frame, row: int, col: int) -> None:
-        """Só leitura: os materiais são escolhidos na etapa Critérios."""
-        f = ttk.LabelFrame(pai, text="Materiais")
-        f.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
-        self.lbl_calculo = rotular(f, dinamico=True, style="Painel.TLabel")
-        self.lbl_calculo.pack(anchor="w", padx=10, pady=(6, 8))
-        ttk.Button(f, text="Alterar em Critérios",
-                   command=self._abrir_materiais).pack(anchor="w", padx=8,
-                                                       pady=(0, 8))
-
-    def _abrir_materiais(self) -> None:
-        self.criterios.abas.select(0)
-        self.select(self.index("end") - 1)
-
     def _atualizar_resistencias(self, *_args) -> None:
         """Mostra os valores que o núcleo devolve com os critérios atuais."""
         try:
-            concreto, aco, cobrimento = self.ler_materiais()
-        except ValueError as erro:
+            concreto, aco, _ = self.ler_materiais()
+        except ValueError:
             self.criterios.mostrar_materiais(None, None)
-            self.lbl_calculo.configure(text=f"Dados incompletos.\n{erro}",
-                                       wraplength=280)
             return
         self.criterios.mostrar_materiais(concreto, aco)
-        arranque = self.criterios.fyk_arranque()
-        self.lbl_calculo.configure(wraplength=0, text=(
-            f"Concreto C{concreto.fck:g}, {concreto.agregado}\n"
-            f"f_cd = {concreto.fcd:.1f} MPa (γ_c = {concreto.gamma_c:g})\n"
-            f"Aço {aco.categoria}\n"
-            f"f_yd = {aco.fyd:.1f} MPa (γ_s = {aco.gamma_s:g})\n"
-            f"Arranques: {'mesmo aço' if arranque is None else f'CA-{arranque / 10:g}'}\n"
-            f"Cobrimento c_nom = {cobrimento * 100:g} cm"))
 
     # ------------------------------------------------------------------ ações
     def _secao_acoes(self, pai: ttk.Frame, row: int) -> None:
@@ -538,8 +514,8 @@ class PainelEntrada(ttk.Notebook):
     def _secao_croqui(self, pai: ttk.Frame, row: int) -> None:
         f = ttk.LabelFrame(pai, text="Croqui (o que foi digitado)")
         f.grid(row=row, column=0, columnspan=3, sticky="nsew", padx=8, pady=8)
-        self.croqui = com_simbolos(tk.Canvas(f, bg=tema.FUNDO_CAMPO, height=270,
-                                highlightthickness=0))
+        self.croqui = suavizar_canvas(com_simbolos(tk.Canvas(
+            f, bg=tema.FUNDO_CAMPO, height=270, highlightthickness=0)))
         self.croqui.pack(fill="both", expand=True, padx=8, pady=8)
         self.croqui.bind("<Configure>", self._desenhar_croqui)
         for var in (self.v_ap, self.v_bp, self.v_geo_a, self.v_geo_b,

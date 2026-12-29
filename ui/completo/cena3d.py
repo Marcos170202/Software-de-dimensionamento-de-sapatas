@@ -19,6 +19,7 @@ from calc_core.sapata_isolada.visual3d import Visualizador3D
 
 from . import tema
 from .peca import (
+    COR_CONCRETO,
     COR_CONTORNO,
     CORES_ARMADURA,
     SOBRA_ARRANQUE,
@@ -28,17 +29,21 @@ from .peca import (
     Solido,
     aparar,
     cortar,
-    legenda_no_rodape,
     misturar,
     normal,
     secao,
     tronco,
 )
+from .pintura_suave import pool_de
 
 LUZ = (-0.45, -0.62, 0.64)
 FONTE_COTA = ("Segoe UI Semibold", 9)
-FONTE_LEGENDA = ("Segoe UI", 8)
 PITCH_PLANTA = 1.4
+LUZ_TELA = (-0.45, -0.89)
+# (largura e deslocamento em fração da bitola, cor misturada, quanto dela)
+FAIXAS_BARRA = ((None, 0.0, "#10191A", 0.62), (1.0, 0.0, "#10191A", 0.28),
+                (0.74, 0.11, "#10191A", 0.0), (0.42, 0.19, "#ffffff", 0.30),
+                (0.15, 0.25, "#ffffff", 0.74))
 ISO = (-0.72, 0.50)
 AFASTAMENTO = 0.12       # das cotas ao bloco, em fração do lado maior
 PASSO_BARRA = 0.14      # comprimento de cada trecho, para ordenar por distância
@@ -50,9 +55,9 @@ class Cena3D(Visualizador3D):
         self.corte = [0.0, 0.0]     # x do plano do corte Y, y do plano do corte X
         self._em_ponta: list[Barra] = []
         self.vista_de_corte = ""    # "X" ou "Y": tira toda a metade da frente
-        self._medidor = tkfont.Font(root=canvas, font=FONTE_LEGENDA)
         self._medidor_cota = tkfont.Font(root=canvas, font=FONTE_COTA)
         super().__init__(canvas)
+        self.pool = pool_de(canvas)
         self.opcoes["concreto"] = True
         self.yaw, self.pitch = ISO
         canvas.bind("<B1-Motion>", self._largar_vista_de_corte, add="+")
@@ -83,7 +88,7 @@ class Cena3D(Visualizador3D):
         d = fundo * cp - z * sp + self.dist
         f = self.focal / max(d, 0.08)
         return (largura / 2 + (x * cy - y * sy) * f,
-                (altura - self._rodape) / 2 - (fundo * sp + z * cp) * f, d)
+                altura / 2 - (fundo * sp + z * cp) * f, d)
 
     def _olho(self) -> Ponto:
         cy, sy, cp, sp = self._eixos()
@@ -95,8 +100,6 @@ class Cena3D(Visualizador3D):
         _, sy, _, _ = self._eixos()
         return (1 if sy <= 0 else -1), (-1 if math.cos(self.yaw) >= 0 else 1)
 
-    _rodape = 0.0
-
     # ----------------------------------------------------------- dimensões
     def _bloco(self) -> tuple[float, float, float]:
         """Meias larguras e fundo do bloco desenhado."""
@@ -107,16 +110,13 @@ class Cena3D(Visualizador3D):
         return (p.a / 2 + folga, p.b / 2 + folga,
                 p.z_base - 0.30 * min(p.a, p.b))
 
-    def enquadrar(self) -> None:
-        if not self.peca:
-            return
-        largura, altura = self._dim()
-        self.focal = min(largura, altura) * 3.2
+    _lados = 190        # largura reservada para os textos dos dois lados
+
+    def _cantos(self) -> list[Ponto]:
+        """Pontos que têm de caber na tela."""
         ex, ey, zf = self._bloco()
         o = AFASTAMENTO * max(self.peca.a, self.peca.b)
         zt = self.peca.z_pilar + SOBRA_ARRANQUE
-        self.alvo = [0.0, 0.0, (zf + zt) / 2]
-        self.dist = 6.0 * max(ex, ey, zt - zf)
         sx, sy = self._frente()
         alto = 0.0 if self.opcoes["solo"] else self.peca.z_aba
         cantos = [(i * ex, j * ey, z) for i in (-1, 1) for j in (-1, 1)
@@ -126,32 +126,51 @@ class Cena3D(Visualizador3D):
             cantos += [(sx * (ex + o), k * self.peca.b / 2, zf) for k in (-1, 1)]
             cantos += [(k * (ex + o), -k * sx * sy * ey, z)
                        for k in (-1, 1) for z in (zf, alto)]
-        util = max(altura - self._rodape - 44, 60)
+        return cantos
+
+    def enquadrar(self) -> None:
+        if not self.peca:
+            return
+        largura, altura = self._dim()
+        self.focal = min(largura, altura) * 3.2
+        cantos = self._cantos()
+        zs = [p[2] for p in cantos]
+        self.alvo = [0.0, 0.0, (min(zs) + max(zs)) / 2]
+        self.dist = 6.0 * max(max(map(abs, p)) for p in cantos)
+        util = max(altura - 44, 60)
         cy, sy, cp, _ = self._eixos()
         for _ in range(6):
             pr = [self.projetar(c) for c in cantos]
             xs, ys = [p[0] for p in pr], [p[1] for p in pr]
             k = self.dist / self.focal
             dx = ((min(xs) + max(xs)) - largura) / 2 * k
-            dy = ((altura - self._rodape) - (min(ys) + max(ys))) / 2 * k
+            dy = (altura - (min(ys) + max(ys))) / 2 * k
             self.alvo[0] += dx * cy
             self.alvo[1] -= dx * sy
             if cp > 0.3:
                 self.alvo[2] += dy / cp
-            # Dos lados ficam os textos das cotas verticais.
-            self.dist *= max((max(xs) - min(xs)) / max(largura - 190, 60),
+            self.dist *= max((max(xs) - min(xs)) / max(largura - self._lados, 60),
                              (max(ys) - min(ys)) / util)
+        self._justo = self.dist, list(self.alvo)
 
     # ------------------------------------------------------------- pintura
     def construir(self) -> None:
         """A cena é montada ao desenhar: depende da câmera e do corte."""
 
     def definir_modelo(self, m: dict) -> None:
-        self.modelo, self.peca = m, Peca(m)
+        antes = (self.dist / self._justo[0],
+                 [a - b for a, b in zip(self.alvo, self._justo[1], strict=True)]
+                 ) if self.peca else None
+        self.modelo, self.peca = m, self._montar_peca(m)
         self._ajustar_corte()
-        self.desenhar()
         self.enquadrar()
+        if antes:           # dado novo não tira o usuário do ponto em que olhava
+            self.dist *= antes[0]
+            self.alvo = [a + b for a, b in zip(self.alvo, antes[1], strict=True)]
         self.desenhar()
+
+    def _montar_peca(self, m: dict) -> Peca:
+        return Peca(m)
 
     def _ajustar_corte(self) -> None:
         for i, lado in enumerate((self.peca.a, self.peca.b)):
@@ -182,7 +201,6 @@ class Cena3D(Visualizador3D):
             super().desenhar()
             return
         self.pool.iniciar()
-        self._legenda()
         sx, sy = self._frente()
         cx, cy = self.corte
         so_x = self.vista_de_corte == "Y"      # corte Y: some a metade de cá em x
@@ -309,16 +327,7 @@ class Cena3D(Visualizador3D):
                 for t in _fatiar(linha, passo):
                     pr = [self.projetar(p) for p in t]
                     trechos.append((sum(p[2] for p in pr) / len(pr), pr, barra))
-        trechos.sort(key=lambda t: -t[0])
-        for d, pr, barra in trechos:
-            cor = CORES_ARMADURA[barra.grupo]
-            w = max(3.0, barra.phi * self.focal / max(d, 0.1))
-            pontos = [v for p in pr for v in p[:2]]
-            self._tubo(pontos, misturar(cor, "#10191A", 0.55), w + 1.4)
-            self._tubo(pontos, cor, w)
-            k = w * 0.22
-            self._tubo([v - k for v in pontos], misturar(cor, "#ffffff", 0.62),
-                       max(1.0, w * 0.28))
+        self._pintar_barras(trechos)
         for barra in self._em_ponta:        # de topo, um círculo
             x, y, d = self.projetar(barra.pontos[0])
             r = max(4.0, barra.phi * self.focal / d / 2)
@@ -329,8 +338,25 @@ class Cena3D(Visualizador3D):
                 CORES_ARMADURA[barra.grupo], "#3B2C08")
         self._em_ponta.clear()
 
-    def _tubo(self, pontos: list[float], cor: str, largura: float) -> None:
-        self.pool.polilinha(pontos, cor, largura)
+    def _pintar_barras(self, trechos) -> None:
+        """Do fundo para a frente, cada barra com sombra e brilho de cilindro:
+        faixas cada vez mais claras e estreitas, puxadas para o lado da luz."""
+        linha = self.pool.polilinha
+        for d, pr, barra in sorted(trechos, key=lambda t: -t[0]):
+            cor = CORES_ARMADURA[barra.grupo]
+            w = max(3.0, barra.phi * self.focal / max(d, 0.1))
+            pontos = [v for p in pr for v in p[:2]]
+            dx, dy = pontos[-2] - pontos[0], pontos[-1] - pontos[1]
+            m = math.hypot(dx, dy) or 1.0
+            nx, ny = -dy / m, dx / m
+            if nx * LUZ_TELA[0] + ny * LUZ_TELA[1] < 0:
+                nx, ny = -nx, -ny
+            for parte, puxa, outra, tom in FAIXAS_BARRA:
+                k = w * puxa
+                linha([v + k * (ny if i % 2 else nx) for i, v in enumerate(pontos)]
+                      if puxa else pontos,
+                      misturar(cor, outra, tom),
+                      w + 1.3 if parte is None else max(w * parte, 0.7))
 
     # ---------------------------------------------------------------- cotas
     def _cotas_limpas(self, sx: int, sy: int) -> None:
@@ -381,18 +407,6 @@ class Cena3D(Visualizador3D):
                 + abs(ny) * 7 + 6)
         self.pool.texto(s[0] + nx * dist, s[1] + ny * dist, texto, cor, FONTE_COTA)
 
-    def _legenda(self) -> None:
-        largura, altura = self._dim()
-        itens = self.peca.legenda() if self.opcoes["solo"] else (
-            self.peca.legenda_barras())
-        self._rodape = legenda_no_rodape(
-            itens, largura, altura,
-            lambda x, y, t: self.pool.texto(x, y, t, tema.TEXTO, FONTE_LEGENDA,
-                                            "w"),
-            lambda x0, y0, x1, y1, cor: self.pool.poligono(
-                [x0, y0, x1, y0, x1, y1, x0, y1], cor, COR_CONTORNO),
-            self._medidor.measure)
-
 
 def _dentro(barra: Barra, regiao) -> list[list[Ponto]]:
     """Trechos contínuos da barra dentro da região aberta pelo corte."""
@@ -439,3 +453,139 @@ def _fatiar(linha: list[Ponto], tamanho: float) -> list[list[Ponto]]:
     if len(atual) > 1:
         saida.append(atual)
     return saida
+
+
+ALTURA_PILAR = 0.45         # do pilar mostrado na cena da armação, em metros
+CORPO, MIUDO = ("Segoe UI Semibold", 10), ("Segoe UI", 9)
+
+
+class CenaArmacao(Cena3D):
+    """Só o aço, com o concreto em vidro. Cada posição tem a sua chamada e
+    `separar` afasta as camadas para vê-las uma a uma."""
+
+    _lados = 430
+
+    def __init__(self, canvas) -> None:
+        super().__init__(canvas)
+        self.opcoes.update(solo=False, chamadas=True, X=True, Y=True,
+                           arranque=True)
+        self.separacao = 0.0
+        self._medidores = {f: tkfont.Font(root=canvas, font=f)
+                           for f in (CORPO, MIUDO)}
+
+    def _montar_peca(self, m: dict) -> Peca:
+        p = Peca(m)
+        # O pilar inteiro deixaria a malha pequena: mostra-se o pé dele.
+        p.z_pilar = min(p.z_pilar, p.z_topo + ALTURA_PILAR)
+        p.pilar = tronco(m["ap"], m["bp"], p.z_topo, m["ap"], m["bp"], p.z_pilar,
+                         p.pilar.cor, "pilar")
+        topo = p.z_pilar + SOBRA_ARRANQUE
+        p.barras = [b if b.grupo != "arranque" else Barra(
+            (b.pontos[0], (*b.pontos[-1][:2], topo)), b.phi, b.grupo)
+            for b in p.barras]
+        return p
+
+    def separar(self, quanto: float) -> None:
+        """`quanto` de 0 (na posição) a 1."""
+        self.separacao = quanto
+        self.enquadrar()
+        self.desenhar()
+
+    def _subida(self, grupo: str) -> float:
+        passo = 0.26 * max(self.peca.a, self.peca.b) * self.separacao
+        return {"X": 0.0, "Y": passo, "arranque": 2 * passo}[grupo]
+
+    def _visiveis(self) -> list[Barra]:
+        saida = []
+        for b in self.peca.barras:
+            if self.opcoes[b.grupo]:
+                dz = self._subida(b.grupo)
+                saida.append(b if not dz else Barra(
+                    tuple((x, y, z + dz) for x, y, z in b.pontos), b.phi, b.grupo))
+        return saida
+
+    def _cantos(self) -> list[Ponto]:
+        p = self.peca
+        return [(i * p.a / 2, j * p.b / 2, z) for i in (-1, 1) for j in (-1, 1)
+                for z in (p.z_base, p.z_aba + self._subida("Y"))] + [
+            (0.0, 0.0, p.z_pilar + SOBRA_ARRANQUE + self._subida("arranque"))]
+
+    def desenhar(self) -> None:
+        if not self.peca:
+            self.pool.iniciar()
+            self.pool.finalizar()
+            return
+        self.pool.iniciar()
+        self._olho_atual = self._olho()
+        solidos = (*self.peca.concreto, self.peca.pilar)
+        if self.opcoes["concreto"]:
+            self._vidro(solidos, atras=True)
+        barras = self._visiveis()
+        trechos = []
+        for b in barras:
+            passo = PASSO_BARRA if b.grupo != "arranque" else 0.3
+            for t in _fatiar(list(b.pontos), passo):
+                pr = [self.projetar(q) for q in t]
+                trechos.append((sum(q[2] for q in pr) / len(pr), pr, b))
+        self._pintar_barras(trechos)
+        if self.opcoes["concreto"]:
+            self._vidro(solidos, atras=False)
+        if self.opcoes["chamadas"]:
+            self._chamadas(barras)
+        self.pool.finalizar()
+
+    def _vidro(self, solidos, atras: bool) -> None:
+        """As faces de trás antes das barras; as da frente, por cima, quase
+        transparentes."""
+        olho = self._olho_atual
+        for s in solidos:
+            for f in s.faces:
+                n = normal(f, s.centro)
+                de_frente = sum(n[i] * (olho[i] - f[0][i]) for i in range(3)) > 0
+                if de_frente == atras:
+                    continue
+                self.pool.poligono([v for q in f for v in self.projetar(q)[:2]],
+                                   self._tom(COR_CONCRETO, n),
+                                   "#B9C1BF" if atras else "#7F8B89", 1,
+                                   alfa=0.55 if atras else 0.13)
+
+    # ------------------------------------------------------------- chamadas
+    def _textos(self) -> dict[str, tuple[str, str]]:
+        m = self.peca.m
+        textos = {}
+        for n, x in enumerate(m["armaduras"], 1):
+            textos[x["direcao"]] = (
+                f"N{n}   {x['n']} Ø {x['phi_mm']:g} c/ {x['espacamento'] * 100:.0f} cm",
+                f"direção {x['direcao']}, C = {x['comprimento']:.2f} m")
+        textos["arranque"] = (f"Arranques Ø {m.get('phi_arranque_mm', 0):g}",
+                              "barras de canto do pilar")
+        return textos
+
+    def _chamadas(self, barras: list[Barra]) -> None:
+        """Texto na margem e uma linha até a barra: N1 à direita, N2 à
+        esquerda, arranques em cima."""
+        largura, altura = self._dim()
+        textos = self._textos()
+        for grupo, lado in (("X", 1), ("Y", -1), ("arranque", 1)):
+            pontos = [self.projetar(q)[:2] for b in barras if b.grupo == grupo
+                      for q in (b.pontos if grupo != "arranque" else b.pontos[-1:])]
+            if not pontos:
+                continue
+            x, y = max(pontos, key=lambda q: lado * q[0])
+            titulo, detalhe = textos[grupo]
+            w = max(self._medidores[CORPO].measure(titulo),
+                    self._medidores[MIUDO].measure(detalhe))
+            # Fica junto do desenho, sem sair da tela.
+            x1 = x + lado * 34
+            x1 = min(x1, largura - w - 14) if lado > 0 else max(x1, w + 14)
+            y1 = min(max(y - 20, 22), altura - 24)
+            cor = CORES_ARMADURA[grupo]
+            self.pool.polilinha([x, y, x1, y1, x1 + lado * w, y1], cor, 1.2)
+            r = 3.2
+            self.pool.poligono([v for k in range(12) for v in (
+                x + r * math.cos(k * math.pi / 6), y + r * math.sin(k * math.pi / 6))],
+                cor, "#ffffff")
+            ancora = "w" if lado > 0 else "e"
+            self.pool.texto(x1, y1 - 9, titulo, misturar(cor, "#000000", 0.25),
+                            CORPO, ancora)
+            self.pool.texto(x1, y1 + 9, detalhe, tema.TEXTO_FRACO, MIUDO, ancora)

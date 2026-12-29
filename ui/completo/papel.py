@@ -83,5 +83,6 @@ def fundo_branco(c: tk.Canvas) -> tk.Canvas:
         return alterar(item, cnf, **kw)
 
     c.itemconfigure = c.itemconfig = itemconfigure
+    c.traduzir = traduzir
     c.delete = delete
     return c

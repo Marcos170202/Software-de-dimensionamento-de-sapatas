@@ -9,6 +9,7 @@ from calc_core.sapata_isolada.materiais import Aco, Concreto
 
 tk = pytest.importorskip("tkinter")
 criterios = pytest.importorskip("ui.completo.criterios")
+from tests.apoio_memorial import texto_das_folhas
 
 
 @pytest.fixture
@@ -41,7 +42,7 @@ def _destravar(trava, resposta=True):
 
 def test_nasce_travado_e_so_abre_com_confirmacao(app):
     c = app.formulario.criterios
-    app.formulario.select(5)
+    app.formulario.select(7)
     app.update()
     assert c.trava.travado
     assert {str(w.cget("state")) for w, _ in c._controles} == {
@@ -57,7 +58,7 @@ def test_nasce_travado_e_so_abre_com_confirmacao(app):
 
 def test_teclado_nao_altera_criterio_travado(app):
     c = app.formulario.criterios
-    app.formulario.select(5)
+    app.formulario.select(7)
     app.update()
     entrada = next(w for w, _ in c._controles if str(w.cget("textvariable"))
                    == str(c.vars["concreto.gamma_c"]))
@@ -71,7 +72,7 @@ def test_teclado_nao_altera_criterio_travado(app):
 
 
 def test_trocar_de_etapa_trava_de_novo(app):
-    app.formulario.select(5)
+    app.formulario.select(7)
     app.update()
     _destravar(app.formulario.criterios.trava)
     app.formulario.select(0)
@@ -117,8 +118,11 @@ def test_alteracao_aparece_nos_alertas_no_memorial_e_no_calculo(app):
     assert app.lateral._situacao[1] == "Desatualizado"
     app._calcular()
     assert app._sapata.concreto.fcd == pytest.approx(antes * 1.4 / 1.6)
-    for texto in (app.resultado.texto_memorial, app.resultado.texto_alertas):
-        assert "γc do concreto = 1.6 (padrão 1.4" in texto.get("1.0", "end")
+    assert "γc do concreto = 1.6 (padrão 1.4" in (
+        app.resultado.texto_alertas.get("1.0", "end"))
+    conclusao = app.memorial.memorial.documento.capitulos[-1]
+    assert any("γ_c do concreto = 1,6 (padrão 1,4" in item.replace("\u00a0", " ")
+               for b in conclusao.blocos for item in getattr(b, "itens", ()))
 
 
 @pytest.mark.parametrize("texto", ["", "abc", "0.9", "-1", "inf", "nan"])
@@ -237,8 +241,6 @@ def test_pilarete_tem_os_coeficientes_em_aba_travada(app):
 
 def test_alteracao_chega_ao_pdf_e_ao_excel(app, tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
-    import re
-    import zlib
     app.formulario.criterios.vars["solo.fs_tombamento"].set("2")
     app._calcular()
     pdf, xlsx = tmp_path / "m.pdf", tmp_path / "m.xlsx"
@@ -248,9 +250,8 @@ def test_alteracao_chega_ao_pdf_e_ao_excel(app, tmp_path):
                         return_value=str(destino)), \
              mock.patch("ui.completo.app.messagebox.showinfo"):
             exportar()
-    folhas = b"".join(zlib.decompress(s) for s in re.findall(
-        rb"stream\r?\n(.*?)\r?\nendstream", pdf.read_bytes(), re.DOTALL))
-    assert b"FS ao tombamento = 2" in folhas
+    assert pdf.read_bytes().startswith(b"%PDF")
+    assert "FS ao tombamento = 2" in texto_das_folhas(app.memorial.memorial)
     celulas = [str(v) for ws in openpyxl.load_workbook(xlsx)
                for linha in ws.iter_rows(values_only=True) for v in linha if v]
     assert any("FS ao tombamento = 2" in v for v in celulas)

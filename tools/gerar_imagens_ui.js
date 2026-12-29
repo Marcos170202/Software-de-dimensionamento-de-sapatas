@@ -16,18 +16,14 @@ const D = {
   exemplo: '<path d="M12 6.5C10 5 7 4.500 3.500 4.500V18c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500z"/><path stroke="o" d="M12 6.500V20"/>',
   calcular: '<path d="M7 4.500v15l12.500-7.500z" fill="c"/>',
   modelo3d: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path stroke="o" d="M4 7.500l8 4.500 8-4.500M12 12v9"/>',
-  cortes: '<path d="M9.500 4h5v8h5.500v5h-16v-5h5.500z"/><path stroke="o" d="M2 20.500h4M8 20.500h2M12 20.500h4M18 20.500h4M6.500 14.500h11"/>',
-  momentos: '<path d="M3 7h18"/><path stroke="o" d="M4 7c3 0 5 11 8 11s5-11 8-11"/><path d="M12 7v11M8 7v6.500M16 7v6.500"/>',
-  reacao: '<path d="M10 3h4v4l6 3v2H4v-2l6-3z"/><path stroke="o" d="M6 21v-5.500M12 21v-5.500M18 21v-5.500M4.500 17L6 15.500 7.500 17M10.500 17l1.500-1.500 1.500 1.500M16.500 17l1.500-1.500 1.500 1.500"/>',
-  perfil: '<path d="M4 4h16v16H4z"/><path d="M4 9c4-2 6 2 16 0"/><path stroke="o" d="M4 14.500c5 2 9-2 16 0"/>',
-  spt: '<path d="M12 3v14M9 3h6M9.500 13.500L12 17l2.500-3.500"/><path stroke="o" d="M4 8h4M16 8h4M4 13h3M17 13h3M4 20.500h16"/>',
-  pilarete: '<path d="M8 3h8v12H8z"/><path d="M4 21v-3l4-3h8l4 3v3z"/><path stroke="o" d="M8 7h8M8 11h8"/>',
   pdf: '<path d="M6 3h8.500L19 7.500V21H6z"/><path d="M14 3v5h5"/><path stroke="o" d="M9 12.500h7M9 16h7"/>',
+  word: '<path d="M6 3h8.500L19 7.500V21H6z"/><path d="M14 3v5h5"/><path stroke="o" d="M8.700 12l1.700 5.500 2.100-5 2.100 5 1.700-5.500"/>',
   excel: '<path d="M4 4h16v16H4z"/><path stroke="o" d="M4 9.500h16M4 14.500h16M10 4v16"/>',
   geometria: '<path d="M4 8h16v12H4z"/><path d="M10 12h4v4h-4z"/><path stroke="o" d="M4 4.500h16M4 3v3M20 3v3"/>',
   cargas: '<path stroke="o" d="M12 2.500v9M9 8.500l3 3 3-3"/><path d="M10 14h4l6 3.500V20H4v-2.500z"/>',
   solo: '<path d="M12 4l9 4.500-9 4.500-9-4.500z"/><path stroke="o" d="M3 12.500L12 17l9-4.500"/><path d="M3 16.500L12 21l9-4.500"/>',
   armaduras: '<path d="M4 4h16v16H4z"/><path stroke="o" d="M8.500 4v16M12 4v16M15.500 4v16M4 8.500h16M4 12h16M4 15.500h16"/>',
+  memorial: '<path d="M6 3h8.500L19 7.500V21H6z"/><path d="M14 3v5h5"/><path stroke="o" d="M9 12h7M9 15h7M9 18h4"/>',
   criterios: '<path d="M5 11h14v9.500H5z"/><path stroke="o" d="M8 11V8a4 4 0 0 1 8 0v3M12 14.500v2.500"/>',
   resultados: '<path d="M4 20V4M4 20h16"/><path stroke="o" d="M8 20v-6M12 20V8M16 20v-9M20 20V6"/>',
 };
@@ -38,10 +34,10 @@ const selo = (fundo, traco) => ({ w: 16, h: 16, html:
   `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.500" fill="${fundo}"/><path d="${traco}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>` });
 
 const lista = {};
-for (const n of ['abrir', 'salvar', 'exemplo', 'modelo3d', 'cortes', 'momentos', 'reacao', 'perfil', 'spt', 'pilarete', 'pdf', 'excel'])
+for (const n of ['abrir', 'salvar', 'exemplo', 'pdf', 'word', 'excel'])
   lista['faixa_' + n] = icone(n, 26, PETROLEO, '#B08838');
 lista.faixa_calcular = icone('calcular', 26, ESCURO, ESCURO);
-for (const n of ['geometria', 'cargas', 'solo', 'armaduras', 'resultados', 'criterios']) {
+for (const n of ['geometria', 'cargas', 'solo', 'armaduras', 'resultados', 'modelo3d', 'memorial', 'criterios']) {
   lista['nav_' + n] = icone(n, 22, CREME, OURO);
   lista['nav_' + n + '_ativo'] = icone(n, 22, OURO, OURO);
 }

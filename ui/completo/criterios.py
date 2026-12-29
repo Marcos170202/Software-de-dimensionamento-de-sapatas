@@ -256,7 +256,7 @@ class PainelCriterios:
         self.btn_padroes = ttk.Button(self.trava, text="Voltar aos padrões",
                                       command=self.restaurar)
         self.btn_padroes.pack(side="right", padx=(0, 8))
-        self.abas = ttk.Notebook(pai)
+        self.abas = ttk.Notebook(pai, style="Principal.TNotebook")
         self.abas.grid(row=1, column=0, sticky="nsew", padx=8, pady=(4, 8))
         pai.rowconfigure(1, weight=1)
         paginas = []

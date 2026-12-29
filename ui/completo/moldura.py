@@ -2,8 +2,8 @@
 moldura.py
 ----------
 Moldura da janela principal, no padrão do painel de projetos da Veiga: barra
-lateral com o emblema e as etapas, e faixa de ferramentas em grupos. Só
-aciona o que `app.py` lhe entrega; não lê dados nem calcula.
+lateral com o emblema e os módulos, faixa de comandos e o cabeçalho do módulo
+aberto. Só aciona o que `app.py` lhe entrega; não lê dados nem calcula.
 """
 from __future__ import annotations
 
@@ -16,8 +16,9 @@ from .imagens import imagem
 
 ETAPAS = (("geometria", "Geometria"), ("cargas", "Cargas"), ("solo", "Solo"),
           ("armaduras", "Armaduras"), ("resultados", "Resultados"),
+          ("modelo3d", "Desenhos"), ("memorial", "Memorial"),
           ("criterios", "Critérios"))
-SEPARADA = 5
+SEPARADA = len(ETAPAS) - 1
 """Critérios não é um passo: fica abaixo de uma linha e sem número."""
 
 SITUACOES = {"neutro": "selo_neutro", "ok": "selo_ok", "erro": "selo_erro",
@@ -102,60 +103,52 @@ class BarraLateral(tk.Frame):
     def definir_situacao(self, estado: str, titulo: str,
                          detalhe: str = "") -> None:
         self._situacao = (estado, titulo, detalhe)
-        self._titulo.pack_forget()
-        self._detalhe.pack_forget()
         self._titulo.configure(image=imagem(self, SITUACOES[estado]),
                                text="" if self.compacta else f"  {titulo}")
+        # O detalhe ocupa a linha dele mesmo vazio: o quadro não muda de altura.
+        self._detalhe.configure(text=detalhe)
         if self.compacta:
-            self._titulo.pack()
-            return
-        self._titulo.pack(anchor="w", padx=16)
-        if detalhe:
-            self._detalhe.configure(text=detalhe)
+            self._detalhe.pack_forget()
+            self._titulo.pack(anchor="center", padx=0)
+        else:
+            self._titulo.pack(anchor="w", padx=16)
             self._detalhe.pack(anchor="w", padx=16, pady=(3, 0))
 
 
 class FaixaFerramentas(ttk.Frame):
-    """Botões com ícone, reunidos em grupos com o nome embaixo."""
+    """Uma linha só: comandos que valem para o programa todo. O que é de um
+    módulo fica no módulo."""
 
     def __init__(self, master: tk.Misc, grupos: Sequence[
-            tuple[str, Sequence[tuple[str, str, Callable[[], None]]]]]) -> None:
-        super().__init__(master, style="Faixa.TFrame", padding=(6, 4, 6, 2))
+            Sequence[tuple[str, str, Callable[[], None]]]]) -> None:
+        super().__init__(master, style="Faixa.TFrame", padding=(8, 5))
         self.botoes: dict[str, ttk.Button] = {}
-        for i, (grupo, itens) in enumerate(grupos):
-            if i:
-                tk.Frame(self, bg=tema.BORDA, width=1).pack(
-                    side="left", fill="y", padx=5, pady=(4, 6))
-            quadro = ttk.Frame(self, style="Faixa.TFrame")
-            quadro.pack(side="left", fill="y")
-            ttk.Label(quadro, text=grupo, style="Grupo.TLabel").pack(
-                side="bottom")
-            for icone, texto, comando in itens:
+        for grupo in grupos:
+            for icone, texto, comando in grupo:
                 botao = ttk.Button(
-                    quadro, text=texto, image=imagem(self, f"faixa_{icone}"),
-                    compound="top", command=comando,
+                    self, text=f" {texto}", image=imagem(self, f"faixa_{icone}"),
+                    compound="left", command=comando,
                     style=("FaixaOuro" if icone == "calcular" else "Faixa")
                     + ".TButton")
                 botao.pack(side="left", padx=1)
                 self.botoes[icone] = botao
+            tk.Frame(self, bg=tema.BORDA, width=1).pack(
+                side="left", fill="y", padx=8, pady=4)
 
 
 class BarraDeEstado(ttk.Frame):
-    """Uma linha acima das etapas: se o resultado corresponde aos dados, o botão
-    que confere e o envio da etapa aberta para o memorial."""
+    """Se o resultado corresponde aos dados, e o botão que confere."""
 
     def __init__(self, master: tk.Misc, ao_verificar: Callable[[], None],
-                 ao_enviar: Callable[[], None], automatico: tk.BooleanVar) -> None:
-        super().__init__(master, style="Painel.TFrame", padding=(10, 3))
-        self.botao_enviar = ttk.Button(self, style="Barra.TButton",
-                                       command=ao_enviar)
-        self.botao_enviar.pack(side="right")
-        self._selo = ttk.Label(self, style="Painel.TLabel")
-        self._selo.pack(side="left")
+                 automatico: tk.BooleanVar) -> None:
+        super().__init__(master, style="Faixa.TFrame")
         ttk.Button(self, text="Verificar valores", style="Barra.TButton",
-                   command=ao_verificar).pack(side="left", padx=(12, 8))
-        ttk.Checkbutton(self, text="Atualizar sozinho", variable=automatico
-                        ).pack(side="left")
+                   command=ao_verificar).pack(side="left", padx=(0, 10))
+        ttk.Checkbutton(self, text="Atualizar sozinho", variable=automatico,
+                        style="Faixa.TCheckbutton").pack(side="left")
+        # Por último: o texto muda de tamanho e não pode empurrar os botões.
+        self._selo = ttk.Label(self, style="TLabel")
+        self._selo.pack(side="left", padx=(16, 0))
         self.situacao("neutro", "Ainda não calculado")
 
     def situacao(self, estado: str, texto: str) -> None:
@@ -166,12 +159,75 @@ class BarraDeEstado(ttk.Frame):
     def texto(self) -> str:
         return str(self._selo.cget("text")).strip()
 
+
+DESCRICOES = ("Pilar e dimensões da sapata", "Ações no topo da sapata",
+              "Terreno e tensão admissível", "Barras e modelo de cálculo")
+LARGURA_TITULO = 158
+
+
+class Cabecalho(tk.Frame):
+    """A linha do módulo aberto: nome, páginas dele e o envio ao memorial.
+    Altura e posições não mudam de um módulo para outro."""
+
+    def __init__(self, master: tk.Misc, ao_enviar: Callable[[], None]) -> None:
+        super().__init__(master, bg=tema.FUNDO_PAINEL, height=46)
+        self.pack_propagate(False)
+        tk.Frame(self, bg=tema.BORDA_CARTAO, height=1).pack(side="bottom",
+                                                            fill="x")
+        titulo = tk.Frame(self, bg=tema.FUNDO_PAINEL, width=LARGURA_TITULO)
+        titulo.pack(side="left", fill="y")
+        titulo.pack_propagate(False)
+        self.titulo = tk.Label(titulo, bg=tema.FUNDO_PAINEL, fg=tema.PETROLEO,
+                               font=tema.FONTE_MODULO, anchor="w")
+        self.titulo.pack(side="left", padx=(16, 0))
+        self.botao_enviar = ttk.Button(self, style="Barra.TButton",
+                                       command=ao_enviar)
+        self._paginas = tk.Frame(self, bg=tema.FUNDO_PAINEL)
+        self._paginas.pack(side="left", fill="y")
+        self.botoes: list[ttk.Button] = []
+        self._filetes: list[tk.Frame] = []
+        self._caderno: ttk.Notebook | None = None
+
+    def definir(self, indice: int, caderno: ttk.Notebook | None) -> None:
+        self.titulo.configure(text=ETAPAS[indice][1])
+        for filho in self._paginas.winfo_children():
+            filho.destroy()
+        self.botoes, self._filetes, self._caderno = [], [], caderno
+        if caderno is None:
+            ttk.Label(self._paginas, text=DESCRICOES[indice],
+                      style="PainelFraco.TLabel").pack(side="left", padx=8)
+            return
+        for i in range(caderno.index("end")):
+            coluna = tk.Frame(self._paginas, bg=tema.FUNDO_PAINEL)
+            coluna.pack(side="left", fill="y", padx=1)
+            filete = tk.Frame(coluna, bg=tema.FUNDO_PAINEL, height=3)
+            filete.pack(side="bottom", fill="x", padx=8)
+            botao = ttk.Button(coluna, style="Pagina.TButton",
+                               command=lambda i=i: caderno.select(i))
+            botao.pack(side="top", fill="both", expand=True)
+            self.botoes.append(botao)
+            self._filetes.append(filete)
+        if not getattr(caderno, "_no_cabecalho", False):
+            caderno._no_cabecalho = True
+            caderno.bind("<<NotebookTabChanged>>",
+                         lambda _e: self.marcar(caderno), add="+")
+        self.marcar(caderno)
+
+    def marcar(self, caderno: ttk.Notebook) -> None:
+        if caderno is not self._caderno:
+            return
+        atual = caderno.index("current")
+        for i, botao in enumerate(self.botoes):
+            botao.configure(text=caderno.tab(i, "text"), style=(
+                "PaginaAtiva" if i == atual else "Pagina") + ".TButton")
+            self._filetes[i].configure(
+                bg=tema.OURO if i == atual else tema.FUNDO_PAINEL)
+
     def envio(self, modulo: str | None, enviado: bool) -> None:
         """`modulo` da etapa aberta; `None` se ela não tem o que enviar."""
         if modulo is None:
             self.botao_enviar.pack_forget()
             return
-        self.botao_enviar.configure(
-            text=f"✓ {modulo} no memorial" if enviado
-            else f"Enviar {modulo} para o memorial")
-        self.botao_enviar.pack(side="right")
+        self.botao_enviar.configure(text="✓ No memorial" if enviado
+                                    else "Enviar para o memorial")
+        self.botao_enviar.pack(side="right", padx=12)

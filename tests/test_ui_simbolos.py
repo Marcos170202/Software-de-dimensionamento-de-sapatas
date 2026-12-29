@@ -154,22 +154,7 @@ def test_memorial_literal_conserva_cada_caractere(app):
     assert caixa.get("1.0", "end-1c") == texto
 
 
-# --------------------------------------------------------------- PDF e Excel
-def test_pdf_tem_indices_e_as_mesmas_folhas_do_nucleo(app, tmp_path):
-    pymupdf = pytest.importorskip("pymupdf")
-    from calc_core.sapata_isolada import pranchas
-    app._calcular()
-    args = (app._sapata, app._resultado, app._modelo)
-    novo = pymupdf.open(simbolos.gerar_memorial_pdf(str(tmp_path / "n.pdf"), *args))
-    velho = pymupdf.open(pranchas.gerar_memorial_pdf(str(tmp_path / "v.pdf"), *args))
-    assert len(novo) == len(velho)
-    texto = "".join(p.get_text() for p in novo)
-    assert "f_cd" not in texto and "gamma" not in texto and "ØC" not in texto
-    spans = [s for p in novo for b in p.get_text("dict")["blocks"]
-             for ln in b.get("lines", ()) for s in ln["spans"]]
-    assert any(s["text"].strip() == "cd" and s["size"] < 5.5 for s in spans)
-
-
+# --------------------------------------------------------------- Excel
 def test_excel_grava_indice_de_verdade(app, tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     from ui.completo import excel_export
@@ -211,8 +196,7 @@ def test_arranque_que_nao_ancora_reprova_na_tela_e_no_memorial(app):
     assert res.aprovado and res.reprovacoes
     assert not conferencia.aprovado(res)
     assert app.resultado.selo.cget("text") == "REPROVADA"
-    assert "SITUAÇÃO GERAL: REPROVADA" in simbolos.texto_memorial(
-        res, app._sapata)
+    assert not app.memorial.memorial.documento.aprovado
 
 
 def test_mesmo_aco_nos_arranques_nao_refaz_nada(app):
@@ -248,6 +232,7 @@ def test_projeto_recusa_aco_de_arranque_que_nao_existe(app, tmp_path):
 # -------------------------------------------------- punção, cisalhamento, limites
 def test_tabela_de_puncao_mostra_o_veredito_sem_cortar(app):
     app._calcular()
+    app.formulario.select(app.resultado)
     app.resultado.abas.select(2)
     tabela = app.resultado.tab_puncao
     app.update()

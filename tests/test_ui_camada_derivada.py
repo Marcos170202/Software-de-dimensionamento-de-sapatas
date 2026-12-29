@@ -621,8 +621,7 @@ def test_remover_ultima_camada_com_provenencia_valida_avisa_troca_de_papel():
 def test_nenhum_texto_chama_gamma_derivado_de_peso_do_maciço_sobrejacente():
     """Critério 4: nenhum texto da tela chama o γ derivado de peso do
     maciço sobrejacente, peso médio ou equivalente."""
-    from ui.completo.formulario import AVISO_TRANSICAO_PERFIL_VAZIO, \
-        PainelEntrada
+    from ui.completo.formulario import AVISO_TRANSICAO_PERFIL_VAZIO, PainelEntrada
 
     proibidos = ("peso do maciço sobrejacente", "peso médio", "peso medio")
     for termo in proibidos:
