@@ -179,9 +179,10 @@ def desenhar_terreno(c: tk.Canvas, perfil: PerfilGeotecnico,
                            fill=CORES_SOLO[camada.tipo][i % 2])
         c.create_text(x0 - 8, yb, text=f"{z1:.2f}", anchor="e",
                       fill=tema.TEXTO_FRACO, font=tema.FONTE_PEQUENA)
-        if yb - ya >= 15:
+        if yb - ya >= 11:       # camada fina: letra menor, mas com nome
             nspt = "" if camada.nspt is None else f"   N_SPT {camada.nspt:g}"
             c.create_text(x0 + 12, (ya + yb) / 2, anchor="w", fill=tema.TEXTO,
+                          font=tema.FONTE if yb - ya >= 15 else ("Segoe UI", 7),
                           text=f"{camada.nome}  ({camada.tipo.value}){nspt}")
     c.create_line(x0 - 6, topo, x1 + 6, topo, fill=tema.PETROLEO_ESCURO, width=3)
     c.create_text(x0 - 8, topo, text="0.00 m", anchor="e",

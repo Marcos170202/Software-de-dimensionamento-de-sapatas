@@ -39,10 +39,9 @@ VERMELHO = "#c62828"
 AMARELO = "#7a5200"
 FUNDO_AVISO = "#F5EAD2"
 
-# Os desenhos vêm prontos do núcleo, que os pinta sobre fundo escuro; a
-# moldura do canvas acompanha essa cor, não a da janela.
-FUNDO_DESENHO = "#1a2026"
-TEXTO_DESENHO = "#8b96a0"
+# Papel dos desenhos; as cores dos que vêm do núcleo são trocadas em `papel.py`.
+FUNDO_DESENHO = "#ffffff"
+TEXTO_DESENHO = TEXTO_FRACO
 
 FONTE = ("Segoe UI", 9)
 FONTE_TITULO = ("Segoe UI Semibold", 14)
@@ -95,6 +94,11 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     style.configure("Acento.TButton", background=DESTAQUE, foreground="#ffffff",
                      bordercolor=DESTAQUE, padding=(10, 5), font=FONTE_SECAO)
     style.map("Acento.TButton", background=[("active", PETROLEO_ESCURO)])
+
+    style.configure("Horizontal.TScale", troughcolor=BORDA_CARTAO,
+                    background=OURO, bordercolor=OURO_ESCURO, sliderthickness=14,
+                    lightcolor=OURO, darkcolor=OURO, gripcount=0)
+    style.map("Horizontal.TScale", background=[("active", OURO_ESCURO)])
 
     # Barra lateral
     for nome, fundo, cor in (("Nav", PETROLEO_ESCURO, CREME),

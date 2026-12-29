@@ -70,6 +70,20 @@ DADOS: dict[str, str] = {
         "Gzv2DDSf6um5YQYL7OYkVCBnVthNAAAA///P5O3uAAAABklEQVQDAHUuoUQe/VgLAAAAAElF"
         "TkSuQmCC"
     ),
+    "faixa_cortes": (
+        "iVBORw0KGgoAAAANSUhEUgAAABoAAAAaCAYAAACpSkzOAAACL0lEQVR4AexUz2sTQRT+3iZS"
+        "D/oviEZJikcPzYpgIh4Eq7gbqGh68CAmR1EQm4PYeumKBw9eelAQPGhFaBo8Co23Jv0DFKxU"
+        "8aTgtf7K7nPeLhNmAtKNpHrQId++ed+8932Z2WUc/KHxjxqNe+f2FirVG/lKddaEcLlTU3vS"
+        "nH6qo2NyriixWwTcNCFcdkf2sopb/tIZARlRYsaFMIqOCWQuHIGyErdCKqO+iMPd9eaTtoAR"
+        "rgnPhFQaqYowgvHf6LcP8e8cXaEyfSTvV18U/PNtEwT2B7dCjsMJx75ZK/O80jhQmXaT9eRp"
+        "7ShiPk2E4wDtgj3egLn9/fPYO01vOr33intJjHXNJZF2iwYxe0mePC0jh5iE7jHqwdFXXjCx"
+        "MWtg7u6J1+7SvFsW3Dv0oWisJXWqB2FUF41BWEbW4redz9Q/WxkG+Dq2aGkYyS+NHPB9dc3M"
+        "DQMQPTC0rallFDGxrGYc1K51949fX8thKHRzBzlDNdEYhGWkjumLFKgXVVOwburUOdGlRIM3"
+        "JWpYRj96vCA380iA7II2kWgZbbQef5SbeRR4u/TokxhoxEbLt91KM3BX1Gfb1mgGxeetOxP7"
+        "mvPuU+FkvRUUzywH7lXJLQTuYlyrekxe94hZbBRFPKmSsnpHJQ2AJsOeUwJhSjgA5ZBxksFx"
+        "LlwfwNm4VvX0OUJJ96iI2MhvdC56M6s0CL+x+tDk/Ean7s10DnspanWN9PSNZLLdiHe03Sai"
+        "/xMAAP//g0AsmAAAAAZJREFUAwDSkqlEytz0ywAAAABJRU5ErkJggg=="
+    ),
     "faixa_momentos": (
         "iVBORw0KGgoAAAANSUhEUgAAABoAAAAaCAYAAACpSkzOAAAC9ElEQVR4AexSW0hUURTd+87c"
         "GfXmZGoKFT5SeqGGBDUFkdSXoemQL3oQRf6ZhIaPn7A+MjLoLygMeowVSDoZY0bFNUjQ+hUJ"

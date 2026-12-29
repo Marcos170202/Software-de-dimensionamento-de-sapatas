@@ -119,6 +119,7 @@ from calc_core.sapata_isolada.sapata import (
 # `formulario.py` só usa `tkinter` dentro de métodos de instância (nunca no
 # escopo de módulo), então importar suas constantes não exige um display
 # X/Xvfb."""
+from .envio_memorial import MODULOS
 from .formulario import MODELOS_ARMADURA, MODELOS_REACAO
 
 FORMATO = "sapata7-projeto"
@@ -674,7 +675,8 @@ def _dict_para_opcoes(d: dict) -> OpcoesProjeto:
 def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
                    aco: Aco, cobrimento: float, casos: list,
                    opcoes: OpcoesProjeto,
-                   fyk_arranque: float | None = None) -> None:
+                   fyk_arranque: float | None = None,
+                   memorial: list[str] | None = None) -> None:
     """Salva o estado do formulário num arquivo `.s7proj` (JSON com cabeçalho).
 
     Não salva `ResultadoSapata` — só os dados de entrada. `cobrimento` é
@@ -694,6 +696,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
     }
     if fyk_arranque is not None:      # ausente = mesmo aço da sapata
         dados["fyk_arranque"] = fyk_arranque
+    if memorial:                      # etapas enviadas para o memorial
+        dados["memorial"] = memorial
     # Escreve num arquivo TEMPORÁRIO no mesmo diretório e troca com
     # `os.replace` (atômico no mesmo sistema de arquivos) em vez de abrir o
     # destino direto em "w": se `json.dump` falhar no meio (disco cheio,
@@ -807,9 +811,15 @@ def carregar_projeto(caminho) -> dict:
         raise ValueError(
             f"Arquivo de projeto {caminho!r} malformado: {erro}") from erro
 
+    memorial = dados.get("memorial", [])
+    if not isinstance(memorial, list) or not set(map(str, memorial)) <= set(MODULOS):
+        raise ValueError(
+            f"{contexto_arquivo}.memorial: esperada uma lista com etapas entre "
+            f"{', '.join(MODULOS)}; recebido {memorial!r}.")
+
     return {"pilar": pilar, "solo": solo, "concreto": concreto, "aco": aco,
             "cobrimento": cobrimento, "casos": casos, "opcoes": opcoes,
-            "fyk_arranque": fyk_arranque}
+            "fyk_arranque": fyk_arranque, "memorial": memorial}
 
 
 # --------------------------------------------------------------------------- #

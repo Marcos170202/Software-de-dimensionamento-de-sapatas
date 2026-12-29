@@ -28,8 +28,8 @@ def app():
 
 def _visiveis(app) -> list[int]:
     """Itens visíveis em cada canvas, passando por todas as abas de desenho."""
-    for i in range(4):
-        app._mostrar_desenho(i)
+    for nome in app.visualizacao.ORDEM:
+        app._mostrar_desenho(nome)
         app.update()
     return [sum(1 for item in c.find_all()
                 if c.itemcget(item, "state") != "hidden")
@@ -59,7 +59,7 @@ def test_desenhos_voltam_ao_recalcular_depois_de_limpar(app):
     antes = _visiveis(app)
     assert min(antes) > 5
     app._carregar_exemplo()
-    assert len(app.visualizacao._coberturas) == 6
+    assert len(app.visualizacao._coberturas) == 10
     app._calcular()
     assert _visiveis(app) == antes
     assert app.visualizacao._coberturas == []
@@ -68,6 +68,7 @@ def test_desenhos_voltam_ao_recalcular_depois_de_limpar(app):
 def test_modelo_3d_se_reenquadra_ao_mudar_o_tamanho(app):
     app._carregar_exemplo()
     app._calcular()
+    app._mostrar_desenho("modelo3d")
     app.update()
     vis = app.visualizacao.aba_3d.visualizador
     focal = vis.focal
@@ -137,6 +138,7 @@ def test_nada_sai_cortado_na_janela_minima(abertura):
         app.update()
         app._carregar_exemplo()
         app._calcular()
+        app._mostrar_desenho("modelo3d")
         app.update()
         app.geometry("1240x700")
         app.update()
@@ -339,7 +341,7 @@ def test_botoes_da_faixa_acionam_cada_funcao(app):
     botoes["exemplo"].invoke()
     botoes["calcular"].invoke()
     assert app._resultado is not None
-    for i, nome in enumerate(("modelo3d", "momentos", "reacao", "perfil")):
+    for i, nome in enumerate(app.visualizacao.ORDEM):
         app.formulario.select(0)
         botoes[nome].invoke()
         app.update()

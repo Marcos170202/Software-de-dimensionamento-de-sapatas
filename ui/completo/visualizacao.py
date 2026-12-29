@@ -1,11 +1,11 @@
 """
 visualizacao.py
 ----------------
-Lado esquerdo da aba Resultados: as quatro abas de desenho. Todo o desenho vem pronto do
-núcleo (`calc_core.sapata_isolada.visual2d`/`visual3d`/`visual3d_momentos`);
-este módulo só instancia os widgets, alimenta com `definir_modelo`/`definir`
-e liga os botões de vista/camada aos métodos que esses widgets já expõem
-(`vista`, `alternar`, `definir_direcao`). Nenhum desenho é recalculado aqui.
+Aba "Desenhos" dos Resultados. O modelo 3D e os cortes são de `cena3d.py` e
+`cortes.py`; momentos, reação e perfil vêm prontos do núcleo
+(`calc_core.sapata_isolada.visual2d`/`visual3d_momentos`/`visual3d_tensoes`).
+Este módulo instancia os widgets, alimenta com `definir_modelo`/`definir` e
+liga os botões aos métodos que eles já expõem. Nada é calculado aqui.
 """
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from calc_core.sapata_isolada.momentos import (
 )
 from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
 from calc_core.sapata_isolada.visual2d import MapaMomentos, PerfilCortes, ReacaoSolo
-from calc_core.sapata_isolada.visual3d import Visualizador3D
 from calc_core.sapata_isolada.visual3d_momentos import SuperficieMomentos3D
 from calc_core.sapata_isolada.visual3d_tensoes import (
     GradeTensoes,
@@ -30,6 +29,10 @@ from calc_core.sapata_isolada.visual3d_tensoes import (
 )
 
 from . import tema
+from .cena3d import Cena3D
+from .cortes import PainelCortes, Planos
+from .papel import fundo_branco
+from .peca import Peca
 from .simbolos import com_simbolos
 
 
@@ -40,8 +43,8 @@ def _barra_ferramentas(pai: ttk.Frame) -> ttk.Frame:
 
 
 def _canvas(pai: ttk.Frame) -> tk.Canvas:
-    c = com_simbolos(tk.Canvas(pai, bg=tema.FUNDO_DESENHO,
-                               highlightthickness=0))
+    c = fundo_branco(com_simbolos(tk.Canvas(pai, bg=tema.FUNDO_DESENHO,
+                                            highlightthickness=0)))
     c.pack(side="top", fill="both", expand=True, padx=4, pady=(0, 4))
     return c
 
@@ -62,8 +65,8 @@ def _canvas_rolavel(pai: ttk.Frame, altura_minima: int) -> tk.Canvas:
     barra = ttk.Scrollbar(moldura, orient="vertical", command=visor.yview)
     visor.configure(yscrollcommand=barra.set)
     visor.pack(side="left", fill="both", expand=True)
-    desenho = com_simbolos(tk.Canvas(visor, bg=tema.FUNDO_DESENHO,
-                                     highlightthickness=0))
+    desenho = fundo_branco(com_simbolos(tk.Canvas(
+        visor, bg=tema.FUNDO_DESENHO, highlightthickness=0)))
     item = visor.create_window((0, 0), window=desenho, anchor="nw")
 
     def ajustar(evento: tk.Event) -> None:
@@ -88,46 +91,66 @@ def _canvas_rolavel(pai: ttk.Frame, altura_minima: int) -> tk.Canvas:
 
 
 class AbaModelo3D(ttk.Frame):
-    """Aba 'Modelo 3D': `Visualizador3D` sobre um Canvas orbitável."""
+    """Aba 'Modelo 3D': a cena, com os dois cortes ao lado."""
 
-    def __init__(self, master: tk.Misc) -> None:
+    def __init__(self, master: tk.Misc, planos: Planos) -> None:
         super().__init__(master, style="Painel.TFrame")
+        self.planos = planos
         barra = _barra_ferramentas(self)
-        for rotulo, nome in (("ISO", "iso"), ("Corte X", "frente"),
+        for rotulo, nome in (("3D", "iso"), ("Corte X", "frente"),
                              ("Corte Y", "lado"), ("Planta", "topo")):
             ttk.Button(barra, text=rotulo, style="Barra.TButton",
                        command=lambda n=nome: self.visualizador.vista(n)).pack(
                 side="left", padx=2)
         ttk.Separator(barra, orient="vertical").pack(side="left", fill="y",
                                                        padx=6)
-        self.v_solo = tk.BooleanVar(value=True)
-        self.v_armaduras = tk.BooleanVar(value=True)
-        self.v_cotas = tk.BooleanVar(value=True)
-        ttk.Checkbutton(barra, text="Substrato", variable=self.v_solo,
-                        command=lambda: self.visualizador.alternar(
-                            "solo", self.v_solo.get())).pack(side="left", padx=4)
-        ttk.Checkbutton(barra, text="Armaduras", variable=self.v_armaduras,
-                        command=lambda: self.visualizador.alternar(
-                            "armaduras", self.v_armaduras.get())).pack(
-            side="left", padx=4)
-        ttk.Checkbutton(barra, text="Cotas", variable=self.v_cotas,
-                        command=lambda: self.visualizador.alternar(
-                            "cotas", self.v_cotas.get())).pack(side="left", padx=4)
+        self.opcoes: dict[str, tk.BooleanVar] = {}
+        for chave, rotulo in (("solo", "Solo"), ("concreto", "Concreto"),
+                              ("armaduras", "Armaduras"), ("cotas", "Cotas")):
+            var = self.opcoes[chave] = tk.BooleanVar(value=True)
+            ttk.Checkbutton(barra, text=rotulo, variable=var,
+                            command=lambda c=chave, v=var:
+                            self.visualizador.alternar(c, v.get())).pack(
+                side="left", padx=4)
+        self.v_cortes = tk.BooleanVar(value=True)
+        ttk.Checkbutton(barra, text="Cortes ao lado", variable=self.v_cortes,
+                        command=self._mostrar_cortes).pack(side="right", padx=4)
 
-        canvas = _canvas(self)
-        self.visualizador = Visualizador3D(canvas)
+        corpo = ttk.Frame(self, style="Painel.TFrame")
+        corpo.pack(fill="both", expand=True)
+        corpo.rowconfigure(0, weight=1)
+        corpo.columnconfigure(0, weight=11, uniform="modelo")
+        corpo.columnconfigure(1, weight=9, uniform="modelo")
+        self._cena = ttk.Frame(corpo, style="Painel.TFrame")
+        self.cortes = PainelCortes(corpo, planos, lado_a_lado=False)
+        canvas = _canvas(self._cena)
+        canvas.configure(width=10, height=10)
+        self.visualizador = Cena3D(canvas)
+        self._mostrar_cortes()
         # O visualizador só redesenha no <Configure>, sem refazer o
         # enquadramento: calculado antes de o canvas ter tamanho, o modelo
         # ficava minúsculo no meio da tela.
         canvas.bind("<Configure>", self._reenquadrar, add="+")
+        planos.ouvir(lambda: self.visualizador.mover_corte(planos.x.get(),
+                                                           planos.y.get()))
+
+    def _mostrar_cortes(self) -> None:
+        ao_lado = self.v_cortes.get()
+        self._cena.grid(row=0, column=0, sticky="nsew",
+                        columnspan=1 if ao_lado else 2)
+        if ao_lado:
+            self.cortes.grid(row=0, column=1, sticky="nsew")
+        else:
+            self.cortes.grid_remove()
 
     def _reenquadrar(self, _evento: tk.Event) -> None:
         if self.visualizador.modelo:
             self.visualizador.enquadrar()
             self.visualizador.desenhar()
 
-    def atualizar(self, modelo: dict) -> None:
+    def atualizar(self, modelo: dict, peca: Peca) -> None:
         self.visualizador.definir_modelo(modelo)
+        self.cortes.atualizar(peca)
 
 
 class AbaMomentos(ttk.Frame):
@@ -361,15 +384,20 @@ class AbaPerfilGeologico(ttk.Frame):
 
 
 class PainelVisualizacao(ttk.Notebook):
-    """Metade esquerda da aba Resultados: as quatro abas de desenho."""
+    """Aba "Desenhos" dos Resultados."""
+
+    ORDEM = ("modelo3d", "cortes", "momentos", "reacao", "perfil")
 
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master, width=650)
-        self.aba_3d = AbaModelo3D(self)
+        self.planos = Planos(self)
+        self.aba_3d = AbaModelo3D(self, self.planos)
+        self.aba_cortes = PainelCortes(self, self.planos, lado_a_lado=True)
         self.aba_momentos = AbaMomentos(self)
         self.aba_reacao = AbaReacaoSolo(self)
         self.aba_perfil = AbaPerfilGeologico(self)
         self.add(self.aba_3d, text="Modelo 3D")
+        self.add(self.aba_cortes, text="Cortes")
         self.add(self.aba_momentos, text="Momentos")
         self.add(self.aba_reacao, text="Reação do solo")
         self.add(self.aba_perfil, text="Perfil geológico")
@@ -381,7 +409,10 @@ class PainelVisualizacao(ttk.Notebook):
         self._coberturas.clear()
         for canvas in self._canvases():
             canvas.delete("aviso")
-        self.aba_3d.atualizar(modelo)
+        peca = Peca(modelo)
+        self.planos.ajustar(peca.a, peca.b)
+        self.aba_3d.atualizar(modelo, peca)
+        self.aba_cortes.atualizar(peca)
         campo, campo_grelha = _campos_momento(sapata, res)
         self.aba_momentos.atualizar(sapata, res, modelo, campo, campo_grelha)
         self.aba_reacao.atualizar(res, modelo, campo)
@@ -389,10 +420,7 @@ class PainelVisualizacao(ttk.Notebook):
 
     # ---------------------------------------------------------------- limpar
     def _canvases(self) -> list[tk.Canvas]:
-        """Todos os `tk.Canvas` das quatro abas — usado só por `limpar()`
-        abaixo, nunca para desenhar (quem desenha é sempre o núcleo, via
-        `definir`/`definir_modelo` dos widgets `Visualizador3D`/
-        `MapaMomentos`/etc.)."""
+        """Todos os `tk.Canvas` das abas — usado só por `limpar()`."""
         return [
             self.aba_3d.visualizador.canvas,
             self.aba_momentos.mapa2d.canvas,
@@ -400,6 +428,8 @@ class PainelVisualizacao(ttk.Notebook):
             self.aba_reacao.painel.canvas,
             self.aba_reacao.superficie3d.canvas,
             self.aba_perfil.painel.canvas,
+            *self.aba_3d.cortes.canvases(),
+            *self.aba_cortes.canvases(),
         ]
 
     def limpar(self, mensagem: str = "Dados alterados — calcule (F5) para "
@@ -429,6 +459,9 @@ class PainelVisualizacao(ttk.Notebook):
             pool = getattr(pintor, "pool", None)
             if pool is not None:
                 pool.limpar()
+        self.aba_3d.visualizador.modelo = self.aba_3d.visualizador.peca = None
+        for painel in (self.aba_3d.cortes, self.aba_cortes):
+            painel.limpar()
         for cobertura in self._coberturas:
             cobertura.destroy()
         self._coberturas.clear()

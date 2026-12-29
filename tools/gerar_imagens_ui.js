@@ -16,6 +16,7 @@ const D = {
   exemplo: '<path d="M12 6.5C10 5 7 4.500 3.500 4.500V18c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500z"/><path stroke="o" d="M12 6.500V20"/>',
   calcular: '<path d="M7 4.500v15l12.500-7.500z" fill="c"/>',
   modelo3d: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path stroke="o" d="M4 7.500l8 4.500 8-4.500M12 12v9"/>',
+  cortes: '<path d="M9.500 4h5v8h5.500v5h-16v-5h5.500z"/><path stroke="o" d="M2 20.500h4M8 20.500h2M12 20.500h4M18 20.500h4M6.500 14.500h11"/>',
   momentos: '<path d="M3 7h18"/><path stroke="o" d="M4 7c3 0 5 11 8 11s5-11 8-11"/><path d="M12 7v11M8 7v6.500M16 7v6.500"/>',
   reacao: '<path d="M10 3h4v4l6 3v2H4v-2l6-3z"/><path stroke="o" d="M6 21v-5.500M12 21v-5.500M18 21v-5.500M4.500 17L6 15.500 7.500 17M10.500 17l1.500-1.500 1.500 1.500M16.500 17l1.500-1.500 1.500 1.500"/>',
   perfil: '<path d="M4 4h16v16H4z"/><path d="M4 9c4-2 6 2 16 0"/><path stroke="o" d="M4 14.500c5 2 9-2 16 0"/>',
@@ -37,7 +38,7 @@ const selo = (fundo, traco) => ({ w: 16, h: 16, html:
   `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.500" fill="${fundo}"/><path d="${traco}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>` });
 
 const lista = {};
-for (const n of ['abrir', 'salvar', 'exemplo', 'modelo3d', 'momentos', 'reacao', 'perfil', 'spt', 'pilarete', 'pdf', 'excel'])
+for (const n of ['abrir', 'salvar', 'exemplo', 'modelo3d', 'cortes', 'momentos', 'reacao', 'perfil', 'spt', 'pilarete', 'pdf', 'excel'])
   lista['faixa_' + n] = icone(n, 26, PETROLEO, '#B08838');
 lista.faixa_calcular = icone('calcular', 26, ESCURO, ESCURO);
 for (const n of ['geometria', 'cargas', 'solo', 'armaduras', 'resultados', 'criterios']) {

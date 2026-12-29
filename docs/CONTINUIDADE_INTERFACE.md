@@ -26,8 +26,7 @@ compartilhar com quem está começando.
 - Aba "Utilização": solicitante e limite que o núcleo devolve, em barras. A
   divisão feita ali é só escala de desenho.
 - Aviso quando a entrada muda depois do cálculo.
-- Tema claro em `ui/completo/tema.py`. Os canvases seguem escuros porque o
-  núcleo pinta sobre fundo escuro.
+- Tema claro em `ui/completo/tema.py`.
 
 Defeitos anteriores corrigidos em `ui/completo/visualizacao.py`: modelo 3D
 enquadrado antes de o canvas ter tamanho; desenhos que não voltavam ao
@@ -89,6 +88,30 @@ Em 2026-12-29:
   também o ícone da janela.
 - A largura mínima da janela passou de 1180 para 1240 px.
 
+- **Resultados em seis abas de largura inteira**: Resumo (cartões, barras de
+  utilização, alertas), Desenhos, Verificações, Armaduras, Recalques, Memorial.
+  Por padrão só a pior combinação aparece, mais as que não atendem; "Mostrar
+  todas as combinações" abre o resto.
+- **Modelo 3D próprio** (`ui/completo/peca.py` e `cena3d.py`): fundo branco, um
+  tom por camada, barras com as dobras e o cobrimento do cálculo, câmera de
+  cima. Só quatro cotas (a, b, h_f, h), fora do bloco; as demais ficam nos
+  cortes. A quantidade de arranques não é dado do projeto: são desenhadas quatro
+  barras de canto. `ui/completo/papel.py` troca a paleta escura dos desenhos do
+  núcleo. "Momentos" e "Reação" em 3D ainda são vistos de baixo: a câmera é do
+  núcleo.
+- **Cortes X e Y** (`ui/completo/cortes.py`) ao lado do 3D e em aba própria. O
+  plano é um só (`Planos`): mover num lugar move em todos.
+- **Atualização automática**: 0,7 s depois de um dado mudar, tudo é recalculado
+  sem trocar de tela. O primeiro cálculo de um projeto continua pedindo F5.
+  "Verificar valores" refaz a conta e lista o que mudou. PDF e Excel nunca saem
+  de resultado vencido.
+- **Enviar para o memorial**: cada etapa tem um botão; o quadro dela entra num
+  anexo (`ui/completo/envio_memorial.py`), acompanha os dados e fica salvo no
+  `.s7proj` (chave opcional `memorial`).
+- Rótulo que quebra conforme a largura do próprio quadro: usar
+  `_quebrar_na_largura` em `resultado.py`. Ligar `wraplength` direto ao
+  `<Configure>` já travou a janela num laço sem fim.
+
 `ruleset.yaml` não foi alterado.
 
 ## O que falta
@@ -122,11 +145,13 @@ Em 2026-12-29:
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: 1004 passam, nenhuma falha. A falha antiga de
+`xvfb-run -a pytest tests/`: 1030 passam, nenhuma falha. A falha antiga de
 `tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
 `pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
 estão em `tests/test_ui_abas_numeradas.py`; os de índices, aço por elemento e
-punção, em `tests/test_ui_simbolos.py`.
+punção, em `tests/test_ui_simbolos.py`; os do 3D e dos cortes, em
+`tests/test_ui_desenhos.py`; os de atualização e envio, em
+`tests/test_ui_atualizacao.py`.
 
 ## Cuidados
 

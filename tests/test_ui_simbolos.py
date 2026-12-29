@@ -138,7 +138,8 @@ def test_rotulo_guarda_o_texto_e_quebra_linha(app):
 
 
 def test_colunas_do_memorial_nao_andam(app):
-    caixa = tk.Text(app, font=("DejaVu Sans Mono", 9), wrap="none", width=60)
+    caixa = tk.Text(tk.Toplevel(app), font=("DejaVu Sans Mono", 9), wrap="none",
+                    width=60)
     caixa.pack()
     simbolos.inserir(caixa, "A_s,calc ....... 12 cm\nxxxxxxxx ....... 12 cm")
     app.update()
@@ -247,9 +248,11 @@ def test_projeto_recusa_aco_de_arranque_que_nao_existe(app, tmp_path):
 # -------------------------------------------------- punção, cisalhamento, limites
 def test_tabela_de_puncao_mostra_o_veredito_sem_cortar(app):
     app._calcular()
-    app.resultado.abas.select(1)
+    app.resultado.abas.select(2)
     tabela = app.resultado.tab_puncao
-    tabela.master.master.select(tabela.master)
+    app.update()
+    app.resultado.v_todas.set(True)     # vindo da tabela larga, sem combinações
+    app.resultado._mudar_combinacoes()
     app.update()
     assert sum(tabela.column(c, "width") for c in tabela["columns"]) <= (
         tabela.winfo_width())

@@ -384,8 +384,8 @@ def inserir(caixa: tk.Text, texto: str, literal: bool = False) -> None:
 # --------------------------------------------------------------------------- #
 #  Memorial
 # --------------------------------------------------------------------------- #
-def texto_memorial(res, sapata=None, **kw) -> str:
-    """`memorial` do núcleo, com σ onde o cabeçalho das tabelas usa "s", CA-50 em
+def texto_memorial(res, sapata=None, anexo: str = "", **kw) -> str:
+    """`memorial` do núcleo, seguido de `anexo` (`envio_memorial.anexo`), com σ onde o cabeçalho das tabelas usa "s", CA-50 em
     vez de CA-500 e o mesmo veredito que a tela mostra (`conferencia.aprovado`)."""
     texto = re.sub(r"(?<!\w)s_(?=max|min|méd|v0)", "σ_",
                    memorial(res, sapata, **kw))
@@ -394,7 +394,7 @@ def texto_memorial(res, sapata=None, **kw) -> str:
     if not aprovado(res):
         texto = texto.replace("SITUAÇÃO GERAL: APROVADA",
                               "SITUAÇÃO GERAL: REPROVADA")
-    return texto
+    return texto.rstrip("\n") + "\n" + anexo if anexo else texto
 
 
 class PDFComSimbolos(PDF):
@@ -455,9 +455,10 @@ class PDFComSimbolos(PDF):
 def gerar_memorial_pdf(caminho: str, sapata, res, modelo: dict,
                        obra: str = "Obra sem identificação",
                        projetista: str = "—",
-                       proveniencia_sigma_adm: dict | None = None) -> str:
+                       proveniencia_sigma_adm: dict | None = None,
+                       anexo: str = "") -> str:
     """As mesmas folhas de `pranchas.gerar_memorial_pdf`, com índices."""
-    texto = texto_memorial(res, sapata,
+    texto = texto_memorial(res, sapata, anexo,
                            proveniencia_sigma_adm=proveniencia_sigma_adm)
     try:
         campo = pranchas.campo_momentos(sapata, res, nx=45, ny=45)

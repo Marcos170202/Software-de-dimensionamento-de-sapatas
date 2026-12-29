@@ -35,7 +35,8 @@ def construir_modelo_visual(sapata: Sapata, res: ResultadoSapata) -> dict:
                 "z_base": z_base,
             })
 
-    armaduras = [{"direcao": ar.direcao, "n": ar.n_barras, "phi_mm": ar.phi_mm}
+    armaduras = [{"direcao": ar.direcao, "n": ar.n_barras, "phi_mm": ar.phi_mm,
+                  "gancho": ar.gancho, "espacamento": ar.espacamento}
                  for ar in res.armaduras]
 
     q_liquido: float | None = None
@@ -46,6 +47,7 @@ def construir_modelo_visual(sapata: Sapata, res: ResultadoSapata) -> dict:
         "a": res.a, "b": res.b, "h": res.h, "h0": res.h0,
         "at": geo["at"], "bt": geo["bt"],
         "ap": sapata.pilar.ap, "bp": sapata.pilar.bp,
+        "phi_arranque_mm": sapata.pilar.phi_arranque_mm,
         "hf": sapata.solo.hf,
         "cobrimento": sapata.cobrimento,
         "camadas": camadas,

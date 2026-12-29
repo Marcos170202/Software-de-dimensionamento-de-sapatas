@@ -138,3 +138,40 @@ class FaixaFerramentas(ttk.Frame):
                     + ".TButton")
                 botao.pack(side="left", padx=1)
                 self.botoes[icone] = botao
+
+
+class BarraDeEstado(ttk.Frame):
+    """Uma linha acima das etapas: se o resultado corresponde aos dados, o botão
+    que confere e o envio da etapa aberta para o memorial."""
+
+    def __init__(self, master: tk.Misc, ao_verificar: Callable[[], None],
+                 ao_enviar: Callable[[], None], automatico: tk.BooleanVar) -> None:
+        super().__init__(master, style="Painel.TFrame", padding=(10, 3))
+        self.botao_enviar = ttk.Button(self, style="Barra.TButton",
+                                       command=ao_enviar)
+        self.botao_enviar.pack(side="right")
+        self._selo = ttk.Label(self, style="Painel.TLabel")
+        self._selo.pack(side="left")
+        ttk.Button(self, text="Verificar valores", style="Barra.TButton",
+                   command=ao_verificar).pack(side="left", padx=(12, 8))
+        ttk.Checkbutton(self, text="Atualizar sozinho", variable=automatico
+                        ).pack(side="left")
+        self.situacao("neutro", "Ainda não calculado")
+
+    def situacao(self, estado: str, texto: str) -> None:
+        self._selo.configure(image=imagem(self, SITUACOES[estado]),
+                             text=f"  {texto}", compound="left")
+
+    @property
+    def texto(self) -> str:
+        return str(self._selo.cget("text")).strip()
+
+    def envio(self, modulo: str | None, enviado: bool) -> None:
+        """`modulo` da etapa aberta; `None` se ela não tem o que enviar."""
+        if modulo is None:
+            self.botao_enviar.pack_forget()
+            return
+        self.botao_enviar.configure(
+            text=f"✓ {modulo} no memorial" if enviado
+            else f"Enviar {modulo} para o memorial")
+        self.botao_enviar.pack(side="right")
