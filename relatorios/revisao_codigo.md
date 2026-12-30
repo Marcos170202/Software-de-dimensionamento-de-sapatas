@@ -2037,3 +2037,240 @@ e confirmados substantivos, não vacuosos.
 
 **Veredito: 100% dos casos ALTA — GATE 3 fechado. Libera release do
 backlog #13 (tasks #17 e #18 do rastreamento interno).**
+
+---
+
+## Adendo — GATE 2, momentos segundo Bastos no motor amplo — ciclo 1
+
+## (a6) — **APROVADO**, nota 4,7
+
+**Escopo.** `calc_core/sapata_isolada/momentos_bastos.py` (novo), as mudanças
+em `sapata.py`, `relatorio.py` e `__init__.py`, e
+`tests/test_momentos_bastos.py`, contra REQ-BASTOS-01 a 09 (ruleset v18).
+Fora do escopo: `solo_blocos.py` e `ui/`.
+
+| E1 | E2 | E3 | E4 | E5 | média | final |
+|---|---|---|---|---|---|---|
+| 4,8 | 5,0 | 4,3 | 4,4 | 4,4 | 4,68 | **4,7** |
+
+**Camada 1.** ruff limpo; 94 testes do método e 157 de regressão passam;
+cobertura de 97 % no módulo; `sha256sum -c ruleset.lock` OK. `mypy --strict`:
+22 erros no módulo novo (o pacote já não era limpo). Não rodaram: radon,
+bandit e `checar_dimensoes.py` (falta o pint);
+`tools/checar_rastreabilidade.py` não existe. A suíte inteira não foi rodada.
+
+**Conferência independente.**
+- Eqs. 1.27, 1.51, 1.52, 1.55, 1.57 (momento), 1.58 e 1.59 rederivadas em
+  aritmética racional, em 3.000 geometrias; as usadas no código coincidem.
+- CEB-70 com tração refeito por outro método numérico: os 5 casos do ruleset
+  conferem; maior erro de 1,6e-7 em 60 casos biaxiais.
+- Cortantes impressos com sinal trocado (1.56, 1.57 e 1.60; 339,4 kN):
+  confirmado o erro da fonte e confirmado que nada disso está no código.
+- Padrão "face_pilar": 400 sapatas idênticas às da versão b7593f8.
+- Método ligado, 1.200 sapatas: nenhuma recusa calada ou aprovada, nenhum M_d
+  abaixo do da face, nenhum d_flexao acima do real.
+- 19 mutações: 13 detectadas, 1 equivalente, 5 não detectadas (D3).
+
+**Defeitos.** Nenhum ALTA; nenhum número do lado inseguro.
+- **D1, MÉDIA, E4** — `pranchas.py:417-418`: a prancha diz que o M_d adotado é
+  o pico do mapa integrado, falso quando o método governa.
+- **D2, MÉDIA, E3** — `pranchas.py:656` e `:221`: o PDF corta o motivo da
+  recusa em 118 e 78 caracteres. O corte já existia.
+- **D3, BAIXA, E5** — sem teste: parcela Hy·h (`sapata.py:1147`), aviso de
+  bielas em sapata flexível (`momentos_bastos.py:475`), linhas de d_flexao e de
+  1/5 no memorial (`relatorio.py:226-228, 329`), não convergência do plano.
+- **D4, BAIXA, E3** — `momentos_bastos.py:337`: na não convergência o texto diz
+  que a resultante sai da base. Só ocorreu com ela a mais de 98 % da meia base.
+  O texto vem do REQ-BASTOS-03: cabe ao a2.
+- **D5, BAIXA, E3** — anotações de tipo ausentes no módulo novo.
+
+**Já existiam, sem autorização para corrigir.** Retângulos e trapézios nunca
+saem aprovados, porque exigem sapata flexível e `aprovado` exige rígida; o
+memorial reprova sem dizer o motivo (V37, item 3). Sem convergência, a altura
+publicada fica um módulo acima da avaliada, com a sapata já reprovada. Seção que
+não resiste ao momento mostra x/d = 0,000.
+
+**Interpretações do a5.** Aceitas: 1, 2, 3 e 5. Ponto 4: D4, com o a2. Ponto 6:
+defeito anterior. Ponto 7: D1 e D2.
+
+**Registro para o a2.** A apostila (p. 27) explica o 1/5 como relação entre
+armaduras; o ruleset o aplica ao momento. Em 160 casos com ductilidade atendida,
+a razão entre as armaduras adotadas não ficou abaixo de 0,25.
+
+**Libera para GATE 3 (a7).** D1 e D2 devem ser corrigidos antes de a interface
+expor o método.
+
+---
+
+## Adendo — GATE 2, solo em blocos (`calc_core/sapata_isolada/solo_blocos.py`, ruleset v18) — rodada 1 de 3
+
+## (a6) — **APROVADO**, nota 4,6
+
+**Escopo.** `solo_blocos.py` (sha256 `389c221f…`) e `tests/test_solo_blocos.py`
+(`0c2ccc54…`) contra REQ-BLOCOS-01 a 09, PC-BOUSSINESQ-pressao-linear-em-poligono
+e PC-AFUNDAMENTO-POR-COLUNA-somente-desenho. Fora: `momentos_bastos.py` e a
+tela, com revisões próprias. `momentos_bastos.py` mudou durante a revisão; os
+testes e as conferências principais foram repetidos com a versão `b843cdfb…`.
+
+**Camada 1.** 80 testes passam; cobertura de 99 %. ruff, bandit e
+`checar_dimensoes.py` limpos; radon: média B, máximo C (18). `mypy --strict`:
+57 erros de anotação no arquivo. `tools/checar_rastreabilidade.py` não existe;
+citações conferidas à mão.
+
+**Conferência independente.**
+- Tensões: equilíbrio por fibras e cargas pontuais somadas, 40 sapatas com
+  excentricidade nas duas direções. Diferença máxima de 0,0033 kPa em 874 kPa.
+  Sinais de Mx e My, alívio e tração confirmados.
+- Afundamento: os 12 valores de REQ-BLOCOS-07 e 5 vértices de um caso oblíquo
+  reproduzidos por cargas pontuais.
+- 25 projetos reais: σ'v no topo da 1ª camada igual a `sigma_max` do núcleo em
+  124 combinações; w(0;0;0) igual ao recalque imediato + adensamento nos 25.
+- 3.021 casos aleatórios: nenhuma σ'v negativa e nenhuma exceção inesperada.
+- Tempo: até 0,032 s por combinação (aceite 0,25 s).
+
+**Defeitos.**
+- D1, MÉDIA, E2, lado inseguro, a2: o maior Δσz por camada é lido só nos
+  vértices (`:671-683`). O erro de 0,8 % de REQ-BLOCOS-04 não vale em geral:
+  −2,9 % no pior de 146 casos; até −18 % com interface a 0,05 m e muita tração.
+- D2, MÉDIA, E5, a4: nenhum teste prende o limite da malha ao fundo da sondagem
+  (`:370`). De 34 mutantes, 10 sobreviveram.
+- D3, BAIXA, E1: a frase de Meyerhof sai também em ELS_QP, que o núcleo não
+  verifica (`:692-696`).
+- D4, BAIXA, E2: com alívio maior que a pressão, o ponto do máximo é um canto da
+  malha, sem significado (`:671-683`).
+- D5, BAIXA, E3: com ε_máx > 1 o fator 1 ainda vira o bloco do avesso
+  (`:463-467`).
+- D6, BAIXA, E3: `bloco()` devolve tensão de quadro de transição sem marca e lê
+  campo de outra sapata com igual número de blocos (`:821-860`).
+- D7, BAIXA, E3: anotações de tipo incompletas.
+- D8, BAIXA, E4: docstrings da malha e do fator sem citar REQ-BLOCOS-03 e 06.
+
+**Decisões do autor.** As nove foram aceitas. O a2 deve registrar no ruleset
+`deformacao_max`, a camada mais funda no caso das 39 camadas e o ponto
+(2,5; 0; 0) fora da malha. Base com 1 % comprimida fica aceita no núcleo; a
+escala de cores se resolve na tela.
+
+**REQ-BLOCOS-09.** Atendido: sem veredito, sem σ_adm, sem texto em `alertas`.
+
+**Nota final: 4,6** (E1 4,7 · E2 4,7 · E3 4,5 · E4 4,5 · E5 4,3; média 4,60).
+Sem veto. Portão atendido.
+
+**Próximo passo.** Libera o núcleo para o GATE 3. O a4 fecha D2 e D3; o a2
+decide D1, D4 e D5. Mudar o ruleset ou o cálculo pede nova rodada.
+
+---
+
+## Adendo — GATE 2, momentos segundo Bastos e a tela dele — ciclo 2
+
+## (a6) — Bastos **APROVADO**, nota 4,5 · aviso de molas **REPROVADO**, nota 2,5
+
+**Escopo.** Só as diferenças desde o ciclo 1 (ruleset v19): `pranchas.py`,
+`momentos_bastos.py`, testes e, pela primeira vez, a tela, contra
+REQ-UI-BASTOS-01 a 03. Também o aviso novo `menores_que_o_linear`. Fora do
+escopo: solo em blocos.
+
+| Parte | E1 | E2 | E3 | E4 | E5 | média | final |
+|---|---|---|---|---|---|---|---|
+| Núcleo | 4,9 | 5,0 | 4,7 | 4,7 | 4,6 | 4,84 | **4,8** |
+| Tela de Bastos | 4,5 | 5,0 | 4,5 | 4,7 | 4,0 | 4,61 | **4,5** |
+| Aviso de molas | 3,0 | 2,5 | 3,5 | 3,5 | 3,0 | 3,03 | **2,5** |
+
+**Ciclo 1.** D1 a D5 fechados.
+
+**Conferido.** Padrão idêntico ao da versão b7593f8 em 200 sapatas; 107 testes
+do núcleo, 12 da tela e 161 de projeto, Excel, memorial e web passam; `mypy
+--strict` limpo em `momentos_bastos.py`. A suíte inteira não foi rodada. A
+tela de Bastos não calcula.
+
+**Defeitos.**
+- **C1, ALTA, lado INSEGURO** — `ui/completo/leitura.py:223-235`: o aviso
+  compara o momento das molas com `momento_face_linear`, média na largura, e não
+  com o da opção linear, que usa a faixa mais comprimida. Em 686 direções com
+  momento menor que o linear, 358 ficaram sem aviso. Exemplo: sapata 2,20 x 3,30
+  x 1,05 m, N = 3247 kN, My = 912 kN·m, molas de Winkler: M_d de 1.128,6 contra
+  1.954,9 kN·m e A_s adotada de 41,35 contra 47,04 cm², aprovada e sem aviso.
+  Correção: publicar no núcleo o momento linear já calculado em `_ciclo_flexao`,
+  ou retirar o aviso até lá.
+- **B1, MÉDIA** — `leitura.py:277-278`: na recusa, o quadro da tela não traz a
+  frase exigida pelo REQ-UI-BASTOS-02. PDF, Word e Excel trazem.
+- **B2, MÉDIA** — `test_ui_momento_bastos.py`: 7 de 9 mutações na tela não são
+  detectadas, entre elas usar d no lugar de d_flexao na conta de A_s. O código
+  está certo.
+- **A1, BAIXA** — `pranchas.py:739`: contagem de folhas do memorial sem teste.
+
+**Encaminhamento.** Bastos segue para o GATE 3; B1 e B2 entram antes de
+publicar. O aviso de molas volta para correção e nova revisão.
+
+**Correção depois deste ciclo.** C1: o aviso com comparação foi retirado. No
+lugar entrou um aviso fixo, sem números, sempre que a reação é por molas ou
+grelha. B1, B2 e A1 corrigidos, com testes. A conferência deles está no ciclo 2
+do solo em blocos.
+
+---
+
+## Adendo — GATE 2, solo em blocos, a tela dele e o fechamento de Bastos — ciclo 2
+
+## (a6) — núcleo **APROVADO**, 4,9 · tela **REPROVADA**, 4,3 · B1, B2 e C1 **FECHADOS**, 4,8
+
+**Escopo.** `solo_blocos.py` só nas diferenças desde o ciclo 1; a página "Solo em
+blocos" (mesa, web e memorial) pela primeira vez, contra REQ-UI-BLOCOS-01 a 04;
+e os achados B1, B2 e C1 da revisão de Bastos. O ruleset passou de v19 a v20
+durante a revisão; os testes foram repetidos no estado final.
+
+| Parte | E1 | E2 | E3 | E4 | E5 | média | final |
+|---|---|---|---|---|---|---|---|
+| Núcleo | 4,9 | 4,9 | 4,8 | 4,8 | 4,8 | 4,86 | **4,9** |
+| Tela | 4,3 | 4,8 | 4,3 | 4,5 | 3,5 | 4,38 | **4,3** |
+| B1, B2 e C1 | 4,8 | 5,0 | 4,7 | 4,7 | 4,5 | 4,79 | **4,8** |
+
+**Núcleo.** D1 a D8 fechados. Busca do máximo contra varredura fina própria em
+1.740 casos: pior erro de 0,14 %. 98 testes, cobertura de 99 %, `mypy --strict`
+limpo no arquivo, 18 de 20 mutantes detectados.
+
+**Tela, conferido.** Não calcula. 10.104 faces desenhadas conferem com o bloco, a
+tensão e o afundamento do núcleo. Escala de cores conforme o requisito. Sem
+veredito. Não foi aberta num navegador.
+
+**Defeitos da tela.** Nenhum ALTA.
+- T1, MÉDIA, E5: 14 de 23 mutantes sobrevivem, entre eles mm com fator 10
+  errado, σ'v0 e σ'v trocados na leitura e kPa na transição. Outros 3 travam a
+  suíte numa janela de erro.
+- T2, MÉDIA, E1, lado inseguro: o aviso de base descolada e o pico ficam abaixo
+  da área visível (`solo_em_blocos.py:220-235`, `pagina_blocos.py:92`).
+- T3, BAIXA, E1: na animação, texto de deformação quando ela não é desenhada
+  (`solo_em_blocos.py:223-226`).
+- T4, BAIXA, E2: em t = 0 exato, título e tabela de uma combinação com cores e
+  leitura da outra (`solo_em_blocos.py:191-196`, `:241`).
+- T5, BAIXA, E1: falta o texto `envoltoria_em_calculo`; tudo é calculado de uma
+  vez (2,4 s com 120 combinações).
+- T6, BAIXA, E3: combinação recusada mostra barra de cores sem sentido e convite
+  a tocar num bloco.
+- T7, BAIXA, E3: "52.4 %" com ponto decimal (`texto_numeros.py:13`).
+
+**Bastos.** B1: a frase de recusa está no quadro. B2: 12 de 14 mutantes
+detectados. C1: em 418 casos com momento por molas menor que o linear, nenhum
+sem aviso; a envoltória nunca ficou abaixo do linear.
+
+**Para o a2.** Escala quando as combinações bem apoiadas só têm alívio; aviso de
+N.A. acima da base ausente no memorial.
+
+**Próximo passo.** Núcleo e Bastos seguem para o GATE 3. A tela volta ao a3 (T1 a
+T7) e tem o ciclo 3 só nesses pontos.
+
+## Adendo — GATE 2, ciclo 3 (último): tela "Solo em blocos" (a6) — **APROVADA**, 4,5
+
+Ruleset v21, 2026-12-30. E1 4,5; E2 5,0; E3 4,5; E4 4,5; E5 4,0. T1 a T7
+fechados. Escala conferida com combinação só de alívio e com base descolada;
+avisos do núcleo no memorial; avisos da deformação só na tela e só com ela
+desenhada. Mutantes: 27 de 27 distintos do grupo anterior e 8 de 23 novos
+detectados. Abertos, todos BAIXA: C3-1, aviso do N.A. abaixo da área visível em
+janelas pequenas quando há também base descolada e argila; C3-2, a web não mostra
+"Calculando…" no cálculo dos blocos; C3-3, faltam testes dos avisos do núcleo na
+tela, da caixa da deformação e da escala de σ'v. Sugestão ao a2: exigir o aviso
+de base descolada na envoltória e no memorial quando essa combinação governar. A
+aprovação não muda o status PENDENTE_HUMANO dos itens em conferência.
+
+**Correção depois deste ciclo, sem nova nota do a6.** C3-1: os avisos do núcleo
+passam antes do texto do alívio. C3-2: "Calculando…" no título após 0,3 s. C3-3:
+testes novos; dos 15 mutantes citados, 14 são detectados. A sugestão ao a2 está
+aberta.

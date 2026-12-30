@@ -2407,4 +2407,83 @@ os dois são iguais. Abaixo do equilíbrio não é admissível.
 4. Sapata flexível é armada por igual, sem o aviso de 22.6.2.3-a).
 5. `_verificar_cisalhamento` ignora o momento (a interface já avisa).
 
+**Faixa medida pelo a7 no primeiro defeito (2026-12-30).** Falta de momento na
+face, contra o valor exato, em uma direção: com 75 % da base comprimida, de 3,6 %
+a 5,8 % conforme a_p/a vai de 0 a 0,8; com 50 %, de 12,5 % a 23,2 %. Com pilar
+usual (a_p/a até 0,4), de 13 % a 19 %. As bielas não foram medidas.
+
 Corrigir exige autorização própria e nova rodada de a6 e a7.
+
+---
+
+# RODADA 2026-12-30 — solo em blocos no modelo 3D (ruleset v18)
+
+O campo de tensões está fechado: fórmula exata, conferida por cargas pontuais.
+As questões abaixo não impedem a implementação. Até a resposta, vale "hoje".
+
+## V38 — O recalque do núcleo fica abaixo do cálculo elástico completo — decisão humana, PRIORIDADE ALTA (lado INSEGURO)
+
+**Pergunta.** Manter a soma de Δσz/Es até 2B em `recalques.py`, ou corrigir?
+**Trecho do código.** `rho = ds * dz / Es      # deformação confinada equivalente`
+**Medido.** Se Es é o módulo de Young (ν = 0,30), carga flexível e solo
+homogêneo, o centro recebe 0,87 do valor elástico com L/B = 1; 0,78 com 2; e
+0,66 com 4. As causas são parar em 2B e ignorar as tensões laterais. Contra a
+sapata rígida (I_w da tabela do próprio núcleo) o valor fica acima com L/B = 1,
+igual com 2 e abaixo com 4.
+**Leitura proposta.** Aumentar a profundidade em sapatas alongadas e dizer no
+memorial qual módulo é Es. **Hoje.** Nada muda; a animação repete o núcleo.
+**Se errada.** O recalque de sapata alongada em areia sai menor que o real.
+**Correção do a7 (2026-12-30).** Os números se confirmam (0,873; 0,782; 0,665
+com ν = 0,30), mas a causa é só parar em 2B: ignorar as tensões laterais aumenta
+o recalque em cerca de 10 % e compensa parte. A razão depende de ν: 0,80; 0,71;
+0,61 com ν = 0 e 1,06; 0,95; 0,81 com ν = 0,5. O I_w da quadrada rígida no
+núcleo é 0,82 (`recalques.py:33`); a Tab. 3.1 do livro de Cintra et al., p. 66,
+dá 0,99. A conferir pelo engenheiro.
+
+## V39 — Alívio da escavação com pressão não uniforme — decisão humana
+
+**Pergunta.** Descontar o alívio em toda a base, mesmo onde a sapata descola?
+**Hoje.** Sim: mantém a resultante N − q_a·a·b, e o canto sem contato aparece
+como alívio, em cinza. **Alternativa.** Cortar em zero ponto a ponto, que
+aumenta a resultante sem carga que a justifique.
+**Se errada.** Muda o valor junto da borda que descola; o centro muda pouco.
+
+## V40 — N.A. acima da cota da base — decisão humana
+
+**Pergunta.** Descontar também a poropressão na base?
+**Hoje.** O núcleo desconta só a tensão efetiva, e o acréscimo fica maior por
+até u kPa. Lado conservador para tensão e recalque. A tela avisa.
+**Leitura proposta.** Manter até decisão, porque mudar alteraria o recalque.
+
+## V41 — Deformação com combinação rara em argila — decisão humana
+
+**Pergunta.** Mostrar o adensamento para a combinação rara, com vento?
+**Hoje.** Mostra, porque o pedido é animar as combinações, com aviso de que a
+argila não adensa sob carga curta. **Alternativa.** Animar só as quase
+permanentes quando houver argila.
+**Se errada.** O desenho sugere um afundamento que o vento não causa.
+
+---
+
+# RODADA 2026-12-30, segunda parte — acertos depois do GATE 2 (ruleset v19)
+
+Decididos pelo a2, sem pergunta em aberto: texto próprio para a falta de
+convergência do plano; busca do maior Δσz da camada em volta do melhor vértice
+(a leitura só nos vértices ficava do lado inseguro); "sem acréscimo"; deformação
+não desenhada com encurtamento acima de 50 %; e escala de cores definida pelas
+combinações com pelo menos 2/3 da base comprimida.
+
+## V42 — Mínimo de 1/5 do CEB-70: momento ou armadura — decisão humana, PRIORIDADE BAIXA
+
+**Pergunta.** Aplicar o mínimo de 1/5 também à armadura calculada?
+**Fonte.** Bastos (2023), p. 27: "O menor momento fletor que atua [...] deve ser
+pelo menos 1/5 do momento fletor maior, isto é, a relação entre a menor e a maior
+armadura de flexão deve ser ≥ 1/5."
+**Hoje.** Só ao momento, que é a primeira metade da frase.
+**Leitura proposta.** Manter. Com o momento na razão exata de 1/5, a razão das
+armaduras calculadas fica entre 0,13 e 0,25, porque a altura útil e o braço mudam
+de uma direção para a outra; a armadura mínima cobriu a diferença em 7 de cada 10
+seções sorteadas.
+**Se errada.** Nas demais, a direção menos carregada sairia com até 34 % menos
+armadura que a segunda metade da frase pede. Não afeta o equilíbrio nem a
+NBR 6118, e só ocorre com carga excêntrica e o método CEB-70 escolhido.

@@ -8,7 +8,8 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from .sapata import ResultadoSapata, Sapata
+from .momentos_bastos import EQUACOES_METODO
+from .sapata import ArmaduraDirecao, ResultadoSapata, Sapata
 
 LARG = 82
 
@@ -56,6 +57,10 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
     L: list[str] = []
     L.append(_titulo("Memorial de cálculo - Sapata isolada"))
     L.append("Normas: ABNT NBR 6118:2023 e ABNT NBR 6122:2022")
+    if res.momento_bastos and res.momento_bastos.aplicado:
+        L.append(f"Momento fletor: {res.momento_bastos.nome}")
+        L.append("  BASTOS, P. S. Sapatas de fundação. Bauru: UNESP, out. 2023. "
+                 "Notas de aula.")
     if res.modo_verificacao:
         L.append("MODO VERIFICAÇÃO: geometria imposta pelo projetista — a rotina "
                  "não alterou dimensões.")
@@ -214,9 +219,13 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
     L.append(_sec("6. ARMADURAS DE FLEXÃO (Passos 4 e 5)"))
     for ar in res.armaduras:
         L.append(f"  Direção {ar.direcao}:")
+        L.extend(_linhas_momento_bastos(res, ar))
         L.append(f"    M_d ................. {ar.Md:.1f} kN.m")
         L.append(f"    d ................... {ar.d:.3f} m   (x/d = {ar.x_d:.3f}"
                  f"{'' if ar.dominio_ok else '  *** ACIMA DO LIMITE DE DUCTILIDADE'})")
+        if ar.d_flexao < ar.d:
+            L.append(f"    d usado na flexão ... {ar.d_flexao:.3f} m   (limite de "
+                     "1,5c; o x/d acima usa este valor)")
         L.append(f"    Modelo adotado ...... {ar.modelo}")
         L.append(f"    A_s,calc ............ {ar.As_calc*1e4:.2f} cm²"
                  + (f"  (flexão {ar.As_flexao*1e4:.2f} | bielas "
@@ -294,6 +303,37 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
             L.append(f"  [!] {al}")
     L.append(_linha("="))
     return "\n".join(L)
+
+
+def _linhas_momento_bastos(res: ResultadoSapata, ar: ArmaduraDirecao) -> list[str]:
+    """
+    Momento do método opcional, momento na face e qual dos dois governa.
+    [req: REQ-BASTOS-04-dois-numeros-e-quem-governa]
+    """
+    mb = res.momento_bastos
+    if mb is None:
+        return []
+    if not mb.aplicado:
+        return ["    Calculado na face do pilar: o método escolhido não foi aplicado."]
+    m = mb.direcoes[ar.direcao]
+    if m.x_S1 is not None:
+        dados = (f"x_S1 = {m.x_S1:.3f} m ; p_S1 = {m.p_S1:.1f} kPa ; "
+                 f"p_borda = {m.p_borda:.1f} kPa")
+        if m.fracao_comprimida < 1.0:
+            dados += f" ; {m.fracao_comprimida * 100:.0f} % da base comprimida"
+    else:
+        dados = f"N_eq = {m.N_eq:.1f} kN ; p_d = {m.p_d:.1f} kPa"
+    governa = {
+        "metodo": "o método",
+        "face": "a face do pilar, piso do software",
+        "um_quinto": "1/5 do momento da outra direção (Bastos, 1.6.5.1)",
+    }[m.governa]
+    return [f"    Momento do método ... {m.M_metodo:.1f} kN.m   "
+            f"({EQUACOES_METODO[mb.metodo]})",
+            f"      {dados}",
+            f"      Combinação: {m.combinacao}",
+            f"    Momento na face ..... {m.M_padrao:.1f} kN.m   (critério do software)",
+            f"    Governa ............. {governa}"]
 
 
 def _fmt(v: float) -> str:

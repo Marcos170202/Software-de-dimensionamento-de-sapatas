@@ -858,6 +858,27 @@ caso(
 caso("MUTANTE-BASTOS-1.27-sem-largura", "p*x_S1**2/2 -- DEVE FALHAR", _p * _xS1**2 / 2, "kN*m")
 
 
+# ---------------------------------------------------------------------------
+# Solo em blocos (ruleset v18): Boussinesq para pressao linear em poligono.
+# ---------------------------------------------------------------------------
+_t, _d, _z = Q(1.2, "m"), Q(0.7, "m"), Q(1.0, "m")
+_K2 = _d**2 + _z**2
+_R = (_K2 + _t**2) ** 0.5
+_g = _t / (_K2 * _R)
+_kx = Q(66.7, "kPa/m")
+caso(
+    "BLOCOS-atan2-numerador-sobre-denominador",
+    "t*d*(R - z) / (d**2*R + z*t**2)",
+    _t * _d * (_R - _z) / (_d**2 * _R + _z * _t**2),
+    "dimensionless",
+)
+caso("BLOCOS-I-segunda-parcela", "z*d*g, g = t/(K**2*R)", _z * _d * _g, "dimensionless")
+caso("BLOCOS-J", "z**3*g/(2*pi)", _z**3 * _g / (2 * math.pi), "m")
+caso("BLOCOS-k-vezes-J", "kx*J", _kx * _z**3 * _g / (2 * math.pi), "kPa")
+caso("BLOCOS-afundamento", "dsigma/Es*dz", Q(100.0, "kPa") / Q(3e4, "kPa") * Q(0.5, "m"), "mm")
+caso("MUTANTE-BLOCOS-J-com-z2", "kx*z**2*g -- DEVE FALHAR", _kx * _z**2 * _g, "kPa")
+
+
 def main(padrao: str | None = None) -> int:
     falhas = 0
     largura = max(len(i) for i, *_ in CASOS)

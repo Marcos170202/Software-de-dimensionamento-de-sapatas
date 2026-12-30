@@ -9,6 +9,7 @@ Formato padrão A3 paisagem (420 x 297 mm), com moldura e carimbo.
 from __future__ import annotations
 
 import math
+import textwrap
 from datetime import date
 from typing import Optional, Sequence
 
@@ -65,6 +66,40 @@ def moldura(pdf: PDF, titulo: str, subtitulo: str, folha: str,
     pdf.linha(MARGEM, A - MARGEM - 17, L - MARGEM, A - MARGEM - 17, 0.4, PRETO)
     pdf.texto(L - MARGEM - 4, A - MARGEM - 13.5,
               "ABNT NBR 6118:2023 / NBR 6122:2022", 7, CINZA, ancora="se")
+
+
+def quebrar(txt: str, largura: float, tam: float) -> list[str]:
+    """Divide o texto em linhas que cabem em `largura` [mm], sem cortar nada."""
+    linhas: list[str] = []
+    for palavra in txt.split():
+        if linhas and largura_texto(f"{linhas[-1]} {palavra}", tam) <= largura:
+            linhas[-1] += f" {palavra}"
+        else:
+            linhas.append(palavra)
+    return linhas
+
+
+def aviso_reprovacao(pdf: PDF, res) -> None:
+    """
+    Primeira reprovação e recusa do método de momento, entre o cabeçalho e os
+    desenhos. A letra diminui se o texto não couber na faixa.
+    """
+    # folga de 8 %: `largura_texto` não mede o negrito
+    largura = 0.92 * (pdf.largura - 2 * MARGEM - 8)
+    motivos = res.reprovacoes[:1]
+    recusa = res.momento_bastos.reprovacao if res.momento_bastos else ""
+    if recusa and recusa not in motivos:
+        motivos.append(recusa)
+    linhas: list[str] = []
+    tam = 7.0
+    for tam in (7.0, 6.5, 6.0, 5.5):
+        linhas = [linha for m in motivos
+                  for linha in quebrar(f"*** NÃO ATENDE: {m}", largura, tam)]
+        if len(linhas) * tam * 0.5 <= 12.0:
+            break
+    for i, linha in enumerate(linhas):
+        pdf.texto(MARGEM + 4, pdf.altura - MARGEM - 21 - i * tam * 0.5, linha, tam,
+                  VERMELHO, negrito=True)
 
 
 # =========================================================================== #
@@ -218,8 +253,7 @@ def prancha_formas(pdf: PDF, res, mod: dict, obra: str, projetista: str,
         return e
 
     if res.reprovacoes:
-        pdf.texto(28, 250, "*** NÃO ATENDE: " + res.reprovacoes[0][:78], 7,
-                  VERMELHO, negrito=True)
+        aviso_reprovacao(pdf, res)
     corte(312, 205, a, at, ap, "CORTE A-A")
     corte(312, 118, b, bt, bp, "CORTE B-B")
 
@@ -409,18 +443,37 @@ def prancha_momentos(pdf: PDF, res, campo: CampoMomentos, obra: str,
     # acima do carimbo, para não sobrepor
     pdf.retangulo(215, 50, 172, 44, (0.97, 0.97, 0.96), PRETO, 0.35)
     pdf.texto(218, 87, "COMO LER", 7.5, PRETO, negrito=True)
-    for i, linha in enumerate([
-            "Momento por unidade de largura do balanço, com a pressão do solo",
-            "da combinação última governante. A seção de referência é a face do",
-            "pilar (prática de engenharia, não item normativo): sob o pilar o",
-            "valor é mantido no patamar da face, e não cresce. A armadura é",
-            "dimensionada pela faixa de borda mais solicitada, por isso o M_d",
-            "adotado corresponde ao pico do mapa integrado na largura da sapata."]):
+    for i, linha in enumerate(_como_ler(res)):
         pdf.texto(218, 80 - i * 4.4, linha, 6.2, CINZA)
 
     if campo.alertas:
         for i, a in enumerate(campo.alertas):
             pdf.texto(28, 26 - i * 4.5, "[!] " + a[:118], 6.2, VERMELHO)
+
+
+def _como_ler(res) -> list[str]:
+    """Nota de leitura do mapa: o M_d adotado só é o pico do mapa integrado
+    quando o momento é o da face do pilar."""
+    linhas = [
+        "Momento por unidade de largura do balanço, com a pressão do solo",
+        "da combinação última governante. A seção de referência é a face do",
+        "pilar (prática de engenharia, não item normativo): sob o pilar o",
+        "valor é mantido no patamar da face, e não cresce. A armadura é",
+        "dimensionada pela faixa de borda mais solicitada, por isso o M_d",
+        "adotado corresponde ao pico do mapa integrado na largura da sapata."]
+    mb = res.momento_bastos
+    if mb is None:
+        return linhas
+    if not mb.aplicado:
+        return [*linhas,
+                "Calculado na face do pilar: o método escolhido não foi aplicado."]
+    governa = {"metodo": "o método", "face": "a face do pilar",
+               "um_quinto": "1/5 da outra direção"}
+    linhas[3] = "valor é mantido no patamar da face, e não cresce. O M_d adotado é"
+    linhas[4] = "o maior entre o momento da face do pilar e o do método escolhido:"
+    linhas[5] = f"{mb.nome}."
+    return [*linhas, "Governa: " + "; ".join(
+        f"direção {d}, {governa[m.governa]}" for d, m in mb.direcoes.items()) + "."]
 
 
 def _mapa(pdf: PDF, cx: float, cy: float, campo: CampoMomentos, direcao: str,
@@ -640,10 +693,21 @@ def tabela(pdf: PDF, x: float, y: float, larguras: Sequence[float],
         pdf.linha(x, yy - 1.6, x + larg, yy - 1.6, 0.12, (0.88, 0.88, 0.87))
 
 
+def linhas_do_memorial(texto: str, largura: int = 118) -> list[str]:
+    """Linhas do memorial, com as longas quebradas e recuadas."""
+    saida: list[str] = []
+    for linha in texto.split("\n"):
+        recuo = " " * (len(linha) - len(linha.lstrip()) + 4)
+        saida.extend(textwrap.wrap(linha, largura, subsequent_indent=recuo,
+                                   break_on_hyphens=False)
+                     if len(linha) > largura else [linha])
+    return saida
+
+
 def paginas_memorial(pdf: PDF, texto: str, obra: str, projetista: str,
                      folha_inicial: int, total: int) -> int:
     """Escreve o memorial de cálculo em texto; devolve o número de páginas."""
-    linhas = texto.split("\n")
+    linhas = linhas_do_memorial(texto)
     por_pagina = 62
     blocos = [linhas[i:i + por_pagina] for i in range(0, len(linhas), por_pagina)]
     for i, bloco in enumerate(blocos):
@@ -653,7 +717,7 @@ def paginas_memorial(pdf: PDF, texto: str, obra: str, projetista: str,
                 f"{folha_inicial + i}/{total}", obra, projetista, "—")
         y = pdf.altura - MARGEM - 24
         for linha in bloco:
-            pdf.texto(MARGEM + 6, y, linha[:118], 6.2, PRETO, mono=True)
+            pdf.texto(MARGEM + 6, y, linha, 6.2, PRETO, mono=True)
             y -= 3.9
     return len(blocos)
 
@@ -672,7 +736,7 @@ def gerar_memorial_pdf(caminho: str, sapata, res, modelo: dict,
     decide se ele ainda é válido (D-02 do GATE 2, rodada 3)."""
     texto = memorial(res, sapata, proveniencia_sigma_adm=proveniencia_sigma_adm)
     # conta as folhas antes de desenhar, para o carimbo trazer "n/total"
-    n_memorial = max(1, math.ceil(len(texto.split("\n")) / 62))
+    n_memorial = max(1, math.ceil(len(linhas_do_memorial(texto)) / 62))
     try:
         campo = campo_momentos(sapata, res, nx=45, ny=45)
     except Exception:

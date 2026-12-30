@@ -5,6 +5,53 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 21 (2026-12-30) — SÓ REDAÇÃO de REQ-BLOCOS-01 e 05 e de
+# REQ-UI-BLOCOS-01, 02 e 04. Mesmos ids, contagens e status da v20; nenhuma
+# regra numérica muda e nenhum gate reabre além dos que a v19 já reabriu.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 20 (2026-12-30) — SÓ REDAÇÃO de REQ-BLOCOS-01, REQ-BLOCOS-03 e
+# REQ-BASTOS-05. Mesmos ids, contagens e status da v19; nenhuma regra numérica
+# muda e nenhum gate reabre além dos que a v19 já reabriu. GATE 1 CONTINUA NÃO
+# CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 19 (2026-12-30) — acertos depois do GATE 2 de Bastos e do solo em
+# blocos.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v18: os mesmos ids, na
+# mesma ordem, nas mesmas contagens. Mudaram de texto:
+#   praticas_consagradas: FB-BASTOS-CEB70-momento-na-secao-S1,
+#     PC-BOUSSINESQ-pressao-linear-em-poligono
+#   requisitos_para_a4: REQ-BLOCOS-01, 02, 03, 04, 05 e 07
+#   requisitos_para_a5: REQ-BASTOS-03 e 08
+#   requisitos_para_a3: REQ-UI-BLOCOS-01, 02 e 04
+# Nenhum status mudou. Nenhuma fórmula nova; checagem dimensional: 0 FALHA.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 reabrem só para as partes
+# alteradas de momentos_bastos.py, solo_blocos.py e da página "Solo em blocos".
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 18 (2026-12-30) — solo em blocos no modelo 3D: tensões e animação.
+#
+# SÓ ACRÉSCIMO (conferido chave a chave com `yaml.safe_load` contra a v17):
+#   regras ................. 66 (inalterado)
+#   praticas_consagradas ... 25 (+2: APROVADA_COM_USO_RESTRITO)
+#   derivacoes ............. 15 (inalterado)
+#   requisitos_para_a4 ..... 31 (+9: REQ-BLOCOS-01 a 09)
+#   requisitos_para_a5 ..... 31 (inalterado, REQ-BASTOS-* inclusive)
+#   requisitos_para_a3 ..... 39 (+4: REQ-UI-BLOCOS-01 a 04)
+#   escopo_amplo_em_conferencia inalterado.
+#
+# CHECAGEM DIMENSIONAL: 0 FALHA.
+#
+# ALCANCE (CLAUDE.md, regra 5): módulo e tela novos, com GATE 2 e GATE 3
+# próprios. Nenhum outro gate é reaberto por esta versão. O afundamento herda a
+# pendência de sapata_isolada.recalques. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 17 (2026-12-29) — método OPCIONAL de momento segundo Bastos (2023).
 #
 # SÓ ACRÉSCIMO (conferido chave a chave com `yaml.safe_load` contra a v16):
@@ -600,4 +647,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-96a6e15433e7d27cf59d94110c4b7082c7ba73e9c87a95a3c0455ac8767bc727  ruleset.yaml
+809044ce250bd10adbddc7dedeabe059fb93865b0929291e479d9b7b9f96623c  ruleset.yaml

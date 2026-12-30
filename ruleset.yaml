@@ -10,9 +10,60 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 17
+versao: 21
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v17 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v21 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 21 (2026-12-30) — SÓ REDAÇÃO do solo em blocos: quais combinações
+#             definem a escala de cores, avisos do núcleo no memorial (com a
+#             lista separada em duas) e o texto durante o cálculo na web. Nenhuma
+#             regra numérica muda.
+# =============================================================================
+
+# =============================================================================
+# VERSÃO 20 (2026-12-30) — SÓ REDAÇÃO: três escolhas do a4 ratificadas em
+#             REQ-BLOCOS-01, o texto de perfil com camadas demais em
+#             REQ-BLOCOS-03 e o aviso do piso em REQ-BASTOS-05. Nenhuma regra
+#             numérica muda.
+# =============================================================================
+
+# =============================================================================
+# VERSÃO 19 (2026-12-30) — acertos depois do GATE 2 de Bastos e do solo em
+#             blocos. Só redação e requisitos desses dois módulos; nenhum outro
+#             registro muda, nenhum registro foi criado ou retirado.
+#
+# BASTOS: texto próprio para a falta de convergência do plano (REQ-BASTOS-03) e
+# o registro da leitura do mínimo de 1/5. Nenhum momento muda.
+# SOLO EM BLOCOS: o maior Δσz da camada passa a ser BUSCADO em volta do melhor
+# vértice. A leitura só nos vértices, da v18, ficava do lado INSEGURO: até 5 %
+# a menos em casos usuais e 54 % com interface rasa e quase toda a base
+# descolada. O "até 0,8 %" da v18 vinha de dois casos e não valia em geral.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 reabrem só para as partes alteradas de
+# momentos_bastos.py, solo_blocos.py e da página "Solo em blocos".
+# =============================================================================
+
+# =============================================================================
+# VERSÃO 18 (2026-12-30) — solo em BLOCOS no modelo 3D: tensões por bloco e
+#             animação do afundamento. Só ACRESCENTA registros; nenhum registro
+#             anterior foi alterado, e os de REQ-BASTOS-* continuam como estão.
+#
+# PEDIDO DO USUÁRIO: "conseguir discretizar o solo ali em blocos para
+# verificação das tensões" e "animação de comportamento da [deformação] do solo
+# em função de algumas combinações".
+#
+# O QUE FOI APROVADO: o campo Δσz por fórmula fechada, exata para pressão
+# linear em qualquer polígono, conferida contra 9 milhões de cargas pontuais; e
+# o afundamento por coluna, SÓ como desenho. Nada disso dimensiona, reprova ou
+# substitui o recalque do núcleo.
+#
+# O QUE CONTINUA PROIBIDO: veredito por camada (REQ-PROP-03).
+#
+# CLAUDE.md regra 5: o módulo é novo e nada existente muda. GATE 2 e GATE 3
+# valem para calc_core/sapata_isolada/solo_blocos.py e para a tela dele. A
+# versão não reabre nada além disso.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 17 (2026-12-29) — método OPCIONAL de momento fletor segundo Bastos
@@ -5583,7 +5634,9 @@ praticas_consagradas:
           ∫y², ∫xy) por fórmulas exatas de polígono;
       (4) resolver [A Sx Sy; Sx Ixx Ixy; Sy Ixy Iyy]·[q0 kx ky] = [N My Mx];
       (5) repetir até a variação relativa ficar abaixo de 1e-10, no máximo 100
-          vezes. Convergiu em até 8 passos em 20.000 casos aleatórios.
+          vezes. Convergiu em até 8 passos em 20.000 casos aleatórios; perto
+          dos cantos pode não convergir (ver REQ-BASTOS-03 >
+          falta_de_convergencia).
       M_S1 sai da mesma integral de polígono, com o retângulo entre S1 e a
       borda recortado por p >= 0. Se |My|/N >= a/2, |Mx|/N >= b/2 ou não
       convergir: recusa.
@@ -5610,6 +5663,16 @@ praticas_consagradas:
       contraria NBR6118-22.6.2.2a-flexao-duas-direcoes, que proíbe redutor.
       Com carga centrada e dentro da eq. 1.25 ele nunca governa (menor razão em
       200.000 casos: 0,219); aparece sob excentricidade.
+    leitura_do_um_quinto: >-
+      A fonte (p. 27) escreve as duas coisas: "O menor momento fletor que atua
+      [...] deve ser pelo menos 1/5 do momento fletor maior, isto é, a relação
+      entre a menor e a maior armadura de flexão deve ser ≥ 1/5". O software
+      aplica a PRIMEIRA, ao momento. Não são equivalentes: com M na razão exata
+      de 1/5, a razão das armaduras calculadas ficou entre 0,13 e 0,25 em
+      400.000 seções sorteadas (mediana 0,19), porque a altura útil e o braço
+      mudam entre as direções. A_s,mín, que não depende desta regra, cobriu a
+      diferença em 7 de cada 10. Escolha do software, a declarar assim; aplicar
+      também à armadura é decisão humana (kb/pendencias.md > V42).
     rederivacao_por_equilibrio: "1.26 e 1.27 CONFEREM nas duas direções (sympy: ∫ p·larg·t dt de 0 a x_S1)."
     checagem_dimensional: "kN/m² · m² · m = kN·m. OK em tools/checar_dimensoes.py."
     checagem_numerica: >-
@@ -5855,6 +5918,142 @@ praticas_consagradas:
       O V_Sd,mín = 0,101·b_w·d citado em cortante.py e nas regras de 17.4 está
       certo. Nenhuma equação de punção do ruleset ou do núcleo usa Bastos como
       contraprova. O defeito de sinal fica restrito às eqs. 1.56, 1.57 e 1.60.
+
+  - id: PC-BOUSSINESQ-pressao-linear-em-poligono
+    natureza: PRATICA_CONSAGRADA        # NÃO é regra normativa. Nunca [rule: ].
+    citacao_em_codigo: "[pratica: PC-BOUSSINESQ-pressao-linear-em-poligono]"
+    metodo: ambos    # campo de tensões de serviço, neutro ao método de segurança
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: NENHUM
+    implementacao: >-
+      sapata_isolada.solo_blocos.influencia_poligono e
+      sapata_isolada.solo_blocos.acrescimo_tensao_ponto
+    formula: |
+      Pressão de contato p(x,y) = q0 + kx·x + ky·y sobre um polígono convexo,
+      anti-horário. Ponto (x, y, z), z >= 0 a partir da BASE, para baixo.
+      Para cada lado, de V1 a V2, com u = (ux, uy) unitário de V1 para V2:
+        t1 = (V1 − ponto)·u ;  t2 = t1 + comprimento
+        d  = (V1x − x)·uy − (V1y − y)·ux        (> 0 com o ponto à esquerda)
+        K² = d² + z² ;  Ri = √(K² + ti²)
+        Ti = atan2[ ti·d·(Ri − z) ; d²·Ri + z·ti² ]
+        g  = t2/(K²·R2) − t1/(K²·R1)
+      Somando os lados:
+        I  = (1/2π)·Σ (T2 − T1 + z·d·g)         adimensional
+        Jx = −(z³/2π)·Σ uy·g                    [m]
+        Jy = +(z³/2π)·Σ ux·g                    [m]
+      Tensão da pressão de contato:
+        σ_c = (q0 + kx·x + ky·y)·I + kx·Jx + ky·Jy
+        (o parêntese é o plano no ponto, mesmo negativo ou fora da base)
+      Acréscimo líquido, com o alívio q_a uniforme em TODA a base a x b:
+        Δσz = σ_c − q_a·I_ret       I_ret = I do retângulo inteiro
+      z = 0: p(x,y) se o ponto está no polígono ou na borda, 0 fora; menos q_a
+      se está no retângulo ou na borda.
+      Base toda comprimida (polígono = retângulo), forma usada na envoltória:
+        Δσz = (q0 − q_a)·I + kx·(x·I + Jx) + ky·(y·I + Jy)
+      Os três campos I, x·I + Jx e y·I + Jy só dependem da geometria.
+    origem_da_confianca: >-
+      VERIFICAÇÃO MATEMÁTICA PRÓPRIA. A integral de 3z³/(2πR⁵) no polígono foi
+      reduzida aos lados: em coordenadas polares para I; para J, porque
+      3z³ρ/(2πR⁵) é o gradiente de −z³/(2πR³). Depois foi conferida contra
+      cargas pontuais em malha de 3000 x 3000, em 4 pressões e 11 pontos cada
+      (centro, borda, vértice e fora da base): diferença máxima de 1,2e-4 kPa, a
+      0,25 m de profundidade, que é erro da malha de pontos. O aplicativo do
+      usuário deu a ideia, não a confiança.
+    sobre_a_formula_do_aplicativo: >-
+      A fórmula de canto de Holl citada pelo usuário está CERTA: por superposição
+      dá o mesmo I em 3.000 casos aleatórios (4e-14 em q = 100 kPa). O que não se
+      adota é a soma de sub-retângulos com pressão constante: com 10 x 10 o erro
+      medido chega a 0,97 kPa e com 20 x 20 a 0,24 kPa, e custa cerca de 100 a 400
+      vezes mais. Holl fica como contraprova nos testes.
+    subdivisoes: "NENHUMA. A forma é exata; não há erro de discretização da pressão."
+    plano_de_pressoes: >-
+      É o reequilibrado, sem tração, já escrito pelo a5 em
+      momentos_bastos.plano_sem_tracao (registro
+      FB-BASTOS-CEB70-momento-na-secao-S1 > pressao_com_tracao_na_base).
+      REAPROVEITAR, não reescrever. Conferido pelo a2: erro de equilíbrio menor
+      que 3e-8 em 60.000 casos. Com 2ex/a e 2ey/b >= 0,5, o contato é o
+      triângulo do canto e há forma fechada: catetos u = 2a·(1 − 2ex/a) e
+      v = 2b·(1 − 2ey/b), pico 6N/(u·v). Confere em 550.000 casos (3e-7). Só
+      deixa de convergir com no máximo 0,7 % da base comprimida.
+    alivio: >-
+      A escavação tira q_a = Solo.sobrecarga_no_nivel_da_base() de toda a base e
+      a sapata devolve a pressão de contato só onde encosta. Em meio elástico as
+      duas se somam. Por isso o alívio é descontado em toda a base, e não só na
+      parte comprimida nem com corte em zero ponto a ponto: a resultante continua
+      sendo N − q_a·a·b. Onde a sapata descola, Δσz fica negativo: é alívio. A
+      tensão final σ'v0 + Δσz nunca fica negativa, porque I_ret <= 1 e σ'v0
+      cresce com z. Com carga centrada e pressão maior que q_a, coincide com
+      tensao_liquida_na_base.
+    checagem_dimensional: "I adimensional; J em m; k·J em kPa. OK em tools/checar_dimensoes.py."
+    checagem_numerica: >-
+      Centro e carga uniforme: igual a acrescimo_tensao_centro (4e-14).
+      Equilíbrio em planos horizontais a 0,5 m e a 2 m: resultante e os dois
+      momentos conferem com erro menor que 2e-6. Valores em REQ-BLOCOS-07.
+    uso_autorizado: >-
+      Visualização do solo em blocos, com valores informativos, na tela e na
+      tabela opcional do memorial, para combinações de SERVIÇO.
+    nao_autorizado: >-
+      (a) Veredito por camada, razão com σ_adm ou cor de reprovação
+      (REQ-PROP-03 e PC-BOUSSINESQ-NEWMARK-canto-retangulo > nao_autorizado).
+      (b) Combinação última. (c) Entrar em dimensionamento ou em
+      AnaliseRecalque. (d) Reação elástica ou de grelha: a pressão é plana.
+      (e) Dizer que o contraste de rigidez entre camadas foi considerado.
+
+  - id: PC-AFUNDAMENTO-POR-COLUNA-somente-desenho
+    natureza: PRATICA_CONSAGRADA        # NÃO é regra normativa. Nunca [rule: ].
+    citacao_em_codigo: "[pratica: PC-AFUNDAMENTO-POR-COLUNA-somente-desenho]"
+    metodo: ambos
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: NENHUM
+    implementacao: "sapata_isolada.solo_blocos, afundamento nos vértices da malha"
+    formula: |
+      MESMAS fatias do núcleo (AnaliseRecalque, espessura-alvo de 0,50 m):
+        z_f = mín(hf + 2B ; fundo do perfil) − hf ;  n = máx(1 ; teto(z_f/0,50))
+        dz  = z_f/n ;  z_i = (i + 0,5)·dz ;  camada = perfil.camada_em(hf + z_i)
+      Deformação da fatia i na vertical (x, y), com Δ = Δσz(x, y, z_i):
+        rocha, ou Δ <= 0 ........... ε_i = 0
+        coesivo com Cc e e0 ........ ε_i = recalque_adensamento(dz, e0, Cc,
+              indice_recompressao(), σ'v0, Δ, OCR·σ'v0)/dz
+        demais ..................... ε_i = Δ/modulo_deformabilidade()
+      Afundamento:
+        w(x,y,z) = Σ ε_i·comprimento de [z ; z_f] dentro da fatia i
+        w = 0 para z >= z_f
+    origem_da_confianca: >-
+      Não é método aprovado: é o MESMO caminho do núcleo, repetido em cada
+      vertical. A fidelidade ao núcleo foi conferida; o núcleo em si
+      (sapata_isolada.recalques) continua PENDENTE_HUMANO, e o afundamento herda
+      essa pendência. Por isso só serve para desenhar.
+    fechamento_com_o_nucleo: >-
+      No centro, com a base toda comprimida, w(0,0,0) = recalque_imediato_mm +
+      recalque_adensamento_mm da mesma carga vertical, COM ou SEM momento, porque
+      os termos kx e ky se anulam no eixo. Conferido em 378 perfis aleatórios:
+      diferença de 2e-13 mm. Com tração na base não há igualdade a exigir: o
+      núcleo usa a pressão média.
+    por_que_as_fatias_do_nucleo_e_nao_os_blocos: >-
+      Integrar pelos blocos daria um segundo recalque, um pouco diferente do
+      memorial. A escolha é um número só. A fatia que cruza uma interface usa a
+      camada do seu meio, como no núcleo.
+    limites_medidos: |
+      Razão entre este modelo e a solução elástica exata do semiespaço (carga
+      flexível, módulo de Young, ν = 0,30):
+        L/B    centro   meio do lado   vértice   a 0,5B da borda   a 1B
+        1      0,87     0,78           0,68      0,45              0,25
+        2      0,78     0,66           0,56      0,35              0,19
+        4      0,66     0,55           0,45      0,26              0,13
+      Dentro da base serve de desenho. FORA dela mostra bem menos afundamento
+      que a elasticidade: não exibir número. A razão no centro é do NÚCLEO, não
+      desta tela: ver kb/pendencias.md > V38.
+    o_que_fica_de_fora: >-
+      Compressão secundária (no núcleo não depende de Δσz e não faz sentido
+      variar em planta), levantamento do solo, tempo, deslocamento horizontal,
+      redistribuição pela rigidez da sapata.
+    checagem_dimensional: "kPa/kPa·m = m; no adensamento, m·log10(kPa/kPa) = m. OK."
+    uso_autorizado: >-
+      Desenho e animação da deformação, com o exagero escrito na tela. Sob a
+      base, a leitura do bloco pode mostrar o valor em mm, com o aviso.
+    nao_autorizado: >-
+      Recalque de projeto, recalque diferencial, giro da sapata, comparação com
+      limite, memorial, e qualquer número de afundamento fora da base.
 
 # Vale para A4 (cálculo) e A3 (interface). É a parte operacional da aprovação —
 # a aprovação é DESTES itens juntos, não da fórmula solta.
@@ -7141,6 +7340,376 @@ requisitos_para_a4:
       Ligar q só pode AUMENTAR sigma_a, logo o default é o lado seguro. Quando
       ligado, exibir aviso de que é acréscimo não sustentado pela dedução da
       fonte, e q em MPa (REQ-SIGMA-03).
+
+  # ---------------------------------------------------------------------------
+  # v18 — solo em blocos. Módulo novo calc_core/sapata_isolada/solo_blocos.py,
+  # só com a biblioteca padrão (roda também no navegador).
+  # ---------------------------------------------------------------------------
+  - id: REQ-BLOCOS-01-modulo-e-fronteira
+    versao_do_texto: 21
+    prioridade: ALTA
+    texto: >-
+      Criar calc_core/sapata_isolada/solo_blocos.py. Não alterar sapata.py,
+      recalques.py, geotecnia.py, momentos_bastos.py nem ResultadoSapata: nenhum
+      número existente muda. O módulo pode importar acoes, geotecnia,
+      momentos_bastos (plano_sem_tracao, _recortar e _retangulo) e
+      recalques.recalque_adensamento. Se a base está toda comprimida
+      (fracao_comprimida == 1.0), usar o retângulo sem recorte. É PROIBIDO
+      importar solo_mef e reescrever o plano de pressões. Docstrings com
+      [pratica: ...], nunca [rule: ].
+    assinaturas: |
+      class CargaServico(NamedTuple):      # esforços na BASE, com peso próprio
+          nome: str; tipo: TipoCombinacao; N: float; Mx: float; My: float
+      class PressaoLiquida(NamedTuple):
+          q0: float; kx: float; ky: float  # plano de contato [kPa, kPa/m]
+          poligono: tuple                  # região comprimida, anti-horária
+          fracao_comprimida: float
+          alivio: float                    # [kPa]
+          a: float; b: float
+      class MalhaBlocos(NamedTuple):
+          xs: tuple; ys: tuple; zs: tuple  # limites [m]; z da base, para baixo
+          camadas: tuple                   # índice no perfil, por fileira k; None sem perfil
+      class MaximoCamada(NamedTuple):
+          camada: str; z_topo: float
+          x: float | None; y: float | None; dsigma: float | None
+          sigma_v0: float | None; sigma_v: float | None
+          combinacao: str                  # x, y, dsigma e sigma_v None e
+                                           # combinacao "": sem acréscimo
+      @dataclass
+      class CampoCombinacao:
+          carga: CargaServico
+          motivo: str = ""                 # não vazio: combinação sem campo
+          pressao: PressaoLiquida | None = None
+          dsigma: list[float]              # centro de cada bloco [kPa]
+          afundamento: list[float] | None  # vértices da malha [m]
+          plano_sapata: tuple | None       # (c0, cx, cy), só desenho
+          maximos: list[MaximoCamada]
+          avisos: list[str]
+          deformacao_max: float = 0.0      # maior ε das fatias; não vai à tela
+      @dataclass
+      class EnvoltoriaBlocos:
+          dsigma: list[float]; governante: list[int]   # índice em cargas
+          maximos: list[MaximoCamada]
+          calculadas: int; total: int
+          excluidas: list[tuple[str, str]]             # (nome, motivo)
+      class Quadro(NamedTuple):
+          dsigma: list[float]; afundamento: list[float] | None
+          plano_sapata: tuple | None; resultado: bool
+
+      cargas_de_servico(sapata, res) -> list[CargaServico]
+      influencia_poligono(poligono, x, y, z) -> tuple[float, float, float]
+      acrescimo_tensao_ponto(p: PressaoLiquida, x, y, z) -> float
+      montar_malha(a, b, hf, perfil=None, profundidade=None, divisoes=8,
+                   teto_blocos=6000) -> MalhaBlocos
+      quadro(de: CampoCombinacao | None, para: CampoCombinacao, t) -> Quadro
+      fator_de_desenho(campos, B) -> int
+      class AnaliseBlocos:
+          __init__(self, sapata, res, profundidade: float | None = None)
+          cargas, malha, sigma_v0, avisos, avisos_deformacao, motivo_sem_malha,
+          motivo_sem_deformacao                        # atributos
+          campo(indice) -> CampoCombinacao             # calcula uma vez e guarda
+          envoltoria() -> Iterator[EnvoltoriaBlocos]   # um passo por combinação
+          bloco(campo_ou_quadro, i, j, k) -> dict      # leitura de um bloco
+      Ordem das listas: bloco = (k·ny + j)·nx + i ;
+      vértice = (k·(ny + 1) + j)·(nx + 1) + i.
+      bloco() devolve: x0, x1, y0, y1, z0, z1, camada, dsigma, sigma_v0,
+      sigma_v (= sigma_v0 + dsigma), sob_a_base, afundamento (média dos 8
+      vértices; None fora da base, sem deformação ou em transição) e resultado
+      (False só em quadro de transição: a tela não mostra número nenhum).
+      Lista de tensões com tamanho diferente de nx·ny·nz: ValueError, "O campo é
+      de outra malha." Não detecta outra sapata com a mesma malha; quem guarda
+      campos de duas sapatas tem de separá-los.
+    decisoes_do_a4_ratificadas: |
+      Escolhas que o texto da v18 não cobria e que ficam valendo:
+        - bloco() aceita CampoCombinacao, Quadro ou EnvoltoriaBlocos; índice
+          fora da malha levanta IndexError.
+        - quadro() com campos de malhas diferentes levanta ValueError.
+        - Fração comprimida menor que 1 nunca é escrita como 100 %: teto 99,9 %.
+        - Envoltória sem combinação válida: um só passo, listas vazias, com as
+          excluídas. `total` conta só as válidas.
+        - Sem malha, motivo_sem_deformacao repete motivo_sem_malha; campo(),
+          envoltoria() e bloco() levantam ValueError com ele.
+        - Excentricidade desprezível para o aviso de Meyerhof: 6e/L < 0,02, o
+          corte de Sapata._estado_tensao.
+        - Esforços iguais em rara e quase permanente compartilham o cálculo.
+        - v20. Os avisos "tratada como elástica", da compressão secundária e da
+          argila em ELS_RARA só saem quando a análise tem deformação a desenhar.
+          Combinação com ε_máx > 0,5 leva "Deformação não desenhada" no lugar do
+          aviso da argila; os avisos de tensão dela continuam.
+        - v20. Perfil sem nenhuma camada: motivo_sem_malha = "O perfil do solo
+          termina acima da base da sapata."
+        - v20. montar_malha com divisoes < 2 levanta ValueError.
+  - id: REQ-BLOCOS-02-combinacoes-e-carga-na-base
+    versao_do_texto: 19
+    prioridade: ALTA
+    texto: >-
+      Aceitar só ELS_RARA e ELS_QP; ELU levanta ValueError. Na base:
+      N = N_comb + res.peso_proprio; Mx = Mx + Hy·res.h; My = My + Hx·res.h, os
+      mesmos N_total, Mx_base e My_base de EstadoTensao. My > 0 comprime o lado
+      +x; Mx > 0 comprime o lado +y. Manter a ordem de `combinacoes`. Esforços
+      iguais em rara e quase permanente: as duas ficam na lista e o campo é
+      calculado uma vez.
+    recusas_por_combinacao: |
+      A combinação recusada fica na lista, com `motivo`, sem campo e fora da
+      envoltória. Nunca trocar por outro diagrama.
+        N <= 0 ................... "sem compressão na base"
+        |My|/N >= a/2 ou
+        |Mx|/N >= b/2 ............ "a resultante sai da base"
+        plano_sem_tracao None .... "quase toda a base descola; não há equilíbrio calculável"
+      Sem combinação de serviço: motivo_sem_malha = "Nenhuma combinação de serviço."
+    avisos_por_combinacao: |
+      fracao_comprimida < 1:
+        "Só {x} % da base encosta no solo. A pressão foi refeita sem tração; o
+        pico é de {p} kPa."
+        e, só em ELS_RARA e com 6e/L >= 0,02 nas DUAS direções, acrescentar
+        (a verificação da base não usa a quase permanente):
+        "A verificação de tensão na base usa a área efetiva de Meyerhof e mostra
+        outro valor."
+      N/(a·b) <= alívio:
+        "A pressão média não passa do alívio da escavação ({q} kPa)."
+      ELS_RARA com camada de Cc e e0 dentro de z_f:
+        "Na argila, o afundamento supõe esta carga agindo por muitos anos, o que
+        não vale para o vento."
+  - id: REQ-BLOCOS-03-malha
+    versao_do_texto: 20
+    prioridade: ALTA
+    texto: |
+      B = mín(a, b). Profundidade H: padrão 2B; aceitar de 2B a 4B, fora disso
+      ValueError. Com perfil, H = mín(H ; fundo do perfil − hf). Margem lateral
+      M = 1,5·B para cada lado (sobram no máximo 9 % da pressão nesse limite).
+      h0 = B/divisoes. Divisão graduada de um trecho [s0 ; s1], com tamanho-alvo
+      h(s) = h0 + g·s:
+        A = h0 + g·s0 ; C = h0 + g·s1 ; n = máx(1 ; teto(ln(C/A)/g − 1e-9))
+        s_k = (A·(C/A)^(k/n) − h0)/g ,  k = 0..n ; extremos exatos
+      Planta, dentro da base: n = 2·máx(1 ; teto(L/(2·h0) − 1e-9)), entre 4 e 24,
+      divisões iguais; há sempre limite em 0, −L/2 e +L/2. Fora: s = distância à
+      borda, de 0 a M, g = 0,5, espelhado.
+      Profundidade: s = z, g = 0,25, um trecho entre cada par de cortes
+      0, interfaces do perfil e H. Interface a menos de 1e-6 m dos extremos não
+      conta. Nenhum bloco atravessa uma interface.
+      Teto: se nx·ny·nz > teto_blocos, h0 = mín(1,15·h0 ; B/2) e refazer; se
+      h0 = B/2 e ainda passar, ValueError. AnaliseBlocos não propaga esse erro
+      (v20): motivo_sem_malha = "O perfil tem camadas demais sob a base para
+      dividir o solo em blocos. Junte camadas finas parecidas."
+    casos: |
+      a x b, interfaces abaixo da base      nx x ny x nz     blocos
+      3,00 x 2,00, 1,00 e 3,00 m            20 x 16 x 7      2240
+        zs = 0; 0,2599; 0,5874; 1; 1,5198; 2,1748; 3; 4
+        xs >= 0: 0; 0,25; 0,50; 0,75; 1; 1,25; 1,50; 1,8133; 2,3229; 3,1518; 4,50
+      2,20 x 2,00, sem interface            18 x 16 x 7      2016
+        zs = 0; 0,2585; 0,5838; 0,9932; 1,5085; 2,1569; 2,9730; 4
+      20,00 x 1,00, sem interface           32 x 16 x 7      3584
+      2,00 x 2,00, 39 camadas de 0,10 m     12 x 12 x 40     5760  (h0 subiu)
+        e mais uma camada de 5 m abaixo delas, que forma a 40ª fileira
+  - id: REQ-BLOCOS-04-tensoes-por-bloco-e-por-camada
+    versao_do_texto: 19
+    prioridade: ALTA
+    texto: >-
+      Por bloco, no CENTRO: Δσz pela prática
+      PC-BOUSSINESQ-pressao-linear-em-poligono; σ'v0 por
+      perfil.tensao_vertical_efetiva(hf + z); σ'v = σ'v0 + Δσz. Por camada: o
+      maior Δσz no plano do TOPO dela (a base da sapata, na primeira), pela busca
+      descrita em `busca_do_maximo`. Usar o topo, e não o centro dos blocos,
+      porque ali está o maior valor da camada: em 120 pressões aleatórias o
+      máximo do plano só caiu com a profundidade. σ'v0 e σ'v são os do MESMO
+      ponto, não máximos próprios.
+      Envoltória: por bloco, o maior Δσz e a combinação; por camada, idem.
+      Percorrer uma combinação por passo, para a tela não travar. Com a base toda
+      comprimida, somar os três campos geométricos já guardados, sem reavaliar a
+      fórmula; só a busca do máximo avalia pontos novos. A envoltória não é um estado de equilíbrio: não tem afundamento
+      nem animação.
+    busca_do_maximo: |
+      v19. Substitui a leitura só nos vértices.
+        1. Partida: o vértice da malha de maior Δσz no plano; empate (1e-9
+           relativo), o mais perto do eixo.
+        2. z = 0: é a resposta, exata, porque o pico da pressão está num canto.
+        3. z > 0: sx = maior espaçamento vizinho ao vértice em x; sy, em y;
+           s = 0,5. Enquanto s·máx(sx; sy) > z/40:
+             avaliar os 8 pontos (x ± s·sx ou x ; y ± s·sy ou y), presos aos
+             limites da malha; se o melhor supera o atual em mais de 1e-9
+             relativo, mover e repetir com o mesmo s; senão, s = s/2.
+      Uma partida basta: sem alívio, os conjuntos "tensão maior que t" são
+      convexos no plano (pressão côncava somada pelo núcleo de Boussinesq,
+      Borell), logo não há máximo local falso. Com alívio essa garantia cai, e
+      por isso foi medido: nos planos com mais de um máximo local a busca achou o
+      maior, com erro de até 0,06 %.
+      Aceite: contra varredura fina ampliada nos três melhores máximos locais, erro
+      de até 0,5 % ou 0,2 kPa, o que for maior, e nunca acima dela (0,001 kPa).
+      Medido pelo a2 em cerca de 2.200 casos: pior 0,14 %, com 30 a 80 avaliações
+      em média e 144 no máximo. Com alívio de até 3 vezes a pressão média, 2.218
+      casos: todos no aceite; nos que saem como sem acréscimo, o maior valor
+      perdido foi de 0,12 kPa.
+    sem_acrescimo: >-
+      v19. Se o maior valor é de até 0,05 kPa (sai como 0,0 na tabela), a camada
+      fica SEM ACRÉSCIMO: x, y, dsigma e sigma_v = None e combinacao = "". O σ'v0
+      do topo continua. Não informar o ponto: ali o "maior" é só a borda da
+      malha. Na envoltória, uma camada com valor sempre ganha de uma sem.
+    sem_perfil: >-
+      Sem perfil: Δσz e máximo só da camada única "Solo sem perfil"; σ'v0 e σ'v
+      = None, sem supor solo homogêneo com gamma_solo, que é o peso do aterro. O
+      alívio continua sendo gamma_solo·hf, como no núcleo.
+  - id: REQ-BLOCOS-05-afundamento
+    versao_do_texto: 21
+    prioridade: ALTA
+    texto: >-
+      Calcular nos vértices da malha, pela prática
+      PC-AFUNDAMENTO-POR-COLUNA-somente-desenho. plano_sapata = plano de mínimos
+      quadrados de w(x, y, 0) nos vértices sob a base, com pesos de trapézio
+      (0,5 na borda em cada direção): c0 = Σp·w/Σp; cx = Σp·w·x/Σp·x²;
+      cy = Σp·w·y/Σp·y². Serve para desenhar a sapata descendo; não é recalque
+      nem giro e não sai como número em lugar nenhum.
+    quando_recusar_a_deformacao: |
+      As tensões continuam. afundamento = None e motivo_sem_deformacao:
+        sem perfil ......... "Sem perfil do solo não há deformação a mostrar. As
+                             tensões continuam válidas."
+        camada sem dado .... "Faltam dados de deformação em: {camadas}. Informe Es
+                             ou N_SPT; na argila, Cc e e0."
+      Camada sem dado: no centro de alguma fatia, não é rocha, não tem o par Cc e
+      e0 (se coesiva) nem módulo maior que zero. Não inventar módulo.
+    avisos: |
+      argila sem Cc ou e0, com módulo: "Camada {nome}: sem Cc e e0, tratada como elástica."
+      perfil termina antes de hf + 2B: "A sondagem termina a {z} m da base, antes de 2B = {v} m."
+      C_alpha informado: "A compressão secundária não entra no desenho."
+      N.A. acima da base: "N.A. acima da base: o alívio usa só a tensão efetiva, e
+        o acréscimo fica até {u} kPa maior."     u = perfil.poropressao(hf)
+      v21, duas listas, mesmos textos: AnaliseBlocos.avisos recebe os que
+      qualificam as tensões (sondagem e N.A.); AnaliseBlocos.avisos_deformacao,
+      os do desenho (argila tratada como elástica e compressão secundária).
+    deformacao_grande_demais: >-
+      v19. ε_máx > 0,5 numa combinação (fatia que encurtaria mais da metade): não
+      desenhar a deformação DELA. afundamento e plano_sapata = None,
+      deformacao_max mantido, tensões inalteradas, motivo_sem_deformacao da
+      análise continua vazio, e em `avisos` da combinação: "Deformação não
+      desenhada: uma fatia do solo encurtaria {x} %, fora do que este cálculo
+      representa." com {x} = 100·ε_máx, sem decimais. Não limitar o valor nem
+      desenhar truncado. A combinação não conta no fator de desenho; na animação,
+      as passagens que a envolvem mudam só as cores.
+    malha_ausente: >-
+      Perfil que não passa da cota da base: motivo_sem_malha = "O perfil do solo
+      termina acima da base da sapata."
+  - id: REQ-BLOCOS-06-quadros-da-animacao
+    prioridade: ALTA
+    texto: >-
+      A interface não interpola: pede quadro(de, para, t), com t de 0 a 1 (fora,
+      ValueError). quadro(None, A, t) = t·A: carregamento da combinação.
+      quadro(A, B, t) = (1 − t)·A + t·B: passagem entre combinações. Vale para
+      dsigma, afundamento e plano_sapata. `resultado` é True só em t = 1, ou em
+      t = 0 com `de` informado; no resto é TRANSIÇÃO, só desenho. Interpola-se o
+      CAMPO e não os esforços: sem tração dá o mesmo Δσz; com tração, ou na
+      argila, o caminho intermediário não representa etapa de obra nenhuma, e
+      recalculá-lo daria aparência de resultado. Campo recusado: ValueError. Se
+      um dos dois não tem afundamento, o quadro também não tem.
+    fator: >-
+      fator_de_desenho = maior número da série 1, 2, 5, 10, 20, 50... que não
+      passa de mín(0,25·B/w_máx ; 0,5/ε_máx), nunca menor que 1, com os máximos
+      de TODAS as combinações passadas, para a escala não mudar no meio. O limite
+      em ε impede bloco virado do avesso. w_máx = 0: fator 1.
+  - id: REQ-BLOCOS-07-casos-de-aceitacao-para-o-a7
+    versao_do_texto: 19
+    prioridade: ALTA
+    texto: >-
+      Valores do a2 por cargas pontuais somadas (3000 x 3000; 2000 x 2000 nos
+      casos líquidos) e, no afundamento, por conta reescrita à parte.
+      Tolerâncias: 0,001 kPa e 0,001 mm.
+    casos_campo: |
+      Sem alívio (q_a = 0). kN, kN·m, m, kPa. Vértices: (−,−) (+,−) (+,+) (−,+)
+      U   a=b=2     N=800                  p = 200
+      C2  3 x 2     N=1500 Mx=100 My=300   q0 = 250; kx = 66,6667; ky = 50
+          vértices 100; 300; 400; 200
+      C3  3 x 2     N=1000 Mx=0 My=750     q0 = 148,1481; kx = 197,5309; ky = 0
+          75 % comprimida; pico 444,444
+      C4  2,2 x 2   N=1144 Mx=209 My=308   q0 = 259,2935; kx = 175,2862;
+          ky = 144,3338; 97,277 % comprimida; pico 596,442
+
+      ponto (x; y; z)            U          C2         C3         C4
+      (0; 0; 0,5)                185,9730   237,8201   142,2258   243,0465
+      (0; 0; 1)                  140,1772   193,6434   118,9786   187,5454
+      (0; 0; 2)                  67,2215    107,0729   68,5881    93,1256
+      (0; 0; 4)                  21,6166    38,2989    25,2001    30,5965
+      (a/2; b/2; 0,5)            49,4581    90,4683    95,3111    123,9003
+      (a/2; b/2; 1)              46,4933    79,9317    79,4494    100,1571
+      (a/2; 0; 1)                79,9764    128,0185   138,4774   146,1178
+      (−a/2; 0; 1)               79,9764    75,3871    8,8231     62,9175
+      (a/2 + 1; 0; 1)            11,2736    18,2915    19,9474    20,9853
+    casos_blocos: |
+      Perfil S (hf = 1,50 m; N.A. a 3,00 m), camadas de cima para baixo:
+        Aterro 1,5 m, γ 17/19, N_SPT 6 | Areia média 1,0 m, γ 18/20, Es 30000 |
+        Argila mole 2,0 m, γ 16/17, Cc 0,30, Cs 0,05, e0 1,0, OCR 1 |
+        Areia compacta 4,0 m, γ 19/21, Es 80000
+      Sapata 3 x 2; q_a = 25,5 kPa; N, Mx e My já na base.
+      índice (i;j;k), centro                    C2: Δσz  σ'v0    σ'v   C3: Δσz  σ'v
+      (10;8;0)  (0,125; 0,125; 0,1300)     238,781 27,839 266,620   147,172 175,011
+      (15;11;1) (1,375; 0,875; 0,4237)     157,622 33,126 190,748   167,290 200,416
+      (4;4;0)   (−1,375; −0,875; 0,1300)   75,289  27,839 103,128   −20,936 6,904
+      (10;8;3)  (0,125; 0,125; 1,2599)     155,327 47,659 202,986   97,800  145,459
+      (15;11;6) (1,375; 0,875; 3,5000)     33,432  67,880 101,312   25,466  93,346
+      Envoltória de C2 e C3 nesses blocos: C2, C3, C2, C2, C2.
+      Maior Δσz no topo da camada (varredura fina, conferida por cargas pontuais)
+                                    C2                         C3
+        Areia média, z = 0       374,500 (1,5; 1)           418,944 (1,5; 0)
+        Argila mole, z = 1       191,523 (0,604; 0,149)     177,218 (0,935; 0)
+        Areia compacta, z = 3    55,800 (0,289; 0,082)      39,736 (0,853; 0)
+      Vale o aceite de REQ-BLOCOS-04 > busca_do_maximo. O ponto pode diferir,
+      porque o topo é achatado: conferir que o Δσz recalculado nele é o informado.
+      Sem acréscimo em nenhuma camada, perfil S: N = 120 centrada; e N = 40 com
+      Mx = 20 (alívio de 25,5 contra pico de 20,0 e 17,8 kPa).
+      C3 na base, fora do contato, em (−1,5; ±1; 0): Δσz = −25,500.
+      C4 sem perfil, γ 18, hf 1,5 (q_a = 27), malha de 18 x 16 x 7:
+        (8;8;0) 230,694 | (12;11;0) 438,897 | (4;4;0) −20,591 | (8;8;6) 34,696
+    casos_do_maximo: |
+      v19. Sapata 3 x 2, hf 1,5, γ 18 sem N.A. (q_a = 27), N = 1000, interface a
+      z da base. Entre parênteses, o que a v18 lia no melhor vértice.
+        My     Mx    z       base comprimida   maior Δσz no topo da camada
+        750    500   0,50    50 %              435,028 em (1,066; 0,631)  (419,3)
+        1200   0     0,10    30 %              859,512 em (1,380; 0)      (761,4)
+        1200   0     0,05    30 %              945,726 em (1,422; 0)      (773,5)
+    casos_deformacao_grande: |
+      v19. Mesma sapata, uma camada de 12 m com Es = 2000 kPa, N = 1000, Mx = 0.
+        My = 1350: ε_máx = 0,3933, desenha, fator 1
+        My = 1440: ε_máx = 0,5442, não desenha, aviso com 54 %
+    casos_afundamento: |
+      Perfil S, sapata 3 x 2, mm.
+      (x; y; z)           C2 OCR 1   C2 OCR 2   C3 OCR 1   C3 OCR 2
+      (0; 0; 0)           143,4450   68,1875    101,1937   33,1065
+      (1,5; 1; 0)         93,1720    24,8153    86,1075    21,8938
+      (−1,5; −1; 0)       62,8664    11,4830    17,0121    2,9505
+      (2,5; 0; 0) *       50,8680    8,8688     50,4765    8,7886
+      (0; 0; 1)           136,4650   61,2075    97,3290    29,2418
+      (0; 0; 3)           0,5430     0,5430     0,3346     0,3346
+      * Não é vértice da malha (os vizinhos são 2,3229 e 3,1518): calcular a
+        coluna nesse ponto, sem interpolar.
+      Núcleo com q = 250 kPa: OCR 1, 7,5230 + 135,9220 = 143,4450;
+      OCR 2, 7,5230 + 60,6645 = 68,1875. Em C3 o núcleo dá 105,4871 (OCR 1),
+      porque usa a pressão média: a diferença é esperada.
+      Plano da sapata, C2 OCR 1: c0 = 120,5775 mm; cx = 11,4561 mm/m;
+      cy = 5,6824 mm/m. w_máx = 147,165 mm em (0,5; 0). Fator de desenho 2.
+    propriedades:
+      - "Holl por superposição = influencia_poligono, em pontos dentro e fora da base (1e-10)."
+      - "I no centro vezes q = acrescimo_tensao_centro (1e-10 relativo)."
+      - "Equilíbrio: a integral de Δσz num plano horizontal largo dá N − q_a·a·b, e os momentos My e Mx (1e-4). Não testar somando blocos: a malha termina antes do bulbo."
+      - "Trocar (a, Mx, x) por (b, My, y) não muda o valor. Inverter My espelha em x; inverter Mx espelha em y."
+      - "σ'v >= 0 em todo bloco, inclusive com tração na base."
+      - "Continuidade: z = 1e-6 e z = 0 dão o mesmo valor (1e-3 relativo) no interior da base; na borda, z → 0 dá metade e no vértice um quarto, e isso é esperado."
+      - "z < 0, a <= 0 ou b <= 0: ValueError."
+      - "w(0,0,0) = imediato + adensamento do núcleo em pelo menos 100 perfis aleatórios, com e sem momento, base comprimida (1e-9 relativo). É o que impede as duas contas de se separarem."
+      - "Rocha: ε = 0. w não aumenta com z."
+      - "quadro em t = 0 e t = 1 devolve os campos exatos; o meio de C2 e C3 é a média."
+      - "Com a base comprimida nas duas, quadro(A, B, t) = campo dos esforços interpolados (Δσz, 1e-9)."
+      - "Envoltória: igual ao maior dos campos, combinação por combinação; recusada aparece em excluidas."
+      - "Nenhum campo de ResultadoSapata muda ao criar AnaliseBlocos."
+  - id: REQ-BLOCOS-08-tempo-e-memoria
+    prioridade: MEDIA
+    texto: >-
+      Uma combinação com os 2240 blocos e as colunas de afundamento levou 0,015 s
+      no protótipo (só as fórmulas, CPython). Aceite: até 0,25 s no computador,
+      o que cabe em 1 s no navegador. Guardar em listas planas, sem criar um
+      objeto por bloco. A envoltória não calcula afundamento.
+  - id: REQ-BLOCOS-09-sem-veredito
+    prioridade: ALTA
+    texto: >-
+      Nenhum campo `ok`, `aprovado`, `limite`, `razao` ou parecido no módulo, e
+      nenhum texto dele em `alertas` ou `reprovacoes` de ResultadoSapata. Não
+      receber σ_adm. É a mesma fronteira de REQ-PROP-03.
 
 # =============================================================================
 # requisitos_para_a5 — SEÇÃO CRIADA NA VERSÃO 11.
@@ -8484,6 +9053,7 @@ requisitos_para_a5:
       fórmula de Bastos.
 
   - id: REQ-BASTOS-03-recusa-explicita-fora-do-campo
+    versao_do_texto: 19
     prioridade: ALTA
     texto: >-
       Fora do campo o método NÃO é aplicado, nada é extrapolado e a troca nunca
@@ -8505,6 +9075,7 @@ requisitos_para_a5:
       tracao: "combinação {comb}, tração na base: a fonte não trata esse caso"
       reacao: "a reação do solo “{modelo}” não combina com a pressão plana do método; use “rigido” ou “envoltoria”"
       equilibrio: "combinação {comb}, a resultante sai da base: não há equilíbrio com o solo só comprimido"
+      convergencia: "combinação {comb}, quase toda a base descola: não foi possível equilibrar a pressão no solo só comprimido"
       sem_calculo: "não houve cálculo de flexão (altura útil insuficiente ou nenhuma combinação última com compressão)"
     aplicabilidade: |
       motivo      bastos_ceb70        bastos_retangulos / bastos_trapezios
@@ -8514,8 +9085,19 @@ requisitos_para_a5:
       dupla       não se aplica       6·ex/a > 1e-6 E 6·ey/b > 1e-6
       tracao      não se aplica       6·ex/a + 6·ey/b > 1 + 1e-9
       reacao      "elastico"/"grelha" "elastico"/"grelha"
-      equilibrio  ex >= a/2, ey >= b/2 ou sem convergência    (coberto por tracao)
+      equilibrio  ex >= a/2 ou ey >= b/2                      (coberto por tracao)
+      convergencia  resultante dentro da base e plano_sem_tracao = None
+                                                              (coberto por tracao)
       sem_calculo sim                 sim
+    falta_de_convergencia: >-
+      v19. São dois motivos separados, cada um com a combinação de maior
+      máx(2ex/a; 2ey/b) entre as suas; se os dois ocorrerem, os dois aparecem.
+      Dizer "a resultante sai da base" quando ela está dentro é falso. O
+      algoritmo NÃO muda: nos casos sem convergência a parte comprimida é de no
+      máximo 0,7 % da base (medido pelo a2; no canto, contra a forma fechada do
+      triângulo de contato), e uma sapata assim não serve de qualquer modo.
+      Frequência: 9,7 % com 2e/L entre 0,90 e 0,9999 nas duas direções; 0,5 % em
+      toda a faixa.
     consequencia_que_a_tela_tem_de_dizer: >-
       O dimensionamento automático parte de h >= limite de rigidez
       (`_alturas`), logo SEMPRE entrega sapata rígida e SEMPRE recusa
@@ -8543,18 +9125,23 @@ requisitos_para_a5:
       que ela não dá. Apresentar só o M_metodo é esconder o que foi armado.
 
   - id: REQ-BASTOS-05-avisos-obrigatorios
+    versao_do_texto: 20
     prioridade: ALTA
     texto: >-
       Avisos com o método APLICADO; vão em `momento_bastos.avisos` e em
       `alertas`, uma vez cada. Não reprovam.
     avisos:
-      piso: "Direção {d}: {nome} dá {M_metodo} kN·m, menos que os {M_padrao} kN·m da face do pilar. Foi adotado o da face, piso do software para respeitar o equilíbrio do balanço (NBR 6118:2023, 14.3.1)."
+      piso: "Direção {d}: {nome} dá {M_metodo} kN·m, menos que os {M_padrao} kN·m da face do pilar. Foi adotado o da face, piso do software: nenhum método opcional reduz o momento do critério padrão."
       um_quinto: "Direção {d}: o momento subiu para {M_d} kN·m, 1/5 do da outra direção (Bastos, 1.6.5.1)."
       d_limitado: "Direção {d}: a altura útil usada na flexão foi limitada a 1,5c = {v} m (Bastos, 1.6.5.1); a real é {d_real} m."
       flexivel: "Sapata flexível: a NBR 6118:2023, 22.6.2.3-a), não admite tração uniforme na largura e pede avaliar a concentração junto ao pilar. A armadura foi distribuída por igual; avalie à parte."
       uniformizada: "Combinação {comb}: a pressão foi uniformizada em {p_d} kPa, critério do Exemplo 5 de Bastos (2023)."
       bielas: "A armadura desta sapata rígida vem do modelo de bielas e tirantes: o momento de {nome} é só comparação. Para que entre na armadura, escolha “flexao” ou “envoltoria”."
     quando: >-
+      piso: quando governa a face. v20: o texto não atribui o piso ao equilíbrio
+      nem à NBR 6118, 14.3.1, porque com excentricidade o momento da face usa a
+      faixa mais comprimida e passa do equilíbrio (Exemplo 3, Y: método 540,1,
+      equilíbrio 509,1, face 572,7 kN·m). O mesmo vale para o relatório.
       flexivel: sempre que rigida_nbr for falso, nos três métodos.
       uniformizada: quando a combinação que governa tem excentricidade.
       bielas: sapata rígida com modelo_armadura_rigida = "bielas".
@@ -8588,6 +9175,7 @@ requisitos_para_a5:
       - "Nenhum símbolo de cortante em `momentos_bastos.py`; 339,4 não aparece em `calc_core/` nem como valor esperado em `tests/`."
 
   - id: REQ-BASTOS-08-casos-de-aceitacao-para-o-a7
+    versao_do_texto: 19
     prioridade: ALTA
     texto: >-
       kN, m, kN·m. Vetor de entrada: N, Mx, My, a, b, ap, bp. Tolerância de
@@ -8630,6 +9218,9 @@ requisitos_para_a5:
         em separado)
       áreas: Exemplo 1 (rígida); Mx e My não nulos; 6e/L = 1,01; "elastico"
       CEB-70: "grelha"; e >= a/2
+      CEB-70, Exemplo 1 com Mx = 0,99·N·b/2 e My = 0,99·N·a/2: motivo de
+        convergencia, sem "a resultante sai da base"; com 0,95 o plano converge
+        (0,5 % da base comprimida); com My = N·a/2: motivo de equilibrio
       em todas: aprovado False, M_d igual ao do padrão, motivo em reprovacoes
       dimensionamento automático com retângulos: sempre recusa
       dimensionamento que passa por geometria fora do campo e termina dentro:
@@ -10181,6 +10772,126 @@ requisitos_para_a3:
       método. A conta de A_s usa `d_flexao`, não `d`. No mapa de momentos,
       quando o método foi aplicado: "O mapa mostra o momento até a face do
       pilar; o M_d adotado está no capítulo de flexão."
+
+  # ---------------------------------------------------------------------------
+  # v18 — solo em blocos no modelo 3D
+  # ---------------------------------------------------------------------------
+  - id: REQ-UI-BLOCOS-01-o-que-a-tela-mostra
+    versao_do_texto: 21
+    prioridade: ALTA
+    texto: >-
+      Página própria "Solo em blocos", em Desenhos, separada do Modelo 3D (v19:
+      o usuário rejeitou informações misturadas na mesma vista). O cálculo só
+      roda ao abrir a página, e de novo quando a sapata ou a profundidade muda
+      com ela aberta. Escolher a
+      combinação de serviço ou "Envoltória", e a grandeza: "Acréscimo de tensão
+      Δσz", "Tensão efetiva antes da obra σ'v0" ou "Tensão efetiva final σ'v".
+      Sem perfil, só a primeira fica disponível. Profundidade: 2B, 3B ou 4B. Ao
+      tocar num bloco: limites, camada, Δσz, σ'v0, σ'v e, sob a base, o
+      afundamento em mm. Tabela por camada: Camada; Profundidade do topo;
+      σ'v0; Maior Δσz; σ'v; Onde (x; y); Combinação. Tudo lido de
+      AnaliseBlocos; a tela não calcula. Camada sem acréscimo: o σ'v0 do topo,
+      "sem acréscimo" em Maior Δσz e "—" em σ'v, Onde e Combinação; o mesmo no
+      memorial.
+    escala_de_cores: |
+      v19. O fim da escala sai do CENTRO dos blocos, nunca do topo das camadas,
+      e só das combinações com pelo menos 2/3 da base comprimida
+      (pressao.fracao_comprimida >= 2/3) E algum bloco com Δσz acima de 0,05 kPa,
+      o limite de "sem acréscimo" (v21); se nenhuma cumpre as duas condições, de
+      todas as válidas. O mesmo conjunto vale para Δσz e para σ'v; arredondar para cima, a um número
+      redondo. σ'v0 não depende da combinação. É a mesma escala em todas as
+      combinações, na envoltória e na animação.
+      Motivo: com 2 % da base comprimida, a mesma sapata tem blocos de 8.549 kPa
+      contra 325,5 kPa da combinação C2, e numa escala única a C2 some. O corte
+      de 2/3 é o que o software já usa para a área comprimida mínima; aqui só
+      escolhe cor.
+      Acima do fim da escala, a cor é a última da rampa, com o texto
+      `acima_da_escala`. Os números não são cortados.
+      v21: combinação só com alívio não tem o que colorir e levaria a escala ao
+      valor mínimo. Aceite: N = 120 centrada com (N 1000, Mx 900, My 1350):
+      escala pela segunda, sem o texto.
+      Aceite: C2 com (N 1000, Mx 900, My 1350): escala pela C2, texto só na
+      segunda e na envoltória. C2 com C3 (75 % comprimida): a escala vem da C3,
+      351,6 kPa no maior bloco, sem o texto.
+    regras_de_desenho: |
+      Cores em uma rampa contínua de um só tom, com a escala em kPa fixa para
+      todas as combinações. Nada de verde e vermelho. Δσz negativo em cinza.
+      Abrir o canto só em planos da malha. Desenhar apenas as faces visíveis.
+      Não desenhar o solo acima da base com cor de tensão: ali não há cálculo.
+    proibido: >-
+      As palavras "passa", "não passa", "atende", "aprovado", "verificado" e
+      "segurança" junto dos blocos; razão com a tensão admissível; σ_adm na mesma
+      tabela ou legenda; usar "Verificação das tensões" como título.
+  - id: REQ-UI-BLOCOS-02-textos
+    versao_do_texto: 21
+    prioridade: ALTA
+    texto: "Textos exatos. Visíveis junto do desenho, sem precisar passar o mouse."
+    textos:
+      titulo: "Solo em blocos"
+      aviso_das_tensoes: >-
+        Valores informativos: não dizem se a camada resiste. A tensão admissível é
+        verificada só na base da sapata.
+      aviso_do_metodo: >-
+        Cálculo de Boussinesq, não normativo, com pressão plana e solo homogêneo:
+        a diferença de rigidez entre as camadas não muda as tensões.
+      alivio: "Já descontado o alívio da escavação, {q} kPa."
+      cinza: "Em cinza, o solo fica com menos tensão que antes da obra."
+      acima_da_escala: "Acima de {v} kPa a cor não muda mais. O maior bloco tem {m} kPa."
+      sem_acrescimo: "sem acréscimo"
+      envoltoria: "Maior acréscimo de cada bloco entre {n} combinações. Os valores não ocorrem juntos."
+      envoltoria_incompleta: "Fora da envoltória: {combinação} ({motivo})."
+      envoltoria_em_calculo: "Calculando: {feitas} de {total} combinações."
+      combinacao_recusada: "{combinação}: {motivo}. Sem tensões para mostrar."
+      topo_da_camada: "Maior acréscimo no topo da camada."
+      deformacao: >-
+        Deformação ilustrativa, ampliada {F} vezes. O recalque calculado está na
+        análise de recalques.
+      deformacao_fora_da_base: "Fora da sapata, o solo costuma afundar mais do que o desenho mostra."
+      sapata_no_desenho: "A sapata desce pelo plano médio do solo sob ela."
+      resultado: "{combinação}"
+      transicao: "Transição, só desenho"
+    nota: >-
+      Os textos dos avisos permanentes de REQ-UI-01 e REQ-UI-02 podem ser usados
+      no lugar de aviso_do_metodo, nunca omitidos. Os avisos que vêm do núcleo são
+      mostrados como vêm: `avisos` sempre que há números na tela;
+      `avisos_deformacao` só com a deformação desenhada (v21).
+      `envoltoria_em_calculo` aparece na versão de mesa durante o cálculo; na
+      web, em que o cálculo ocupa o único processo, basta "Calculando…" (v21).
+      `alivio` e `cinza` vão juntos na tela; no memorial,
+      que não tem desenho, só `alivio`. `acima_da_escala` aparece quando a
+      combinação, ou a envoltória, tem bloco acima da escala na grandeza
+      mostrada, com {m} nessa grandeza; em transição, não. Combinação sem
+      afundamento por deformação grande demais: não mostrar `deformacao`,
+      `deformacao_fora_da_base` nem `sapata_no_desenho`; o aviso do núcleo diz o
+      motivo.
+  - id: REQ-UI-BLOCOS-03-animacao
+    prioridade: ALTA
+    texto: >-
+      Começa parada. Botões "Reproduzir" e "Pausar" e a lista de combinações que
+      entram, todas as válidas marcadas. Sequência: carrega a primeira de 0 a 1,
+      para, passa para a seguinte, para. Cada quadro vem de quadro(de, para, t).
+      Com `resultado` False: escrever "Transição, só desenho" no lugar do nome da
+      combinação e não mostrar número de bloco nem de camada. Com True: nome da
+      combinação e números. O fator de ampliação e a escala de cores são os
+      mesmos do começo ao fim. A envoltória não entra na animação. Sem
+      deformação, mostrar o motivo e animar só as cores. O exagero vale para o
+      deslocamento, nunca para as cotas nem para os números.
+    criterio_de_aceite:
+      - "Com t entre 0 e 1, nenhum kPa ou mm na tela além da escala de cores."
+      - "O número de afundamento nunca aparece ao lado do limite de recalque."
+      - "Bloco fora da base não mostra afundamento em mm."
+  - id: REQ-UI-BLOCOS-04-memorial
+    versao_do_texto: 21
+    prioridade: MEDIA
+    texto: >-
+      Opcional e desmarcado por padrão: "Tensões no solo por camada". Entram a
+      tabela por camada da envoltória, o texto `alivio`, as combinações excluídas e, com
+      as mesmas palavras da tela, aviso_das_tensoes, aviso_do_metodo e
+      topo_da_camada. Entram também, junto da tabela, os textos de
+      AnaliseBlocos.avisos (v21), porque qualificam os números dela; os de
+      avisos_deformacao, não. A deformação e o afundamento NÃO vão para o memorial. A
+      tabela não entra na lista de verificações nem na conclusão. Método citado
+      como "Boussinesq, integrado para pressão linear", sem item de norma.
 
 # =============================================================================
 # escopo_amplo_em_conferencia — módulos portados de calc_core/sapata_isolada/

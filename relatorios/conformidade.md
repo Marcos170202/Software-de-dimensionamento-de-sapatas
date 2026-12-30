@@ -1267,3 +1267,147 @@ Portão sobre a correção do `FrozenInstanceError` em
   repositório — some após limpar o cache, 6/6 rodadas limpas depois.)
 
 **Veredito: APROVADO — GATE 3 fechado.** Libera release.
+
+---
+
+## Adendo — GATE 3, momentos segundo Bastos no motor amplo (ruleset v19)
+
+## (a7) — **APROVADO**: 3 de 3 casos ALTA e 1 de 1 MÉDIA
+
+Valores impressos lidos nas páginas de `Sapatas.pdf`. Testes em
+`tests/test_conformidade_bastos.py` (64 passam). Esforços característicos × 1,4,
+por `Sapata.dimensionar` com a geometria do livro. Momentos em kN·m, X / Y.
+
+| Caso (p. impressa) | Prior. | Livro | Método no software | Desvio | Tol. | Adotado | Classe |
+|---|---|---|---|---|---|---|---|
+| Ex. 1, CEB-70 (33) | ALTA | 360,53 / 389,24 | 360,57 / 389,28 | +0,01 % | 0,02 % (p_d com 4 algarismos) | igual | passa |
+| Ex. 3, CEB-70 (50-51) | ALTA | 540,59 / 540,10 | 539,68 / 540,10 | −0,17 % / 0,00 % | 0,2 % (P1, P2 arredondados) | 539,68 / 572,73 | passa; Y pelo piso, +6,0 % |
+| Ex. 5, trapézios (63) | ALTA | 451,11 / 345,33 | 451,11 / 345,33 | 0,00 % | 0,01 % (fórmula fechada) | 451,11 / 572,73 | passa; Y pelo piso, +66 % |
+| Ex. 4, CEB-70, p uniforme do autor (56) | MÉDIA | 359,61 / 327,86 | 359,61 / 327,86 | 0,00 % | 0,05 % | — | HIPOTESE_DIVERGENTE |
+
+O Ex. 5 por retângulos não está na apostila: 560 / 560 pelas eqs. 1.51 e 1.52.
+Cortantes (eqs. 1.56, 1.57, 1.60) e triângulos não são casos de validação.
+
+### Discrepâncias
+
+- **Ex. 3, X — arredondamento na fonte.** (4,02·57,5 + 0,19·76,7)·220 = 54.059
+  kN·cm. Sem arredondar P1 = 4,0169 e P2 = 0,1871: 53.968.
+- **Ex. 3, Y — piso.** A face do software usa a faixa mais carregada:
+  381,8·1,0²/2·3,0 = 572,7. O método dá 540,1.
+- **Ex. 4.** O autor usa a média da borda mais carregada de cada metade (454 e
+  403 kPa) e inclui K_maj = 1,1 no momento. Software em ELU (N = 1456): CEB-70
+  403,36 / 375,09; adotado (face) 445,66 / 497,65. Livro impresso, 503,46 /
+  459,01 (adotado −11,5 % / +8,4 %); sem o 1,1, 457,69 / 417,28 (−2,6 % /
+  +19,3 %). Tensões: 596,4 / 307,8 / 210,8 kPa contra 591 / 317 / 215 do ábaco
+  (+0,9 % / −2,9 % / −2,0 %). As barras são as de A_s,mín nos dois.
+- **Ex. 5, Y — ERRO_NA_FONTE (método, não conta), para revisão humana.** O
+  trapézio tem 2,0 dos 6,6 m² e recebe N/4. O equilíbrio na face é
+  339,4·1,0²/2·3,0 = 509,1 > 345,33. O código não foi ajustado.
+- **A_s — HIPOTESE_DIVERGENTE (REQ-BASTOS-07).** O livro usa M/(0,85·d·f_yd);
+  o software, o bloco retangular e A_s,mín. Efetiva do software × livro (cm²):
+  Ex. 1, 22,09 / 28,23 × 15,01 / 16,20; Ex. 3, 27,00 / 36,82 × 19,50 / 19,49;
+  Ex. 5, **20,86** / 28,23 × **22,18** / 16,98. No Ex. 5, X, o software arma 6 %
+  menos que o livro (z ≈ 0,96·d contra 0,85·d).
+- **Outros deslizes impressos.** p. 56: "c_A = 50,0" onde c_A = 80. p. 64:
+  ρ_A = 0,01818 onde é 0,00182. p. 63: φ10 c/8 tem 9,82 cm²/m reais, menos que
+  os 10,08 pedidos (a tabela usa 10,00).
+
+### Vereditos do software na geometria do livro (fora do método de momento)
+
+hf = 1,5 m é hipótese desta validação; a apostila não informa a profundidade.
+
+- Ex. 3 e 5: σ_máx = 303 e 302 kPa contra 300 (+1 %), com peso próprio e solo
+  calculados; o livro usa K_maj = 1,05 só na área.
+- Ex. 5: arranques reprovados (l_b = 60 cm com φ16 e 75 cm com φ20, contra 56
+  disponíveis). O livro adota 53 cm, com gancho; o software não desconta gancho.
+
+### Física
+
+- Equilíbrio em 40 casos com excentricidade dupla, por fibras 800 × 800
+  independentes: N e momentos fecham; M em S1 difere menos de 0,2 %.
+- Simetria X/Y, independência de sinal, linearidade, monotonia (|My|, lado, lado
+  do pilar) e limite de carga centrada: 100 casos por método, sem falha.
+- "face_pilar": 120 projetos aleatórios, `para_dicionario()` e memorial iguais
+  aos do HEAD (0 diferenças). `momentos.py` sem alteração.
+- Suíte sem os testes de interface excluídos pelo filtro `test_ui*` e sem
+  `test_solo_blocos.py`: 960 passam, 22 pulados.
+
+### Pendente
+
+- a2, BAIXA: o aviso do piso (REQ-BASTOS-05) diz que a face é adotada "para
+  respeitar o equilíbrio do balanço". No Ex. 3, Y, o método (540,1) já supera o
+  equilíbrio (509,1); o que governa é o critério da faixa mais carregada.
+- Humano: erro de método dos trapézios; gancho em arranque comprimido (item da
+  norma não conferido aqui).
+- Interface e `solo_blocos.py` fora deste portão. Não foi gerado
+  `relatorios/conformidade.json`.
+
+---
+
+## Adendo — GATE 3, solo em blocos (`calc_core/sapata_isolada/solo_blocos.py`, ruleset v19)
+
+## (a7) — **APROVADO**: ALTA 100 %; o único caso MÉDIA é divergência de hipótese
+
+Versão `af732ad8` (sha256). Módulo só informativo, sem veredito. Testes em
+`tests/test_conformidade_solo_blocos.py` (62 passam). Nenhum BUG encontrado.
+
+| Verificação | Prior. | Resultado |
+|---|---|---|
+| Newmark no canto, 7 pares (m; n); centro da quadrada em z/B = 0,5; 1; 2 | ALTA | dentro de 0,0001 e 0,001 |
+| Faixa como limite, (α + sen α)/π, z/B de 0,25 a 4 | ALTA | 1e-6 |
+| Carga triangular, cantos, m = n = 1: 0,0666 e 0,1086 | ALTA | 0,0001 |
+| Quadratura de Gauss da carga pontual, 6 casos (até base muito descolada), com alívio | ALTA | 2e-12 kPa; o plano de contato confere com solução própria |
+| Equilíbrio em z = 3 e 8 m, até 200·z de cada lado | ALTA | N − q_a·a·b em 1e-7; momentos em 7e-6 |
+| Decaimento: σz·z² → 3P/2π | ALTA | 1e-4 em z = 300 m |
+| Simetria e limite centrado (150 casos); superposição | ALTA | passa |
+| Continuidade em 6e/a = 1 e em z → 0 | ALTA | 0,001 kPa |
+| Máximo por camada contra varredura própria, 12 casos | ALTA | no aceite de REQ-BLOCOS-04 |
+| w(0;0;0) contra o memorial, projeto completo por `Sapata`, 4 perfis | ALTA | 1e-9 |
+| Cintra, Aoki e Albiero (2011), ex. 2, p. 96 | MÉDIA | HIPOTESE_DIVERGENTE |
+
+Os valores de tabela de Newmark e da carga triangular são de livro-texto, citados
+de memória e conferidos pela quadratura; não há essas tabelas nos PDFs da raiz.
+
+**Exercício 2.** Sapata 3 × 3 m, 200 kPa, Es = 16 MPa, rocha a 6 m. Livro:
+0,86·0,56·200·3000/16000 = 18,1 mm (recalque médio, ν = 0,5); sem o embutimento
+μ0, 21,0 mm. Módulo: 26,6 mm na média sob a base (+47 % e +27 %) e 33,4 mm no
+centro. A soma Δσz/Es não tem efeito lateral nem embutimento. A média do módulo
+fica 3 % abaixo da integração independente da mesma soma (27,4 mm).
+
+### V38 — confirmada nos números, com correção na causa
+
+Centro, carga flexível, semiespaço homogêneo, ν = 0,30, Es = Young. Núcleo /
+elástico completo: **0,873; 0,782; 0,665** para L/B = 1; 2; 4. O fator fechado
+confere com a Tab. 3.1 (p. 66). Contra a rígida com a tabela do núcleo: 1,20;
+1,00; 0,84.
+
+- **A causa é só parar em 2B.** Com ν = 0 (ε = σz/E exato), 2B alcança 0,795;
+  0,712; 0,605. Ignorar σx e σy **aumenta** o resultado em 1/(1 − ν²), cerca de
+  10 %, e compensa parte. A V38 cita as duas como causas do déficit; a segunda
+  tem o sinal contrário. Integrar fundo sem tensões laterais passaria do exato
+  (1,08; 1,07; 1,06 até 25B).
+- **Depende de ν.** ν = 0: 0,80; 0,71; 0,61. ν = 0,5: 1,06; 0,95; 0,81.
+- **A comparação com a rígida depende da tabela.** O núcleo usa I = 0,82 para a
+  quadrada rígida; a Tab. 3.1 dá 0,99. Com 0,99, a razão em L/B = 1 é 0,99, não
+  1,20.
+
+### V37 — confirmada, com a faixa exata
+
+Uma direção, contra o triângulo de contato integrado à parte. Momento na face do
+núcleo menor que o exato, por largura do pilar a_p/a ≈ 0; 0,2; 0,4; 0,8:
+
+| Base comprimida | falta |
+|---|---|
+| 75 % | 3,6 %; 4,2 %; 4,8 %; 5,8 % |
+| 50 % | 12,5 %; 15,9 %; 18,8 %; 23,2 % |
+
+"4 % com 75 %" vale para pilar de a_p/a ≈ 0,2; "até 24 % com metade" só com
+pilar muito largo. Com pilar usual e metade comprimida, a falta é de 13 a 19 %.
+Lado inseguro. Só o momento foi conferido; as bielas, não.
+
+### Pendente
+
+- a2: corrigir a causa em V38 e informar em V37 a faixa acima (`kb/pendencias.md`
+  não foi editado).
+- `recalques.py`, fora deste portão: o I rígido da quadrada (0,82) difere do da
+  Tab. 3.1 (0,99).

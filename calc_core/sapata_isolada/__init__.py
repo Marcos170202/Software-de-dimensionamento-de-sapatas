@@ -62,6 +62,12 @@ from .momentos import (
                     momento_unitario,
                     niveis_uteis,
 )
+from .momentos_bastos import (
+                    EQUACOES_METODO,
+                    NOMES_METODO,
+                    MomentoBastosDirecao,
+                    ResultadoMomentoBastos,
+)
 from .pdf import A3_PAISAGEM, A4_PAISAGEM, A4_RETRATO, PDF
 from .pranchas import gerar_memorial_pdf
 from .projecao import Camera, ControleOrbital
@@ -119,7 +125,8 @@ __all__ = [
     "memorial", "para_json", "gerar_memorial_pdf",
     "PDF", "A3_PAISAGEM", "A4_PAISAGEM", "A4_RETRATO",
     "CampoMomentos", "campo_momentos", "curvas_nivel", "momento_unitario",
-    "niveis_uteis", "Camera", "ControleOrbital",
+    "niveis_uteis", "NOMES_METODO", "EQUACOES_METODO", "MomentoBastosDirecao",
+    "ResultadoMomentoBastos", "Camera", "ControleOrbital",
     "ResultadoBielas", "bielas_sapata", "tirante_classico",
     "ResultadoGrelha", "resolver_grelha",
     "MalhaSolo", "analisar_solo", "conferir_com_boussinesq",

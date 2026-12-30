@@ -25,6 +25,9 @@ from .geotecnia import Solo
 from .materiais import (BITOLAS_COMERCIAIS, Aco, Concreto, area_barra,
                         comprimento_ancoragem_basico, massa_linear)
 from .momentos import momento_unitario
+from .momentos_bastos import (METODO_PADRAO, NOMES_METODO, CargaBase,
+                              ResultadoMomentoBastos, avaliar_metodo,
+                              recusar_sem_calculo)
 from .recalques import AnaliseRecalque, ResultadoRecalque
 from .grelha import ResultadoGrelha, resolver_grelha
 from .rigidez import (Classificacao, ReacaoDiscretizada, classificar,
@@ -114,6 +117,9 @@ class OpcoesProjeto:
     modelo_armadura_rigida: str = "bielas"
     coef_braco_bielas: float = 1.0
     theta_minimo_biela: float = 45.0
+    # --- momento fletor: "face_pilar" (padrão), "bastos_ceb70",
+    #     "bastos_retangulos" ou "bastos_trapezios"
+    metodo_momento: str = METODO_PADRAO
     kv: Optional[float] = None            # coef. de reação vertical [kN/m³]
     recalque_referencia_kv: float = 0.010  # usado se kv não for informado
 
@@ -187,6 +193,7 @@ class ArmaduraDirecao:
     As_bielas: float = 0.0
     as_suficiente: bool = True        # A_s efetiva >= A_s necessária
     espacamento_ok: bool = True       # dentro dos limites da NBR 6118, 20.1
+    d_flexao: float = 0.0             # altura útil usada em A_s [m]
 
 
 @dataclass
@@ -234,6 +241,8 @@ class ResultadoSapata:
     grelha: Optional[ResultadoGrelha] = None
     modelo_reacao: str = "rigido"
     bielas: dict = field(default_factory=dict)   # "X"/"Y" -> ResultadoBielas
+    metodo_momento: str = METODO_PADRAO
+    momento_bastos: Optional[ResultadoMomentoBastos] = None   # None no padrão
 
     @property
     def aprovado(self) -> bool:
@@ -244,7 +253,8 @@ class ResultadoSapata:
                         and a.espacamento_ok for a in self.armaduras)
                 and self.rigida
                 and (self.recalques is None or self.recalques.aprovado)
-                and self.convergiu)
+                and self.convergiu
+                and (self.momento_bastos is None or self.momento_bastos.aplicado))
 
     def para_dicionario(self) -> dict:
         from dataclasses import asdict
@@ -274,6 +284,10 @@ class Sapata:
         self.combinacoes = list(combinacoes)
         self.cobrimento = cobrimento          # NBR 6118, Tab. 7.2 (CAA III -> 4,5 cm)
         self.op = opcoes or OpcoesProjeto()
+        if self.op.metodo_momento not in NOMES_METODO:
+            raise ValueError(
+                f"Método de momento desconhecido: {self.op.metodo_momento!r}. "
+                f"Use um destes: {', '.join(NOMES_METODO)}.")
 
         self.combs_els = filtrar(self.combinacoes, TipoCombinacao.ELS_RARA)
         self.combs_elu = filtrar(self.combinacoes, TipoCombinacao.ELU)
@@ -287,6 +301,7 @@ class Sapata:
         self.reacoes: dict = {}
         self.grelha: Optional[ResultadoGrelha] = None
         self.bielas: dict = {}
+        self.momento_bastos: Optional[ResultadoMomentoBastos] = None
         self.classificacao: Optional[Classificacao] = None
         self.alertas: list[str] = []
 
@@ -953,6 +968,8 @@ class Sapata:
         phi = self.phi_estimado_mm
         dx, dy, d = self._altura_util(h, phi)
         if d <= 0.05:
+            if self.op.metodo_momento != METODO_PADRAO:
+                self.momento_bastos = recusar_sem_calculo(self.op.metodo_momento)
             return None, False, [], False, d
         self.bielas = (self._resolver_bielas(dx, dy)
                        if (self.classificacao.rigida_nbr
@@ -1023,6 +1040,10 @@ class Sapata:
                 if al not in self.alertas:
                     self.alertas.append(al)
 
+        if self.momento_bastos:
+            self.alertas.extend(av for av in self.momento_bastos.avisos
+                                if av not in self.alertas)
+
         _, _, d = self._altura_util(h, self.phi_estimado_mm)
         geo = self._geometria_volumes(a, b, h, h0)
         if geo["inclinacao"] > self.op.inclinacao_max_graus:
@@ -1055,7 +1076,8 @@ class Sapata:
             modo_verificacao=modo_verificacao,
             classificacao=self.classificacao, reacoes=self.reacoes,
             grelha=self.grelha, modelo_reacao=self.op.modelo_reacao,
-            bielas=self.bielas)
+            bielas=self.bielas, metodo_momento=self.op.metodo_momento,
+            momento_bastos=self.momento_bastos)
         resultado.reprovacoes = self._listar_reprovacoes(resultado)
         return resultado
 
@@ -1110,9 +1132,28 @@ class Sapata:
                 f"acima do limite de {res.recalques.limite_mm:.0f} mm.")
         if not res.convergiu:
             falhas.append("O dimensionamento automático não convergiu.")
+        if res.momento_bastos and not res.momento_bastos.aplicado:
+            falhas.append(res.momento_bastos.reprovacao)
         return falhas
 
     # ------------------------------------------------------------------ ciclo
+    def _avaliar_momento_bastos(self, a: float, b: float, h: float,
+                                M_padrao: dict, d: dict) -> ResultadoMomentoBastos:
+        """
+        Método de momento opcional na geometria corrente, com os esforços ELU
+        levados à base como em `_momento_balanco`.
+        [req: REQ-BASTOS-02-ordem-do-calculo]
+        """
+        cargas = [CargaBase(c.nome, c.esforcos.N,
+                            c.esforcos.Mx + c.esforcos.Hy * h,
+                            c.esforcos.My + c.esforcos.Hx * h)
+                  for c in self.combs_elu]
+        return avaliar_metodo(
+            self.op.metodo_momento, cargas, a, b, h, self.pilar.ap, self.pilar.bp,
+            M_padrao, d, self.classificacao.rigida_nbr,
+            self.classificacao.h_necessario, self.op.modelo_reacao,
+            so_comparacao=self.op.modelo_armadura_rigida == "bielas")
+
     def _ciclo_flexao(self, a: float, b: float, h: float, dx: float, dy: float):
         """Dimensiona a armadura nas duas direções e devolve as taxas.
 
@@ -1131,18 +1172,32 @@ class Sapata:
         armadura calculada de sapata.
 
         Protegido por tests/test_flexao_duas_direcoes_nbr_22_6_2.py.
+
+        Com `metodo_momento` diferente do padrão, M_d é o maior entre o método e
+        a face do pilar. [deriv: DER-NBR6118-14.3.1-piso-do-momento-no-balanco]
         """
         armaduras: list[ArmaduraDirecao] = []
         ok_total = True
         taxas = {}
 
+        momentos = {
+            direcao: self._momento_projeto(
+                direcao, max((self._momento_balanco(c, a, b, h, direcao)
+                              for c in self.combs_elu), default=0.0))
+            for direcao in ("X", "Y")}
+        self.momento_bastos = None
+        if self.op.metodo_momento != METODO_PADRAO:
+            self.momento_bastos = self._avaliar_momento_bastos(
+                a, b, h, momentos, {"X": dx, "Y": dy})
+
         for direcao, d_ef, dim, dim_p, largura in (
                 ("X", dx, a, self.pilar.ap, b),
                 ("Y", dy, b, self.pilar.bp, a)):
-            Md = max((self._momento_balanco(c, a, b, h, direcao)
-                      for c in self.combs_elu), default=0.0)
-            Md = self._momento_projeto(direcao, Md)
-            As, xd, dominio_ok = self._armadura_flexao_simples(Md, largura, d_ef)
+            Md, d_flexao = momentos[direcao], d_ef
+            if self.momento_bastos:
+                Md = self.momento_bastos.direcoes[direcao].M_d
+                d_flexao = self.momento_bastos.direcoes[direcao].d_flexao
+            As, xd, dominio_ok = self._armadura_flexao_simples(Md, largura, d_flexao)
             As_flexao = As if math.isfinite(As) else 0.0
 
             # sapata rígida: a NBR 6118, 22.6.3, admite bielas e tirantes,
@@ -1153,6 +1208,10 @@ class Sapata:
             if biela:
                 if self.op.modelo_armadura_rigida == "bielas":
                     As, modelo_as = As_bielas, "bielas"
+                    if self.momento_bastos:
+                        # o método é só comparação: não reprova a ductilidade
+                        dominio_ok = self._armadura_flexao_simples(
+                            momentos[direcao], largura, d_ef)[2]
                 elif self.op.modelo_armadura_rigida == "envoltoria":
                     As = max(As_flexao, As_bielas)
                     modelo_as = ("bielas" if As_bielas >= As_flexao else "flexao")
@@ -1202,7 +1261,7 @@ class Sapata:
                 comprimento_reto=reto, gancho=gancho, comprimento_barra=comp,
                 peso_total=peso, imposta=imposta, as_suficiente=as_suficiente,
                 espacamento_ok=espacamento_ok, modelo=modelo_as,
-                As_flexao=As_flexao, As_bielas=As_bielas))
+                As_flexao=As_flexao, As_bielas=As_bielas, d_flexao=d_flexao))
             taxas[direcao] = As_ef / (largura * d_ef) if d_ef > 0 else 0.0
             ok_total = ok_total and dominio_ok and as_suficiente
 
