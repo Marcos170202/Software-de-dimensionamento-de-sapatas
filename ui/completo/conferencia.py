@@ -20,8 +20,6 @@ from calc_core.sapata_isolada.sapata import (
     Sapata,
 )
 
-from .leitura import POR_MOLAS
-
 
 def aprovado(res: ResultadoSapata) -> bool:
     """`ResultadoSapata.aprovado` não olha a ancoragem dos arranques, que o
@@ -40,6 +38,8 @@ def dimensionar(sapata: Sapata, fyk_arranque: float | None = None,
     if fyk_arranque not in (None, sapata.aco.fyk):
         limites.append(trocar_aco_do_arranque(sapata, res, replace(
             sapata.aco, fyk=fyk_arranque, categoria=None)))
+    if res.recalques is not None:       # REQ-UI-BASE-01: à vista, uma vez cada
+        limites += [a for a in res.recalques.alertas if a not in res.alertas]
     res.alertas[:0] = [*criterios, *limites]
     return res
 
@@ -54,18 +54,10 @@ def avisos(sapata: Sapata, res: ResultadoSapata) -> list[str]:
         textos.append(
             "A sapata é flexível, e o programa só dá como aprovada a sapata "
             "rígida (NBR 6118:2023, 22.6.1). Use os números para conferência.")
-    if res.modelo_reacao in POR_MOLAS:
-        textos.append(
-            "A flexão usa o momento da reação por molas de Winkler, que pode ser "
-            "bem menor que o da pressão linear, contra a segurança. Para ficar com "
-            "o maior dos dois, escolha a envoltória em Armaduras.")
     if momento:
         textos.append(
-            "Confira à parte: a tensão τ_Sd no contorno C "
-            + ("e a força V_Sd do cisalhamento foram calculadas "
-               if corte else "foi calculada ")
-            + "sem o efeito do momento (NBR 6118:2023, 19.5.2.2 e 19.5.3.1). O "
-              "valor real é maior.")
+            "Confira à parte: a tensão τ_Sd no contorno C foi calculada sem o efeito "
+            "do momento (NBR 6118:2023, 19.5.2.2 e 19.5.3.1). O valor real é maior.")
     if (aco.fyk, concreto.gamma_c, aco.gamma_s) != (500.0, 1.4, 1.15):
         textos.append(
             "Confira à parte: a armadura mínima usa a Tabela 17.3 da NBR "

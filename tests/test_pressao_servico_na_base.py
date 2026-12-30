@@ -143,10 +143,18 @@ def test_q_servico_e_exatamente_o_que_entrou_na_analise_de_recalques():
 
 def test_recalque_inalterado_apos_expor_a_pressao_de_servico():
     """Valor capturado com o código de HEAD antes da exposição do campo: a
-    mudança é de visibilidade, não de número."""
+    mudança é de visibilidade, não de número.
+
+    Desde o ruleset v24 (REQ-RECALQUE-01) o total soma também o adensamento
+    abaixo de 2B, 3,2044 mm: foi de 65,9153 para 69,1198 mm. As parcelas até 2B
+    são as mesmas."""
     _, _, r = _dimensionar()
-    assert r.recalques.recalque_total_mm == pytest.approx(65.91531882440958,
-                                                          abs=1e-9)
+    rec = r.recalques
+    assert rec.recalque_imediato_mm + rec.recalque_adensamento_mm == (
+        pytest.approx(65.91531882440958, abs=1e-9))
+    assert rec.recalque_adensamento_profundo_mm == pytest.approx(
+        3.204439776061188, abs=1e-9)
+    assert rec.recalque_total_mm == pytest.approx(69.11975860047077, abs=1e-9)
 
 
 # ======================================================================== #

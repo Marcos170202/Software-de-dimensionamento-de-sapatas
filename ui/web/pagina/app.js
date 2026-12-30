@@ -176,7 +176,20 @@ function situar() {
   const s = $('#situacao');
   s.innerHTML = !R ? '<b>Sem cálculo</b>' : !atual ? '<b>Desatualizado</b><span>Processe de novo.</span>'
     : `<b style="color:${R.aprovada ? '#9ccc9e' : '#ff9e8f'}">${R.aprovada ? 'Aprovada' : 'Reprovada'}</b><span>${esc(R.medidas)}</span>`;
-  if (!atual && !calculando) avisar(R ? 'Os dados mudaram: toque em Processar' : 'Ainda não processado', 'alerta');
+  marcarVencido();
+  if (!atual && !calculando) avisar(FALTA_PROCESSAR(), 'alerta');
+}
+// Faixa das telas de resultado: nenhuma mensagem passageira a apaga. O memorial não mostra
+// folha vencida, só o pedido de processar.
+function marcarVencido() { $('#vencido').hidden = atual || !R || modulo === 'memorial' || !DE_RESULTADO.includes(modulo); }
+const FALTA_PROCESSAR = () => R ? 'Os dados mudaram: toque em Processar' : 'Ainda não processado';
+// Outro projeto: o resultado do anterior não fica na tela nem no memorial.
+function trocarProjeto(projeto) {
+  R = memorial = E.automatico = null;
+  filme = { ...filme, ...PARADO };
+  receber(projeto);
+  mudou();
+  mostrar();
 }
 
 // -------------------------------------------------------------------- campos
@@ -368,9 +381,9 @@ const RESULTADO = [
   () => `<div class="veredito">${verTodas()}</div>${bloco('Tensões no solo', D.itens.tensoes, tabela(R.colunas.tensoes, T().tensoes))}${bloco('Fatores de segurança', D.itens.estabilidade, tabela(R.colunas.estabilidade, T().estabilidade))}`,
   () => `<div class="veredito">${verTodas()}</div>${bloco('Punção e cisalhamento', D.itens.puncao, `<p style="margin:0 0 10px">${R.transversal}</p>${tabela(R.colunas.puncao, T().puncao)}`)}`,
   () => bloco('Armaduras inferiores', D.itens.armaduras, `<div class="rola"><table class="tabela"><thead><tr><th></th>${R.direcoes.map(d => `<th>${esc(d)}</th>`).join('')}</tr></thead><tbody>${R.quadro_armaduras.map(l =>
-    l.valores.length ? `<tr><td>${l.rotulo}</td>${l.valores.map(v => l.ok === null ? `<td>${v}</td>` : situacao(v)).join('')}</tr>` : `<tr class="grupo"><th colspan="${R.direcoes.length + 1}">${l.rotulo}</th></tr>`).join('')}</tbody></table></div>`),
+    l.valores.length ? `<tr><td>${l.rotulo}</td>${l.valores.map(v => l.ok === null ? `<td>${v}</td>` : situacao(v)).join('')}</tr>` : `<tr class="grupo"><th colspan="${R.direcoes.length + 1}">${l.rotulo}</th></tr>`).join('')}</tbody></table></div>${R.comparacao_momentos.map(x => `<p class="nota">${esc(x)}</p>`).join('')}`),
   () => !R.recalque ? `<p class="falta">${esc(R.sem_recalque)}</p>` : bloco('Recalques', D.itens.recalques, `<table class="tabela" style="max-width:560px;margin-bottom:16px"><tbody>${R.recalque.resumo.map(([a, b], i, t) =>
-    `<tr><td>${a}</td><td class="${i === t.length - 1 ? (R.recalque.ok ? 'ok' : 'nao') : ''}">${b}</td></tr>`).join('')}</tbody></table>${tabela(R.colunas.recalques, R.recalque.parcelas)}`),
+    `<tr><td>${a}</td><td class="${i === t.length - 1 ? (R.recalque.ok ? 'ok' : 'nao') : ''}">${b}</td></tr>`).join('')}</tbody></table>${tabela(R.colunas.recalques, R.recalque.parcelas)}${D.notas_recalque.map(x => `<p class="nota">${x}</p>`).join('')}`),
   () => `<div class="bloco"><h2>Alertas</h2><ul class="lista">${R.reprovacoes.map(r => `<li class="nao">Não atende: ${r}</li>`).join('')}${R.alertas.map(a => `<li>${a}</li>`).join('') || (R.reprovacoes.length ? '' : '<li>Nenhum alerta para esta geometria.</li>')}</ul></div>`,
 ];
 
@@ -392,8 +405,8 @@ const dica = '<p class="nota">Arraste para girar. Dois dedos, ou a roda do mouse
 const tipos = (v, plana, solida) => grupoOp('Desenho', radios(v, 'tipo', [['2d', plana], ['3d', solida]]));
 const DIRECOES = [['X', 'Direção X'], ['Y', 'Direção Y']], FONTES_CALCULO = [['analitico', 'Placa rígida'], ['grelha', 'Grelha']];
 const listaCurta = (id, k, itens, rotulo) => `<select id="${id}" data-vista="blocos.${k}" aria-label="${rotulo}">${itens.map(([t, v]) => `<option value="${v}"${vista.blocos[k] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
-const comTextos = (nome, classe, fixos) => `<div class="com-textos"><p class="resultado" data-estado="resultado">&nbsp;</p>${tela(nome, classe)}${fixos ? `<p class="nota" data-estado="fixos">${fixos}</p>` : ''}</div>`;
-const sobreModelo = k => grupoOp('Sobre o modelo', `<p class="nota">${D.modelos_de_pressao[k]}</p><p class="em-uso" data-estado="em_uso">&nbsp;</p>`);
+const comTextos = (nome, classe, fixos) => `<div class="com-textos">${fixos ? '' : '<p class="uso-do-modelo" data-estado="uso">&nbsp;</p>'}<p class="resultado" data-estado="resultado">&nbsp;</p>${tela(nome, classe)}${fixos ? `<p class="nota" data-estado="fixos">${fixos}</p>` : ''}</div>`;
+const sobreModelo = k => grupoOp('Sobre o modelo', `<p class="nota">${D.modelos_de_pressao[k]}</p>`);
 function soloEmBlocos() {
   const v = vista.blocos, T = D.textos_blocos;
   const num = (valor, t) => `<label class="escolha"><input type="radio" name="blocos.vezes" value="${valor}" data-vista="blocos.vezes"${v.vezes === valor ? ' checked' : ''}>${t}</label>`;
@@ -414,7 +427,7 @@ function soloEmBlocos() {
 // Uma página por modelo, do mais simples ao mais detalhado.
 const GEOTECNIA = [
   () => paginaDes(comTextos('rigida', 'gira'), sobreModelo('rigida') + camera() + dica),
-  () => paginaDes(`<div class="com-textos">${tela('winkler')}<p class="nota">${D.pressao_ultima}</p></div>`, grupoOp('Corte na direção', radios('winkler', 'direcao', DIRECOES)) + sobreModelo('winkler')),
+  () => paginaDes(comTextos('winkler', ''), grupoOp('Corte na direção', radios('winkler', 'direcao', DIRECOES)) + sobreModelo('winkler')),
   () => paginaDes(comTextos('grelha', 'gira'), sobreModelo('grelha') + camera() + dica),
   soloEmBlocos,
   () => paginaDes(comTextos('mef', '', D.fixos_mef), grupoOp('Cor', radios('mef', 'grandeza', D.grandezas_mef.map(([t, k]) => [k, `<span>${t}</span>`]))) + grupoOp('Mostrar', caixa('mef', 'malha_a_vista', 'Malha'))
@@ -603,7 +616,7 @@ function mudarVista(k, v, e) {
 let memorial = null, baixar = null, imagens = {};
 const texto = (rotulo, k) => `<label class="campo sem-u">${esc(rotulo)}<input type="text" data-texto="projeto.documento.identificacao.${k}" value="${esc(E.projeto.documento.identificacao[k])}"></label>`;
 const MEMORIAL = [
-  () => `<div class="barra-mem"><button data-acao="exportar" data-valor="pdf"${baixar ? '' : ' hidden'}>Baixar PDF</button><button data-acao="exportar" data-valor="docx"${baixar ? '' : ' hidden'}>Baixar Word</button><span id="n-folhas">Montando as folhas…</span></div><div class="folhas"></div>`,
+  () => !atual ? '<div class="falta"><p>Os dados mudaram depois do último cálculo. Processe para montar o memorial.</p><button class="ouro" data-acao="processar">Processar</button></div>' : `<div class="barra-mem"><button data-acao="exportar" data-valor="pdf"${baixar ? '' : ' hidden'}>Baixar PDF</button><button data-acao="exportar" data-valor="docx"${baixar ? '' : ' hidden'}>Baixar Word</button><span id="n-folhas">Montando as folhas…</span></div><div class="folhas"></div>`,
   () => `<div class="grade">${cartao('Projeto', Object.keys(D.rotulos).filter(k => !D.do_profissional.includes(k)).map(k => texto(D.rotulos[k], k)).join(''))}${cartao('Responsável técnico', D.do_profissional.map(k => texto(D.rotulos[k], k)).join('')
     + '<p>Campo em branco sai em amarelo no memorial. Data em branco: vale o dia da emissão. Os dados do responsável ficam guardados só neste navegador.</p>')}</div>`,
   () => {
@@ -773,7 +786,7 @@ document.addEventListener('change', ev => {
   mostrar(true);
 });
 async function salvar(filename, data) {
-  try { await baixar.save({ filename, data }); avisar(`${filename} salvo`, 'ok'); } catch (e) {
+  try { await baixar.save({ filename, data }); avisar(atual ? `${filename} salvo` : `${filename} salvo. ${FALTA_PROCESSAR()}`, atual ? 'ok' : 'alerta'); } catch (e) {
     if (e.code !== 'declined') avisar(e.code === 'rate_limited' ? 'Já há um arquivo esperando confirmação.' : 'Este navegador não deixou salvar o arquivo.', 'erro');
   }
 }
@@ -823,6 +836,7 @@ function mostrar(mesma) {
   $('#paginas').innerHTML = Array.isArray(ps) ? ps.map((p, i) => `<button role="tab" aria-selected="${pagina[modulo] === i}" data-acao="pagina" data-valor="${i}">${esc(p)}</button>`).join('') : `<p>${ps}</p>`;
   if (!mesma) $('#paginas [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   botaoEnviar();
+  marcarVencido();
   medidor.disconnect();
   c.innerHTML = DE_RESULTADO.includes(modulo) && !R ? '<div class="falta"><p>Ainda não há resultado. Confira os dados e toque em Processar.</p><button class="ouro" data-acao="processar">Processar</button></div>' : TELAS[modulo]();
   c.scrollTop = rolagem;
@@ -847,7 +861,7 @@ $('#b-enviar').onclick = () => { ACOES.enviarModulo(NOMES[modulo], { checked: !E
 $('#b-calcular').onclick = calcular;
 document.addEventListener('toggle', ev => { if (ev.target.matches?.('.mais')) vista.mais = ev.target.open; }, true);
 $('#b-escopo').onclick = () => perguntar(`<h2>Escopo do programa</h2>${D.aviso_completo}\n\nO cálculo roda em Python dentro do navegador, com o Pyodide (licença MPL 2.0) e a biblioteca padrão do Python (licença PSF). Nada do que você digita sai deste aparelho.`);
-$('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Os dados digitados serão trocados pelos do exemplo.', 'Carregar')) { receber(structuredClone(D.exemplo)); mudou(); mostrar(); } };
+$('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Os dados digitados serão trocados pelos do exemplo.', 'Carregar')) { trocarProjeto(structuredClone(D.exemplo)); } };
 $('#b-abrir').onclick = () => $('#arquivo').click();
 $('#arquivo').onchange = async ev => {
   const f = ev.target.files[0];
@@ -855,9 +869,7 @@ $('#arquivo').onchange = async ev => {
   if (!f) return;
   const r = JSON.parse(await chamar('abrir', await f.text()));
   if (r.erro) return avisar(r.erro, 'erro');
-  receber(r.projeto);
-  mudou();
-  mostrar();
+  trocarProjeto(r.projeto);
 };
 $('#b-salvar').onclick = async () => {
   if (faltas().length) return avisar('Corrija os campos em vermelho antes de salvar.', 'erro');

@@ -16,16 +16,19 @@ from calc_core.sapata_isolada.sapata import (
     GeometriaImposta,
     OpcoesProjeto,
     Sapata,
+    VerificacaoPuncao,
 )
 from tests.apoio_memorial import texto_das_folhas
 from ui.completo import exemplo, memorial_opcoes
-from ui.completo.conferencia import aprovado
+from ui.completo.conferencia import aprovado, dimensionar
 from ui.completo.documento import Aviso, Contas, Identificacao, Tabela
 from ui.completo.envio_memorial import MODULOS
 from ui.completo.folhas import SIMBOLO, Texto
-from ui.completo.memorial_conteudo import CAPITULOS, ESCOPO, montar
+from ui.completo.leitura import parcelas_do_recalque
+from ui.completo.memorial_conteudo import CAPITULOS, ESCOPO, _forca_do_corte, montar
 from ui.completo.memorial_opcoes import OpcoesMemorial, gerar
 from ui.completo.modelo import construir_modelo_visual
+from ui.completo.texto_numeros import decimais
 
 
 def _calcular(g=(600.0, 15.0, 8.0, 0.0, 0.0), w=(0.0, 0.0, 45.0, 18.0, 0.0),
@@ -48,6 +51,12 @@ CASOS = {
                        "g": (300.0, 0.0, 95.0, 10.0, 0.0)},
     "coesao": {"coesao": 12.0, "w": (0.0, 5.0, 45.0, 40.0, 12.0)},
     "flexivel": {"geometria_imposta": GeometriaImposta(3.0, 3.0, 0.45, 0.45)},
+    "obliqua": {"geometria_imposta": GeometriaImposta(2.0, 2.0, 0.6, 0.6),
+                "g": (300.0, 90.0, 95.0, 0.0, 0.0), "coesao": 20.0},
+    "corte_com_base_levantada": {
+        "geometria_imposta": GeometriaImposta(3.0, 3.0, 0.45, 0.45),
+        "g": (300.0, 0.0, 280.0, 0.0, 0.0), "coesao": 20.0},
+    "molas": {"modelo_reacao": "elastico", "modelo_armadura_rigida": "flexao"},
     "carga_grande": {"g": (2600.0, 80.0, 60.0, 20.0, 15.0)},
 }
 
@@ -124,6 +133,37 @@ def test_cada_conta_escrita_da_o_resultado_impresso(caso):
                     c.chave, linha)
                 conferidas += 1
     assert conferidas >= 15
+
+
+def test_parcelas_do_recalque_fecham_com_o_total(caso):
+    """REQ-UI-BASE-01: nenhuma parcela fica fora da soma escrita."""
+    _, _, r, _ = caso
+    parcelas = parcelas_do_recalque(r.recalques)
+    assert math.fsum(v for *_, v in parcelas) == pytest.approx(
+        r.recalques.recalque_total_mm, abs=1e-9)
+    assert all(v > 0 for *_, v in parcelas)
+
+
+def test_alerta_do_recalque_aparece_uma_vez_na_tela_e_no_memorial():
+    """REQ-UI-BASE-01 (v25): o recalque subestimado não passa calado."""
+    s, _, casos = _calcular()
+    r = dimensionar(s)
+    assert r.recalques.alertas
+    for retirados in (set(), {"recalques"}):
+        texto = repr(montar(Identificacao(), s, r, casos, retirados=retirados))
+        for alerta in r.recalques.alertas:
+            assert r.alertas.count(alerta) == 1
+            assert texto.count(decimais(alerta)) == 1
+
+
+def test_forca_do_corte_e_a_resultante_da_pressao_escrita():
+    """As três formas do trapézio, com a base encostada e levantada dos dois lados."""
+    for pd, pb, vsd in ((100.0, 200.0, 75.0), (-50.0, 150.0, 28.125),
+                        (150.0, -50.0, 28.125)):
+        p = VerificacaoPuncao("cisalhamento dir. X", "c", vsd, 200.0, 0.1, True,
+                              p_secao=pd, p_borda=pb, trecho=0.5)
+        valor, _ = _avaliar(_forca_do_corte(p)[1])
+        assert valor == pytest.approx(vsd)
 
 
 def test_comparacao_escrita_combina_com_o_veredito(caso):

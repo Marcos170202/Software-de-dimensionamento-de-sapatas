@@ -23,7 +23,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
-from .momentos import plano_tensoes
+from .pressoes import (
+    PlanoPressoes,
+    _integrais,
+    _recortar,
+    _resultante_fora,
+    _retangulo,
+    plano_sem_tracao,
+)
 
 METODO_PADRAO = "face_pilar"
 NOMES_METODO = {
@@ -40,8 +47,6 @@ EQUACOES_METODO = {
 
 _TOL = 1e-9
 
-Poligono = list[tuple[float, float]]
-
 
 class CargaBase(NamedTuple):
     """Esforços de cálculo na base, por combinação [kN, kN·m]."""
@@ -50,15 +55,6 @@ class CargaBase(NamedTuple):
     N: float
     Mx: float
     My: float
-
-
-class PlanoPressoes(NamedTuple):
-    """Pressão p = q0 + kx·x + ky·y [kPa], válida na região comprimida."""
-
-    q0: float
-    kx: float
-    ky: float
-    fracao_comprimida: float      # área comprimida / área da base
 
 
 class MomentoS1(NamedTuple):
@@ -113,89 +109,6 @@ class ResultadoMomentoBastos:
         return (f"Método de momento “{self.nome}” não aplicado: "
                 f"{'; '.join(self.motivos)}. Os momentos e as armaduras "
                 "mostrados são os da face do pilar.")
-
-
-# --------------------------------------------------------------------------- #
-#  Pressão no solo, sem tração
-# --------------------------------------------------------------------------- #
-def _recortar(poligono: Poligono, q0: float, kx: float, ky: float) -> Poligono:
-    """Parte do polígono convexo em que q0 + kx·x + ky·y >= 0."""
-    saida = []
-    for p, q in zip(poligono, poligono[1:] + poligono[:1]):
-        vp = q0 + kx * p[0] + ky * p[1]
-        vq = q0 + kx * q[0] + ky * q[1]
-        if vp >= 0.0:
-            saida.append(p)
-        if (vp >= 0.0) != (vq >= 0.0):
-            t = vp / (vp - vq)
-            saida.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
-    return saida
-
-
-def _integrais(poligono: Poligono
-               ) -> tuple[float, float, float, float, float, float]:
-    """∫1, ∫x, ∫y, ∫x², ∫y² e ∫xy no polígono, por fórmulas exatas."""
-    A = Sx = Sy = Ixx = Iyy = Ixy = 0.0
-    for (x0, y0), (x1, y1) in zip(poligono, poligono[1:] + poligono[:1]):
-        w = x0 * y1 - x1 * y0
-        A += w / 2.0
-        Sx += (x0 + x1) * w / 6.0
-        Sy += (y0 + y1) * w / 6.0
-        Ixx += (x0 * x0 + x0 * x1 + x1 * x1) * w / 12.0
-        Iyy += (y0 * y0 + y0 * y1 + y1 * y1) * w / 12.0
-        Ixy += (x0 * y1 + 2.0 * x0 * y0 + 2.0 * x1 * y1 + x1 * y0) * w / 24.0
-    return A, Sx, Sy, Ixx, Iyy, Ixy
-
-
-def _retangulo(x0: float, x1: float, y0: float, y1: float) -> Poligono:
-    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-
-
-def _resultante_fora(N: float, Mx: float, My: float, a: float, b: float) -> bool:
-    """A resultante cai na borda da base ou fora dela."""
-    return abs(My) / N >= a / 2.0 or abs(Mx) / N >= b / 2.0
-
-
-def plano_sem_tracao(N: float, Mx: float, My: float, a: float, b: float
-                     ) -> PlanoPressoes | None:
-    """
-    Plano de pressões em equilíbrio com N, Mx e My e sem tração no solo.
-
-    Ref.: Bastos (2023), itens 1.6.5 e 1.6.7, p. 26 a 28 e 42 a 46
-    (Figura 1.48 e eqs. 1.39 a 1.43).
-    [pratica: FB-BASTOS-CEB70-momento-na-secao-S1]
-    [pratica: FB-BASTOS-1.39-1.47-tensoes-na-base]
-
-    Com a base toda comprimida é o plano N/A ± M/W. Com tração, o plano é
-    refeito só com a região comprimida até a resultante valer N e os momentos,
-    My e Mx. Devolve None quando não há equilíbrio: resultante na borda ou fora
-    da base, ou sem convergência em 100 passos.
-    """
-    if N <= 0.0 or _resultante_fora(N, Mx, My, a, b):
-        return None
-    q0, kx, ky = plano_tensoes(N, Mx, My, a, b)
-    if abs(kx) * a / 2.0 + abs(ky) * b / 2.0 <= q0 * (1.0 + _TOL):
-        return PlanoPressoes(q0, kx, ky, 1.0)
-
-    base = _retangulo(-a / 2.0, a / 2.0, -b / 2.0, b / 2.0)
-    for _ in range(100):
-        regiao = _recortar(base, q0, kx, ky)
-        A, Sx, Sy, Ixx, Iyy, Ixy = _integrais(regiao)
-        c1 = Ixx * Iyy - Ixy * Ixy
-        c2 = Sy * Ixy - Sx * Iyy
-        c3 = Sx * Ixy - Sy * Ixx
-        det = A * c1 + Sx * c2 + Sy * c3
-        if det <= 0.0:
-            return None
-        novo = ((c1 * N + c2 * My + c3 * Mx) / det,
-                (c2 * N + (A * Iyy - Sy * Sy) * My + (Sx * Sy - A * Ixy) * Mx) / det,
-                (c3 * N + (Sx * Sy - A * Ixy) * My + (A * Ixx - Sx * Sx) * Mx) / det)
-        variacao = (abs(novo[0] - q0) + abs(novo[1] - kx) * a / 2.0
-                    + abs(novo[2] - ky) * b / 2.0)
-        q0, kx, ky = novo
-        if variacao <= 1e-10 * (abs(q0) + abs(kx) * a / 2.0 + abs(ky) * b / 2.0):
-            return PlanoPressoes(q0, kx, ky, A / (a * b))
-    return None
 
 
 # --------------------------------------------------------------------------- #

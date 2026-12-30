@@ -308,6 +308,10 @@ def test_espalhamento_so_no_acrescimo_de_uma_combinacao(solo):
     for e in (Escolhas("sigma_v", espalhar="bulbo"), Escolhas(espalhar="")):
         assert solo.linha(0, e) == TOQUE
     assert solo.linha(ENVOLTORIA, Escolhas(espalhar="tronco")) == TOQUE
+    # Com bloco tocado, ou com a animação andando (também na parada), a dica some.
+    assert solo.linha(0, Escolhas(), (9, 8, 0)) == ""
+    for fracao in (0.0, 0.5, 1.0):
+        assert solo.linha(Instante(0, 1, fracao), Escolhas()) == ""
 
 
 def test_dois_metodos_so_com_o_tronco(solo):

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from calc_core.sapata_isolada.recalques import ResultadoRecalque
 from calc_core.sapata_isolada.sapata import ResultadoSapata, VerificacaoPuncao
+
+from .texto_numeros import combinacao, n
 
 ITEM_TENSOES = "NBR 6122:2022 §7.1/§7.6.1 — tensão admissível na base"
 ITEM_ESTABILIDADE = ("Deslizamento e tombamento — FS global = 1,5: prática "
@@ -212,12 +215,12 @@ METODO_RECUSADO = "Calculado na face do pilar: o método escolhido não foi apli
 """REQ-UI-BASTOS-02: texto exato do ruleset."""
 NOTA_DO_MAPA = ("O mapa mostra o momento até a face do pilar; o M_d adotado está no "
                 "capítulo de flexão.")
-NOTA_DAS_MOLAS = ("O mapa usa a pressão linear. O M_d adotado vem da reação por molas "
-                  "de Winkler, escolhida em Armaduras.")
-
-
-POR_MOLAS = ("elastico", "grelha")
-"""Reações que trocam o momento da pressão linear pelo delas, maior ou menor."""
+NOME_DO_MODELO = {"elastico": "de molas de Winkler", "grelha": "de grelha"}
+NOTAS_DO_RECALQUE = (
+    ("Recalque no centro da base, como carga flexível. A sapata rígida recalca cerca "
+     "de 20 % menos em solo elástico."),
+    "Fórmula elástica não normativa; E_s é o módulo de Young do solo.")
+"""REQ-UI-BASE-01: textos exatos do ruleset."""
 
 
 def metodo_do_momento(res: ResultadoSapata) -> str:
@@ -232,7 +235,32 @@ def nota_do_mapa(res: ResultadoSapata) -> str:
     mb = res.momento_bastos
     if mb is not None and mb.aplicado:
         return NOTA_DO_MAPA
-    return NOTA_DAS_MOLAS if res.modelo_reacao in POR_MOLAS else ""
+    # Quem governa é outro modelo, ou a carga na borda limitou o momento da face.
+    return NOTA_DO_MAPA if any(
+        ar.modelo_do_momento != "rigido" or ar.Md_linear < ar.Md_faixa
+        for ar in res.armaduras) else ""
+
+
+def comparacao_de_momentos(res: ResultadoSapata) -> list[str]:
+    """O momento da pressão linear e o do modelo de reação do solo, e qual dos dois
+    o núcleo adotou (REQ-UI-BASE-01)."""
+    frases = []
+    comparadas = [ar for ar in res.armaduras if ar.Md_modelo is not None]
+    for ar in comparadas:
+        nome, linear, modelo = (NOME_DO_MODELO[ar.modelo_comparado],
+                                n(ar.Md_linear, 1), n(ar.Md_modelo, 1))
+        frase = (f"Direção {ar.direcao}: a pressão linear dá {linear} kN·m e o modelo "
+                 f"{nome}, {modelo}. Foi adotado o maior: o modelo não reduz a "
+                 "armadura."
+                 if ar.modelo_do_momento == "rigido" else
+                 f"Direção {ar.direcao}: o modelo {nome} dá {modelo} kN·m, mais que os "
+                 f"{linear} da pressão linear. Foi adotado o maior.")
+        frases.append(frase + (" Só comparação: a armadura vem das bielas."
+                               if ar.modelo == "bielas" else ""))
+    return frases + [
+        f"O modelo {NOME_DO_MODELO[m]} foi resolvido só na combinação "
+        f"{combinacao(res.combinacao_do_modelo)}."
+        for m in dict.fromkeys(ar.modelo_comparado for ar in comparadas)]
 
 
 def quadro_de_armaduras(res: ResultadoSapata) -> list[LinhaDeArmadura]:
@@ -289,19 +317,29 @@ def quadro_de_armaduras(res: ResultadoSapata) -> list[LinhaDeArmadura]:
         veredito("Ancoragem", "ancoragem_ok")]
 
 
+def parcelas_do_recalque(r: ResultadoRecalque) -> list[tuple[str, str, float]]:
+    """(nome, símbolo, valor em mm) das parcelas não nulas."""
+    return [p for p in (
+        ("Imediato, até 2B", "ρ_im", r.recalque_imediato_mm),
+        ("Complemento elástico", "ρ_el", r.recalque_complemento_elastico_mm),
+        ("Adensamento, até 2B", "ρ_ad", r.recalque_adensamento_mm),
+        ("Adensamento abaixo de 2B", "ρ_ad,p", r.recalque_adensamento_profundo_mm),
+        ("Secundário", "ρ_sec", r.recalque_secundario_mm)) if p[2]]
+
+
 def resumo_do_recalque(res: ResultadoSapata) -> list[tuple[str, str]]:
     r = res.recalques
     return [
         ("Tensão líquida na base [kPa]", f"{r.q_liquido:.1f}"),
         ("Profundidade de influência [m]", f"{r.profundidade_influencia:.2f}"),
-        ("Recalque imediato [mm]", f"{r.recalque_imediato_mm:.1f}"),
-        ("Recalque por adensamento [mm]", f"{r.recalque_adensamento_mm:.1f}"),
-        ("Compressão secundária [mm]", f"{r.recalque_secundario_mm:.1f}"),
+        *((f"{nome} [mm]", f"{valor:.2f}")
+          for nome, _, valor in parcelas_do_recalque(r)),
         ("TOTAL estimado [mm]",
-         f"{r.recalque_total_mm:.1f}  (limite {r.limite_mm:.0f})")]
+         f"{r.recalque_total_mm:.2f}  (limite {r.limite_mm:.0f})")]
 
 
 def tabela_de_recalque(res: ResultadoSapata) -> list[tuple[str, ...]]:
     return [(p.camada, f"{p.z_topo:.2f}–{p.z_base:.2f}", f"{p.sigma_v0:.1f}",
              f"{p.delta_sigma:.1f}", f"{p.recalque_mm:.2f}")
-            for p in res.recalques.parcelas]
+            for p in (*res.recalques.parcelas,
+                      *res.recalques.parcelas_profundas)]

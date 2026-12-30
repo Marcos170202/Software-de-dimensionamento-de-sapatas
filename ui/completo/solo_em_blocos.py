@@ -47,7 +47,7 @@ TEXTOS = {
     "recusada": "{combinacao}: {motivo}. Sem tensões para mostrar.",
     "topo": "Maior acréscimo no topo da camada.",
     "perfil_em_corte": "Pressão média de serviço, sem excentricidade. Para ver cada "
-                       "combinação, use os blocos.",
+                       "combinação, abra Solo em blocos.",
     "indo_para": "Indo para {combinacao}",
     "espalhamento_titulo": "Espalhamento da carga: {combinacao}",
     "na_base": "Na base: {a} × {b} m, {q} kPa em média, carga líquida de {F} kN.",
@@ -356,7 +356,7 @@ class SoloEmBlocos:
     # -------------------------------------------------------------- textos
     def tela(self, qual: Mostrado, e: Escolhas = PADRAO,
              bloco: tuple[int, int, int] | None = None) -> Tela:
-        return Tela(self.titulo(qual), decimais(self.linha(qual, e)),
+        return Tela(self.titulo(qual), decimais(self.linha(qual, e, bloco)),
                     self.leitura(qual, bloco), self.avisos(qual, e),
                     self.sobre(qual, e), self.camadas(qual))
 
@@ -371,9 +371,11 @@ class SoloEmBlocos:
                 combinacao=self.nomes[qual.qual])
         return NOME_ENVOLTORIA if qual == ENVOLTORIA else self.nomes[qual]
 
-    def linha(self, qual: Mostrado, e: Escolhas) -> str:
+    def linha(self, qual: Mostrado, e: Escolhas,
+              bloco: tuple[int, int, int] | None = None) -> str:
         """O que o espalhamento desenhado significa, em números; sem ele, como
-        ler um bloco."""
+        ler um bloco, se não há animação andando nem bloco já tocado."""
+        dica = "" if bloco or isinstance(qual, Instante) else TOQUE
         qual = _parada(qual)
         if self.sem_malha or isinstance(qual, Instante):
             return ""
@@ -382,7 +384,7 @@ class SoloEmBlocos:
             pede = e.animar == "espalhamento" and self.motivo_de_nao_descer(qual)
             if self.fonte(qual) is None:
                 return ""
-            return pede or TOQUE
+            return pede or dica
         i, a = qual.qual if isinstance(qual, Descida) else qual, self.analise
         motivo = a.motivo_sem_espalhamento(i)
         if modo == "bulbo":

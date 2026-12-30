@@ -69,6 +69,20 @@ s["volta"] = json.loads(p.abrir(json.dumps(projeto)))["projeto"] == projeto
 s["nao_abre"] = json.loads(p.abrir("{}"))
 p.calcular(json.dumps(projeto))
 s["folha_velha"] = p.folha(0)
+s["extremos"] = []
+imposta = {**projeto["opcoes"], "geometria_imposta": {
+    "a": 1.4, "b": 1.4, "h": .6, "h0": .6}}
+for cargas in ({"N": 120, "My": 200}, {"N": -300, "My": 0}):
+    r = json.loads(p.calcular(json.dumps({**projeto, "opcoes": imposta, "casos": [
+        {**projeto["casos"][0], "Mx": 0, **cargas}]})))
+    for nome in p._CRIAR:
+        if nome not in ("croqui", "terreno"):
+            p.desenho(json.dumps({"nome": nome, "w": 760, "h": 560}))
+    p.memorial(json.dumps({"documento": projeto["documento"], "enviados": []}))
+    s["extremos"].append([r["aprovada"], r["reprovacoes"], json.loads(p.desenho(
+        json.dumps({"nome": "rigida", "w": 760, "h": 560})))["estado"]["resultado"],
+        p.arquivo("pdf")[:5].decode()])
+p.calcular(json.dumps(projeto))
 from ui.web.pintor import decimal
 s["decimal"] = [decimal(t) for t in (
     "NBR 6118, 20.1: h = 0.65 m", "Tabela 8.2", "1.4G + 0.6*Q", "22.6.3",
@@ -85,6 +99,13 @@ def web() -> dict:
                        capture_output=True, text=True, timeout=60, check=False)
     assert r.returncode == 0, r.stderr[-2000:]
     return json.loads(r.stdout)
+
+
+def test_carga_sem_apoio_nao_trava_nenhuma_pagina(web):
+    for aprovada, motivos, resultado, pdf in web["extremos"]:
+        assert not aprovada and motivos
+        assert resultado == "Sem resultado nesta sapata. Veja os alertas em Resultados."
+        assert pdf == "%PDF-"
 
 
 def test_numeros_sao_os_do_nucleo(web):
@@ -130,8 +151,10 @@ def test_cada_modelo_de_geotecnia_escreve_os_seus_numeros(web):
     assert e["rigida"]["resultado"] != e["grelha"]["resultado"]
     for modelo in ("rigida", "grelha"):
         assert "não comparar com a tensão admissível" in e[modelo]["resultado"]
-    for modelo in ("rigida", "grelha", "winkler"):
-        assert e[modelo]["em_uso"] == "Em uso no cálculo: distribuição linear."
+    assert "não comparar com a tensão admissível" in e["winkler"]["resultado"]
+    assert e["rigida"]["uso"].startswith("Em uso no cálculo, em todas as")
+    for modelo in ("grelha", "winkler"):
+        assert e[modelo]["uso"].startswith("Só para comparar.")
     assert "só neste modelo: 4,6 mm" in e["mef"]["resultado"]
     assert "em conferência" in e["mef"]["fixos"] == web["inicio"]["fixos_mef"]
     assert "E<sub>s</sub>" in e["mef"]["sobre"]
@@ -195,6 +218,67 @@ def test_virgula_decimal_nao_mexe_em_item_de_norma(web):
     assert web["decimal"] == [
         "NBR 6118, 20.1: h = 0,65 m", "Tabela 8.2", "1,4G + 0,6*Q", "22.6.3",
         "γ_c = 1,2 (padrão 1,4; NBR 6118:2023, 12.1)"]
+
+
+ROTEIRO_VENCIDO = """
+const src = require('fs').readFileSync(process.argv[1], 'utf8');
+const corta = (ini, fim) => { const i = src.indexOf(ini); if (i < 0) throw new Error(ini);
+  return src.slice(i, src.indexOf(fim, i) + fim.length); };
+const f = ini => corta(ini, '\\n}');
+const nos = {}, chamados = [];
+const no = () => ({ set textContent(v) { this.t = v; }, get textContent() { return this.t; },
+  set innerHTML(v) { this.t = v; }, get innerHTML() { return this.t; } });
+const env = { $: s => nos[s] ??= no(), esc: t => t, PARADO: {}, NOMES: {}, DE_RESULTADO: ['resultados'],
+  faltas: () => [], montar: () => dados, receber: p => { dados.nome = p; }, mostrar() {}, ligarCopias() {},
+  perguntar: async t => { chamados.push('pergunta'); return aceita; },
+  montarMemorial: async () => ({ arquivo: 'm' }),
+  baixar: { save: async a => chamados.push('salvou ' + a.filename) },
+  chamar: async (n) => { chamados.push(n); return n === 'calcular' ? JSON.stringify(resposta) : ''; } };
+let dados = { nome: 'A' }, aceita = false, resposta = { combinacoes: 1, aprovada: true, medidas: '2 × 2' };
+const p = new Function('env', 'dados', `with (env) {
+  let R = null, E = {}, atual = false, calculando = false, pendente = false, memorial = null, filme = {}, modulo = 'resultados';
+  ${f('function mudou')}${f('async function calcular')}${f('function avisar')}${f('function situar()')}
+  ${corta('function marcarVencido', '\\n')}${corta('const FALTA_PROCESSAR', '\\n')}${f('function trocarProjeto')}
+  ${f('async function salvar')}
+  const ACOES = { ${corta('async exportar(', '\\n  },')} };
+  return { calcular, mudou, salvar, trocarProjeto, exportar: t => ACOES.exportar(t, { textContent: '' }),
+    ve: () => [$('#estado').className, $('#estado').t, !$('#vencido').hidden, $('#situacao').t.includes('Aprovada'), !!R, !!E.automatico] }; }`)(env, dados);
+(async () => {
+  const s = {};
+  await p.calcular(); s.processado = p.ve();
+  dados.x = 1; p.mudou(); s.mudou = p.ve();
+  await p.salvar('a.json', ''); s.salvo = p.ve();
+  chamados.length = 0; await p.exportar('pdf'); s.recusou = [...chamados];
+  aceita = true; resposta = { erro: 'motivo' }; chamados.length = 0;
+  await p.exportar('pdf'); s.falhou = [[...chamados], p.ve()];
+  resposta = { combinacoes: 1, aprovada: true, medidas: '3 × 3' }; chamados.length = 0;
+  await p.exportar('pdf'); s.aceitou = [[...chamados], p.ve()];
+  p.trocarProjeto('B'); s.trocou = p.ve();
+  console.log(JSON.stringify(s));
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+
+def test_resultado_vencido_fica_marcado_e_nao_se_exporta():
+    """REQ-UI-PROCESSAR-01, com as funções da página rodando."""
+    if not shutil.which("node"):
+        pytest.skip("sem node")
+    r = subprocess.run(["node", "-e", ROTEIRO_VENCIDO,
+                        str(RAIZ / "ui/web/pagina/app.js")], capture_output=True,
+                       text=True, timeout=30, check=False)
+    assert r.returncode == 0, r.stderr[-1500:]
+    s = json.loads(r.stdout)
+    mudaram = "Os dados mudaram: toque em Processar"
+    assert s["processado"] == ["ok", "Processado", False, True, True, True]
+    assert s["mudou"] == ["alerta", mudaram, True, False, True, True]
+    # Salvar o projeto não apaga a marca.
+    assert s["salvo"] == ["alerta", f"a.json salvo. {mudaram}", True, False, True, True]
+    assert s["recusou"] == ["pergunta"]
+    assert s["falhou"] == [["pergunta", "calcular"],
+                           ["erro", "motivo", True, False, True, True]]
+    assert s["aceitou"][0] == ["pergunta", "calcular", "arquivo", "salvou m.pdf"]
+    assert s["aceitou"][1][2:4] == [False, True]
+    assert s["trocou"] == ["alerta", "Ainda não processado", False, False, False, False]
 
 
 ROTEIRO_TITULO = """

@@ -13,8 +13,8 @@ momento da pressão do solo que atua entre a borda mais próxima e o ponto:
     x >= 0 :  m_x(x, y) = ∫[x .. a/2]  σ(ξ, y) · (ξ − x) dξ
     x <  0 :  m_x(x, y) = ∫[−a/2 .. x] σ(ξ, y) · (x − ξ) dξ
 
-Como σ varia linearmente em planta (flexão oblíqua composta), a integral tem
-forma fechada. A expressão acima só vale FORA da projeção do pilar; sob a
+σ é a pressão plana em equilíbrio com a carga, zero onde a base levanta
+(`pressoes.plano_sem_tracao`), e a integral tem forma fechada. A expressão acima só vale FORA da projeção do pilar; sob a
 projeção, o balanço deixa de existir (a seção de referência é a própria face do
 pilar — prática de engenharia consagrada, não item normativo específico) e o
 campo é obtido por interpolação linear entre os valores das duas faces opostas.
@@ -29,24 +29,28 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from typing import NamedTuple, Sequence
 
 from .acoes import TipoCombinacao, filtrar
+from .pressoes import (
+    SemEquilibrioError,
+    esforcos_do_lado,
+    esforcos_no_balanco,
+    plano_equilibrado,
+    plano_sem_tracao,
+    plano_tensoes,
+)
+
+__all__ = ["CampoMomentos", "campo_de_grelha", "campo_momentos", "cor_hex",
+           "cor_isovalor", "curvas_nivel", "maior_momento", "momento_da_direcao",
+           "momento_unitario", "niveis_uteis", "plano_tensoes"]
 
 
 # --------------------------------------------------------------------------- #
-#  Núcleo compartilhado: plano de tensões e momento no balanço
+#  Momento no balanço
 #  Usado tanto pelo dimensionamento (sapata.py) quanto pelo mapa de isovalores,
 #  para que os dois nunca divirjam.
 # --------------------------------------------------------------------------- #
-def plano_tensoes(N: float, Mx: float, My: float, a: float, b: float):
-    """
-    Devolve (σ_média, k_x, k_y) do plano σ(x, y) = σ_m + k_x·x + k_y·y [kPa].
-    Tensões de tração são zeradas por quem consulta (o solo não traciona).
-    """
-    return N / (a * b), 12.0 * My / (b * a ** 3), 12.0 * Mx / (a * b ** 3)
-
-
 def momento_unitario(N: float, Mx: float, My: float, a: float, b: float,
                      ap: float, bp: float, direcao: str) -> float:
     """
@@ -67,34 +71,72 @@ def momento_unitario(N: float, Mx: float, My: float, a: float, b: float,
     contemple 22.6.2). Decisão de engenharia, portanto, sem identificador de
     regra normativa associado.
 
-    A pressão varia linearmente ao longo do eixo do balanço, com a coordenada
-    transversal fixada na borda mais comprimida. Interpolar usando o vértice
-    diagonal oposto subestimaria a pressão na face.
+    A pressão é a do plano em equilíbrio sem tração no solo, na faixa
+    transversal mais comprimida, e vale o maior momento dos dois lados.
+    Ref.: ABNT NBR 6122:2022, item 7.6.2, p. 23; ABNT NBR 6118:2023, item
+    14.3.1, p. 83. [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
+
+    Levanta `SemEquilibrioError` se não há equilíbrio com o solo só comprimido.
     """
     if N <= 0:
         return 0.0
-    sm, kx, ky = plano_tensoes(N, Mx, My, a, b)
+    plano = plano_equilibrado(N, Mx, My, a, b)
+    c = (a - ap) / 2.0 if direcao == "X" else (b - bp) / 2.0
+    return max(esforcos_do_lado(plano, a, b, direcao, lado, c)[0]
+               for lado in (1.0, -1.0))
 
-    def sigma(xi, eta):
-        return max(0.0, sm + kx * xi + ky * eta)
 
-    if direcao == "X":
-        dim, dim_p, k_eixo, k_transv, dim_t = a, ap, kx, ky, b
-    else:
-        dim, dim_p, k_eixo, k_transv, dim_t = b, bp, ky, kx, a
+class MomentoDaDirecao(NamedTuple):
+    """Momento total de uma direção [kN·m]. A ordem dos campos é a de comparação."""
 
-    lado = 1.0 if k_eixo >= 0 else -1.0          # balanço mais comprimido
-    transv = (1.0 if k_transv >= 0 else -1.0) * dim_t / 2.0
-    borda, face = lado * dim / 2.0, lado * dim_p / 2.0
-    L = abs(borda - face)
-    if L <= 1e-9:
-        return 0.0
-    if direcao == "X":
-        s_face, s_borda = sigma(face, transv), sigma(borda, transv)
-    else:
-        s_face, s_borda = sigma(transv, face), sigma(transv, borda)
-    # ∫(s_face + k·t)·t dt de 0 a L, com t medido a partir da face
-    return s_face * L ** 2 / 2.0 + (s_borda - s_face) * L ** 2 / 3.0
+    total: float
+    da_faixa: float     # sem o teto: momento da faixa mais comprimida × largura
+    maximo: float       # N·c, a carga toda na borda
+
+
+def momento_da_direcao(N: float, Mx: float, My: float, a: float, b: float,
+                       ap: float, bp: float, direcao: str, rigida: bool
+                       ) -> MomentoDaDirecao:
+    """
+    Momento na face do pilar em toda a largura da sapata [kN·m], o maior dos
+    dois lados.
+
+        sapata rígida     M = mín( m·largura ; N·c )
+        sapata flexível   M = m·largura
+
+    m é o da faixa mais comprimida (`momento_unitario`) e c, o balanço do lado.
+    A reação além da face não passa de N, nem o braço dela de c: N·c nunca fica
+    abaixo do equilíbrio. O teto vale igual nas duas direções. Supõe a tração
+    uniforme na largura, que 22.6.2.2-a) só admite na sapata rígida.
+    Ref.: ABNT NBR 6122:2022, item 7.6.2, p. 23; ABNT NBR 6118:2023, itens
+    14.3.1, p. 83, 22.6.1, p. 191, e 22.6.2.2-a), p. 192.
+    [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
+
+    Levanta `SemEquilibrioError` se não há equilíbrio com o solo só comprimido.
+    """
+    if N <= 0:
+        return MomentoDaDirecao(0.0, 0.0, 0.0)
+    plano = plano_equilibrado(N, Mx, My, a, b)
+    c, largura = ((a - ap) / 2.0, b) if direcao == "X" else ((b - bp) / 2.0, a)
+    lados = []
+    for lado in (1.0, -1.0):
+        da_faixa = esforcos_do_lado(plano, a, b, direcao, lado, c)[0] * largura
+        total = min(da_faixa, N * c) if rigida else da_faixa
+        lados.append(MomentoDaDirecao(total, da_faixa, N * c))
+    return max(lados)
+
+
+def maior_momento(N: float, Mx: float, My: float, a: float, b: float, ap: float,
+                  bp: float, rigida: bool) -> MomentoDaDirecao:
+    """
+    Maior `momento_da_direcao` entre X e Y: escolhe a combinação governante no
+    cálculo e no campo, para os dois darem o mesmo nome.
+
+    Ref.: ABNT NBR 6118:2023, item 14.3.1, p. 83.
+    [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
+    """
+    return max(momento_da_direcao(N, Mx, My, a, b, ap, bp, direcao, rigida)
+               for direcao in ("X", "Y"))
 
 
 @dataclass
@@ -140,49 +182,43 @@ def campo_momentos(sapata, res, nx: int = 61, ny: int = 61) -> CampoMomentos:
     REGRA DE PROIBIÇÃO: o campo é montado para as DUAS direções (`mx` e `my`)
     sempre, com a mesma rotina e a mesma escala; nenhuma delas é suprimida,
     reduzida ou tratada como "de distribuição" por causa da forma da sapata.
+
+    A pressão é a do plano em equilíbrio sem tração no solo.
+    [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
+    Levanta `SemEquilibrioError` se nenhuma combinação última com compressão
+    tem equilíbrio.
     """
     a, b = res.a, res.b
     ap, bp = sapata.pilar.ap, sapata.pilar.bp
     combs = filtrar(sapata.combinacoes, TipoCombinacao.ELU)
 
-    # combinação governante: a de maior momento no balanço, como no cálculo
-    def maior_momento(c):
+    # o peso próprio não flete a sapata
+    def na_base(c) -> tuple[float, float, float]:
         e = c.esforcos
-        mx = e.Mx + e.Hy * res.h
-        my = e.My + e.Hx * res.h
-        return max(momento_unitario(e.N, mx, my, a, b, ap, bp, "X") * b,
-                   momento_unitario(e.N, mx, my, a, b, ap, bp, "Y") * a)
+        return e.N, e.Mx + e.Hy * res.h, e.My + e.Hx * res.h
 
-    comb = max(combs, key=maior_momento)
-    e = comb.esforcos
-    N = e.N                                   # o peso próprio não flete a sapata
-    Mx = e.Mx + e.Hy * res.h
-    My = e.My + e.Hx * res.h
-    A = a * b
-
-    alertas: list[str] = []
-    if N <= 0:
-        alertas.append("Combinação governante sem compressão; campo não avaliado.")
+    com_carga = [c for c in combs if c.esforcos.N > 0]
+    if not com_carga:
         zeros = [[0.0] * nx for _ in range(ny)]
-        return CampoMomentos([0.0], [0.0], zeros, zeros, zeros, comb.nome,
-                             a, b, ap, bp, 0.0, 0.0, True, 0.0, 0.0, alertas)
+        return CampoMomentos(
+            [0.0], [0.0], zeros, zeros, zeros, combs[0].nome, a, b, ap, bp,
+            0.0, 0.0, True, 0.0, 0.0,
+            ["Combinação governante sem compressão; campo não avaliado."])
+    validas = [c for c in com_carga
+               if plano_sem_tracao(*na_base(c), a, b) is not None]
+    if not validas:
+        raise SemEquilibrioError
 
-    # σ(ξ, η) = N/A + kx·ξ + ky·η   (plano de tensões)
-    kx = 12.0 * My / (b * a ** 3)
-    ky = 12.0 * Mx / (a * b ** 3)
-    s_med = N / A
-
-    cantos = [s_med + kx * sx * a / 2 + ky * sy * b / 2
-              for sx in (-1, 1) for sy in (-1, 1)]
-    parcial = min(cantos) < 0.0
+    # combinação governante: a de maior momento no balanço, como no cálculo
+    comb = max(validas, key=lambda c: maior_momento(*na_base(c), a, b, ap, bp,
+                                                    res.rigida))
+    plano = plano_equilibrado(*na_base(comb), a, b)
+    parcial = plano.fracao_comprimida < 1.0
+    alertas: list[str] = []
     if parcial:
         alertas.append(
-            "Seção parcialmente comprimida: o campo usa o plano de tensões com "
-            "as tensões de tração zeradas, o que é uma aproximação — o "
-            "dimensionamento usa o diagrama equilibrado.")
-
-    def sigma(xi: float, eta: float) -> float:
-        return max(0.0, s_med + kx * xi + ky * eta)
+            f"Só {min(99.9, plano.fracao_comprimida * 100):.1f} % da base encosta no "
+            "solo. A pressão foi refeita sem tração.")
 
     def coords(dim: float, dim_p: float, n: int) -> list[float]:
         """
@@ -249,16 +285,11 @@ def campo_momentos(sapata, res, nx: int = 61, ny: int = 61) -> CampoMomentos:
 
         def balanco(p: float) -> float:
             borda = math.copysign(dim / 2.0, p if p != 0.0 else 1.0)
-            L = abs(borda - p)
-            if L <= 1e-9:
-                return 0.0
             if eixo == "X":
-                s0, s1 = sigma(p, fixo), sigma(borda, fixo)
+                p_f, p_b = plano.valor(p, fixo), plano.valor(borda, fixo)
             else:
-                s0, s1 = sigma(fixo, p), sigma(fixo, borda)
-            # σ linear no trecho: ∫ (s0 + k·t)·t dt = s0·L²/2 + k·L³/3
-            k = (s1 - s0) / L
-            return s0 * L ** 2 / 2.0 + k * L ** 3 / 3.0
+                p_f, p_b = plano.valor(fixo, p), plano.valor(fixo, borda)
+            return esforcos_no_balanco(p_f, p_b, abs(borda - p))[0]
 
         if limite <= 1e-9 or abs(pos) >= limite:
             return balanco(pos)
@@ -269,7 +300,7 @@ def campo_momentos(sapata, res, nx: int = 61, ny: int = 61) -> CampoMomentos:
 
     mx = [[momento_1d(x, y, a, ap, "X") for x in xs] for y in ys]
     my = [[momento_1d(y, x, b, bp, "Y") for x in xs] for y in ys]
-    sig = [[sigma(x, y) for x in xs] for y in ys]
+    sig = [[plano.pressao(x, y) for x in xs] for y in ys]
 
     arm = {ar.direcao: ar.Md for ar in res.armaduras}
     return CampoMomentos(

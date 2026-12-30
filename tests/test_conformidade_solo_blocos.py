@@ -391,17 +391,14 @@ def face_exata(N, e, a, b, ap):
     return float(np.sum((f[1:] + f[:-1]) / 2) * (x[1] - x[0]))
 
 
-@pytest.mark.parametrize("fracao, ap_a, falta", [
-    (0.75, 0.001, 0.036), (0.75, 0.2, 0.042), (0.75, 0.4, 0.048),
-    (0.75, 0.8, 0.058), (0.50, 0.001, 0.125), (0.50, 0.2, 0.159),
-    (0.50, 0.4, 0.1875), (0.50, 0.8, 0.232),
-])
-def test_v37(fracao, ap_a, falta):
+@pytest.mark.parametrize("fracao", [0.75, 0.50])
+@pytest.mark.parametrize("ap_a", [0.001, 0.2, 0.4, 0.8])
+def test_v37(fracao, ap_a):
+    """Faltavam de 3,6 a 23,2 % até a v23."""
     N, a, b = 1000.0, 3.0, 2.0
     e = a / 2 - fracao * a / 3
     nucleo = momento_unitario(N, 0, N * e, a, b, ap_a * a, 0.4, "X") * b
-    assert 1 - nucleo / face_exata(N, e, a, b, ap_a * a) == pytest.approx(
-        falta, abs=0.001)
+    assert nucleo == pytest.approx(face_exata(N, e, a, b, ap_a * a), rel=1e-6)
 
 
 # =========================================================================== #
@@ -832,7 +829,8 @@ def test_nada_muda_e_sem_veredito():
 
 
 def test_elu_fora_e_avisos_separados():
-    """REQ-BLOCOS-01/02: ELU não entra; Meyerhof e argila vão para `notas`."""
+    """REQ-BLOCOS-01/02: ELU não entra; a argila vai para `notas` e a frase de
+    Meyerhof saiu (v25)."""
     casos = [CasoCarga("G", Esforcos(N=500, Mx=250, My=350))]
     s = Sapata(Pilar(0.4, 0.3), Solo(sigma_adm=300.0, hf=1.5, perfil=perfil_s()),
                Concreto(25.0), Aco(500.0), gerar_combinacoes(casos), 0.045,
@@ -846,6 +844,6 @@ def test_elu_fora_e_avisos_separados():
              if c.tipo is TipoCombinacao.ELS_RARA)
     campo = an.campo(i)
     assert any("encosta no solo" in t for t in campo.avisos)
-    assert not any("Meyerhof" in t or "argila" in t for t in campo.avisos)
-    assert [t.split()[0:3] for t in campo.notas] == [
-        ["A", "verificação", "de"], ["Na", "argila,", "o"]]
+    assert not any("argila" in t for t in campo.avisos)
+    assert not any("Meyerhof" in t for t in campo.avisos + campo.notas)
+    assert [t.split()[0:3] for t in campo.notas] == [["Na", "argila,", "o"]]

@@ -309,7 +309,7 @@ class MapaMomentos:
                            f"{campo.combinacao}", TINTA_FRACA, ("Consolas", 8), "w")
         y = 74
         if campo.parcial:
-            pool.texto(20, y, "seção parcialmente comprimida — campo aproximado",
+            pool.texto(20, y, "parte da base levanta — pressão refeita sem tração",
                        DESTAQUE, ("Consolas", 8), "w")
             y += 16
         if self.rigida is False:
@@ -1211,7 +1211,7 @@ class ReacaoSolo:
                        TINTA_FRACA, ("Consolas", 8), "w")
         razao = r.momento_face / r.momento_face_linear if r.momento_face_linear else 1
         pool.texto(20, 78, f"M na face do pilar: discretizado "
-                           f"{r.momento_face:.1f} vs rígido "
+                           f"{r.momento_face:.1f} vs rígido, média na largura "
                            f"{r.momento_face_linear:.1f} kN·m/m ({razao:.2f}×)",
                    DESTAQUE if abs(razao - 1) > 0.10 else TINTA_FRACA,
                    ("Consolas", 8), "w")

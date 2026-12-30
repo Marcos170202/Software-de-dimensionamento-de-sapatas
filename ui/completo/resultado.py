@@ -26,10 +26,12 @@ from .leitura import (
     ITEM_PUNCAO,
     ITEM_RECALQUES,
     ITEM_TENSOES,
+    NOTAS_DO_RECALQUE,
     SEM_RECALQUE,
     Linha,
     _status,
     armadura_transversal,
+    comparacao_de_momentos,
     linhas_do_resumo,
     quadro_de_armaduras,
     resumo_do_recalque,
@@ -38,27 +40,12 @@ from .leitura import (
     tabela_de_recalque,
     tabela_de_tensoes,
 )
+from .pagina import quebrar_na_largura
 from .simbolos import (
     com_simbolos,
     inserir,
     rotular,
 )
-
-
-def _quebrar_na_largura(quadro: tk.Misc, rotulo) -> None:
-    """Quebra o texto na largura do quadro.
-
-    A folga e o passo evitam um laço sem fim: nova quebra muda a largura que o
-    rótulo pede, que muda o quadro em 1 px, que pediria outra quebra."""
-    atual = [0]
-
-    def ajustar(evento) -> None:
-        largura = max(evento.width - 40, 200) // 16 * 16
-        if largura != atual[0]:
-            atual[0] = largura
-            rotulo.configure(wraplength=largura)
-
-    quadro.bind("<Configure>", ajustar, add="+")
 
 
 def _tabela(pai: ttk.Frame, colunas: tuple[str, ...],
@@ -213,7 +200,7 @@ class PainelResultado(ttk.Frame):
         nota = rotular(f, text=item, style="PainelFraco.TLabel",
                        font=("Segoe UI", 8), wraplength=460)
         nota.pack(anchor="w", padx=6, pady=(2, 4))
-        _quebrar_na_largura(f, nota)
+        quebrar_na_largura(f, nota)
         return f
 
     def _montar_solo(self, aba: ttk.Frame) -> None:
@@ -239,7 +226,7 @@ class PainelResultado(ttk.Frame):
         self.lbl_transversal = rotular(f, dinamico=True, style="Painel.TLabel",
                                        wraplength=500)
         self.lbl_transversal.pack(anchor="w", padx=6, pady=(0, 6))
-        _quebrar_na_largura(f, self.lbl_transversal)
+        quebrar_na_largura(f, self.lbl_transversal)
         self.tab_puncao = _tabela(
             f, COLUNAS_PUNCAO, (230, 190, 90, 90, 70, 90))
 
@@ -343,6 +330,10 @@ class PainelResultado(ttk.Frame):
             filho.destroy()
         if not res.armaduras:
             return
+        if frases := comparacao_de_momentos(res):
+            rotular(self.frame_armaduras, text="\n".join(frases),
+                    style="PainelFraco.TLabel", justify="left").pack(
+                side="bottom", anchor="w", padx=4, pady=(6, 2))
         arv = _tabela(self.frame_armaduras,
                       ("Grandeza", *(f"Direção {ar.direcao}"
                                      for ar in res.armaduras)),
@@ -366,6 +357,9 @@ class PainelResultado(ttk.Frame):
                     style="PainelFraco.TLabel", wraplength=380,
                     justify="left").pack(anchor="w", padx=6, pady=6)
             return
+        rotular(self.frame_recalques, text="\n".join(NOTAS_DO_RECALQUE),
+                style="PainelFraco.TLabel", justify="left").pack(
+            side="bottom", anchor="w", padx=8, pady=(4, 6))
         resumo = ttk.Frame(self.frame_recalques, style="Painel.TFrame")
         resumo.pack(side="left", anchor="n", padx=(4, 16), pady=4)
         linhas = resumo_do_recalque(res)

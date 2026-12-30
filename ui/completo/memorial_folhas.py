@@ -475,6 +475,8 @@ def _pranchas(f: Folhas, documento: doc.Documento, sapata, res,
         campo = pranchas.campo_momentos(sapata, res, nx=45, ny=45)
     except Exception:   # noqa: BLE001 — mesma tolerância do núcleo
         campo = None
+    if campo is not None and len(campo.x) < 2:
+        campo = None
     total = 4 if campo else 3
     # A primeira prancha do núcleo desenha na folha aberta; as outras abrem a sua.
     f.nova_pagina(A3_PAISAGEM)

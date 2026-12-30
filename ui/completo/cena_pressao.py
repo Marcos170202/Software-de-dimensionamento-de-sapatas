@@ -25,12 +25,11 @@ ULTIMA = "combinação última: não comparar com a tensão admissível."
 CELULAS = 20        # por lado, no máximo
 
 
-def resumo(grade: GradeTensoes) -> str:
+def resumo(grade: GradeTensoes, qual: str) -> str:
+    """`qual` é o nome da combinação."""
     valores = [v for linha in grade.valores for v in linha]
-    qual = grade.combinacao
-    qual = "A que governa" if qual.startswith("ELU") else combinacao(qual)
     return (f"Pressão na base de {n(min(valores), 1)} a {n(max(valores), 1)} kPa.\n"
-            f"{qual}, {ULTIMA}")
+            f"{combinacao(qual)}, {ULTIMA}")
 
 
 class CenaPressao(Cena3D):
