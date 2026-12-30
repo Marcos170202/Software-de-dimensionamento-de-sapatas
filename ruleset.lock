@@ -5,6 +5,27 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 24 (2026-12-30) — base que levanta, cortante com excentricidade, piso
+# nas molas e na grelha, recalque no centro; e o módulo "Geotecnia" da interface.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v23: nenhum id retirado e
+# nenhum status mudou.
+#   regras ................. 66 (0)
+#   praticas_consagradas ... 26 (+1: PC-RECALQUE-ELASTICO-centro-flexivel)
+#   derivacoes ............. 18 (+3)
+#   requisitos_para_a4 ..... 34 (+2: REQ-RECALQUE-01 e 02)
+#   requisitos_para_a5 ..... 38 (+7: REQ-BASE-01 a 07)
+#   requisitos_para_a3 ..... 45 (+4: REQ-UI-GEOTECNIA-01, REQ-UI-MEF-01,
+#                                REQ-UI-REACAO-01 e REQ-UI-BASE-01)
+# Mudaram de texto: NBR6118-19.4.1 (observação), PC-AFUNDAMENTO-POR-COLUNA,
+#   DER-NBR6118-14.3.1-piso, REQ-BASTOS-09, REQ-UI-01 e 02 (nome das páginas) e
+#   REQ-UI-BLOCOS-01, 02, 03 e 05. REQ-BLOCOS-* intactos.
+#
+# ALCANCE (CLAUDE.md, regra 5): a v24 MUDA números de projeto. GATE 2 e GATE 3
+# reabrem para sapata.py, momentos.py, bielas.py, rigidez.py e recalques.py, e
+# para as páginas e trechos de memorial citados. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 23 (2026-12-30) — acertos da v22 depois da implementação.
 #
 # Conferido chave a chave com `yaml.safe_load` contra a v22: mesmos ids,
@@ -671,4 +692,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-caacce6325c273ffd8f0740b643535904402cd76e94b07670c1a1c184b251e60  ruleset.yaml
+8310a4a5ab7818e68070797bb4a09ae3466af9f06ca76f1cfbacec98d9aea230  ruleset.yaml

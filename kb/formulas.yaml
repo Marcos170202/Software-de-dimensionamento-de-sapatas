@@ -3520,3 +3520,664 @@ formulas:
       divergencia: false
     status: INCONSISTENCIA_NA_FONTE_AGUARDA_A2
     rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  # ===========================================================================
+  # RODADA 2026-12-30 — sapata excêntrica: pilar na divisa e no canto.
+  # Bastos é FONTE SECUNDÁRIA. Formas marcadas "DERIVADA" não estão em fonte
+  # nenhuma do acervo. ATENÇÃO AOS EIXOS: no item 1.11 e no 1.10 o lado A é
+  # PARALELO à divisa; no 1.6.7 (Fig. 1.71) e no 1.12 é PERPENDICULAR.
+  # Nada aqui é regra APROVADA. Decisões em kb/pendencias.md, V43 a V54.
+  # ===========================================================================
+
+  - id: BASTOS-1.79-1.81-pressoes-sapata-de-divisa
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.11, equações 1.79, 1.80 e 1.81
+    pagina: PDF 93-94 (impressas 89-90)
+    clausula_ref: BASTOS-1.11-pressoes-eq179-181
+    titulo: Pressões na base da sapata excêntrica de divisa, com teto 1,3·Padm
+    formas:
+      eq_1_79_max:
+        latex: p_{máx}=\frac{N}{A\,B}\left(1+\frac{6e}{B}\right)\le 1{,}3\,P_{adm}
+        sympy: N/(A*B)*(1 + 6*e/B)
+        observacao: Caso e < B/6 (B < 1,5 bp).
+      eq_1_79_min:
+        latex: p_{mín}=\frac{N}{A\,B}\left(1-\frac{6e}{B}\right)
+        sympy: N/(A*B)*(1 - 6*e/B)
+      eq_1_80:
+        latex: p_{máx}=\frac{2N}{A\,B}\le 1{,}3\,P_{adm}
+        sympy: 2*N/(A*B)
+        observacao: Caso e = B/6 (B = 1,5 bp).
+      eq_1_81:
+        latex: p_{máx}=\frac{2N}{3A\left(\frac{B}{2}-e\right)}\le 1{,}3\,P_{adm}
+        sympy: 2*N/(3*A*(B/2 - e))
+        observacao: Caso e > B/6 (B > 1,5 bp). Exige e < B/2.
+      fig_1_135_comprimento_comprimido:
+        latex: 3\left(\frac{B}{2}-e\right)
+        sympy: 3*(B/2 - e)
+    variaveis:
+      A:
+        descricao: lado da sapata PARALELO à divisa
+        unidade: m
+        valor: null
+      B:
+        descricao: lado da sapata PERPENDICULAR à divisa
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar perpendicular à divisa
+        unidade: m
+        valor: null
+      e:
+        descricao: distância, sem sinal, do centro da base ao ponto de aplicação de N, na direção
+          B
+        unidade: m
+        valor: null
+      N:
+        descricao: força vertical; a fonte não diz se inclui o peso próprio
+        unidade: kN
+        valor: null
+      P_adm:
+        descricao: tensão admissível do solo
+        unidade: kN/m2
+        valor: null
+    dominio_validade: Uma excentricidade, perpendicular à divisa; distribuição linear; solo resiste
+      a TODO o momento N·e. O 1,3 não tem fonte declarada nem amparo na NBR 6122:2022.
+    eixos_e_sinais: 'Divisa à esquerda, N à esquerda do centro, p_máx na divisa. Divisa em -x do
+      programa: B -> a, b_p -> ap, A -> b, e = -x_pilar, momento no centro da base N·x_pilar = My
+      negativo, pressão máxima em -x. Divisa em -y: B -> b, b_p -> bp, A -> a, Mx negativo.'
+    conferencia: 'Soma de forças e de momentos por integração numérica com e = 0,10, 0,20 e 0,30
+      m em B = 1,20 m: resultante N e braço e exatos nos três casos.'
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BASTOS-1.11-limites-B-e-A
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.11, texto antes do caso a)
+    pagina: PDF 93 (impressa 89)
+    clausula_ref: BASTOS-1.11-sapata-excentrica-de-divisa
+    titulo: Limites de B e A na sapata de divisa e o que a geometria impõe
+    formas:
+      limite_B:
+        latex: B\le 1{,}5\,b_p
+        sympy: Le(B, 1.5*b_p)
+        observacao: 'Impresso na fonte: "para não ocorrer tração".'
+      recomendacao_A:
+        latex: A\le 2B
+        sympy: Le(A, 2*B)
+        observacao: 'Impresso na fonte: "recomenda-se". Se passar, viga associada.'
+      e_geometrica:
+        latex: e=\frac{B}{2}-f-\frac{b_p}{2}
+        sympy: B/2 - f - b_p/2
+        observacao: Impressa na fonte sem f na eq. 1.78 e com f no Exemplo 8 (item 1.10); aplicada
+          aqui à sapata sem viga por dedução.
+      limite_B_com_folga:
+        latex: B\le 1{,}5\,b_p+3f
+        sympy: Le(B, 1.5*b_p + 3*f)
+        observacao: DERIVADA por este extrator. NÃO está na fonte.
+      limite_B_com_peso_proprio_centrado:
+        latex: B\le \frac{1{,}5\,b_p}{1-\frac{G}{2N}}
+        sympy: Le(B, 1.5*b_p/(1 - G/(2*N)))
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Com f = 0. G = 0,1 N dá B ≤ 1,58
+          bp.
+      comprimento_comprimido_na_divisa:
+        latex: L_c=1{,}5\,b_p+3f
+        sympy: 1.5*b_p + 3*f
+        observacao: 'DERIVADA por este extrator. NÃO está na fonte. Vale para e > B/6, sem G: NÃO
+          depende de B.'
+      limite_B_area_comprimida_2_3:
+        latex: B\le 2{,}25\,b_p+4{,}5f
+        sympy: Le(B, 2.25*b_p + 4.5*f)
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Da NBR 6122 7.6.2, solicitações
+          características, sem G.
+      limite_B_area_comprimida_1_2:
+        latex: B\le 3\,b_p+6f
+        sympy: Le(B, 3*b_p + 6*f)
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Da NBR 6122 7.6.2, solicitações
+          de cálculo, sem G.
+    variaveis:
+      A:
+        descricao: lado da sapata PARALELO à divisa
+        unidade: m
+        valor: null
+      B:
+        descricao: lado da sapata PERPENDICULAR à divisa
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar perpendicular à divisa
+        unidade: m
+        valor: null
+      f:
+        descricao: folga entre a face do pilar e a linha da divisa
+        unidade: m
+        valor: null
+      G:
+        descricao: peso próprio da sapata e do solo, centrado na base
+        unidade: kN
+        valor: null
+      N:
+        descricao: força vertical do pilar
+        unidade: kN
+        valor: null
+    dominio_validade: Pilar na divisa, sem momento próprio, solo resistindo a todo o N·e, uma direção.
+    consequencia: 'DERIVADA: passado B = 1,5bp + 3f, aumentar B não reduz p_máx, que fica em 2N/(A·L_c);
+      só A ajuda. Com bp = 30 cm e f = 2,5 cm, o limite sem tração é B = 52,5 cm, abaixo dos 60
+      cm mínimos da NBR 6122 7.7.1, e o de 2/3 é B = 78,75 cm.'
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BASTOS-fig1.138-equilibrio-pela-estrutura
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.11, Figura 1.138
+    pagina: PDF 96 (impressa 92)
+    clausula_ref: BASTOS-1.11-reacao-horizontal-fig1138
+    titulo: 'Binário horizontal que equilibra a excentricidade: a fonte só desenha, não escreve'
+    formas:
+      equilibrio:
+        latex: H\,l=P\,(x_R-x_P)
+        sympy: Eq(H*l, P*(x_R - x_P))
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Sentidos conforme a Figura 1.138.
+      reacao_uniforme:
+        latex: x_R-x_P=\frac{B-b_p}{2}-f
+        sympy: (B - b_p)/2 - f
+        observacao: 'DERIVADA por este extrator. NÃO está na fonte. Pressão uniforme: a estrutura
+          toma todo o momento.'
+    variaveis:
+      H:
+        descricao: força horizontal no nível da viga e na base, sentidos opostos
+        unidade: kN
+        valor: null
+      l:
+        descricao: distância vertical entre as duas forças H
+        unidade: m
+        valor: null
+      P:
+        descricao: carga do pilar
+        unidade: kN
+        valor: null
+      x_R:
+        descricao: posição da resultante do solo, medida da divisa
+        unidade: m
+        valor: null
+      x_P:
+        descricao: posição do eixo do pilar, medida da divisa
+        unidade: m
+        valor: null
+      B:
+        descricao: lado da sapata PERPENDICULAR à divisa
+        unidade: m
+        valor: null
+      b_p:
+        descricao: dimensão do pilar perpendicular à divisa
+        unidade: m
+        valor: null
+      f:
+        descricao: folga entre pilar e divisa
+        unidade: m
+        valor: null
+    dominio_validade: Pilar travado no nível superior e força horizontal absorvida na base. Sem
+      critério na fonte para repartir N·e entre solo e estrutura.
+    eixos_e_sinais: 'Divisa em -x: a sapata recebe do pilar Hx positivo e My positivo do programa,
+      que deslocam a pressão para o interior.'
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: DERIVADA_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BASTOS-1.10.4-ceb70-sapata-de-divisa-com-viga
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.10.4, alíneas a), b) e c)
+    pagina: PDF 84-85 (impressas 80-81)
+    clausula_ref: BASTOS-1.10.4-sapata-da-divisa-S1A
+    titulo: Flexão e detalhamento da sapata de divisa COM viga, direção paralela à divisa
+    formas:
+      pressao:
+        latex: p_1=\frac{R_1}{A_1B_1}
+        sympy: R_1/(A_1*B_1)
+      x_A:
+        latex: x_A=\frac{A_1-b_w}{2}+0{,}15\,b_w
+        sympy: (A_1 - b_w)/2 + 0.15*b_w
+      M_1A:
+        latex: M_{1A}=p_1\frac{x_A^2}{2}B_1
+        sympy: p_1*x_A**2/2*B_1
+      h_1:
+        latex: h_1\ge\frac{A_1-b_w}{3}
+        sympy: Ge(h_1, (A_1 - b_w)/3)
+        observacao: Rígida.
+      A_s_1A:
+        latex: A_{s,1A}=\frac{M_{1A,d}}{0{,}85\,d_1 f_{yd}}
+        sympy: M_1Ad/(0.85*d_1*f_yd)
+      A_s_distr:
+        latex: A_{s,distr}\ge\max(0{,}2A_{s,1A};\;0{,}9\,cm^2/m),\; s\le 33\,cm
+        sympy: Max(0.2*A_s1A, 0.9)
+        observacao: cm2/m; paralela a B1, isto é, perpendicular à divisa.
+    variaveis:
+      A_1:
+        descricao: lado paralelo à divisa
+        unidade: m
+        valor: null
+      B_1:
+        descricao: lado perpendicular à divisa
+        unidade: m
+        valor: null
+      b_w:
+        descricao: largura da viga alavanca
+        unidade: m
+        valor: null
+      R_1:
+        descricao: resultante do solo na sapata de divisa
+        unidade: kN
+        valor: null
+      p_1:
+        descricao: pressão uniforme
+        unidade: kN/m2
+        valor: null
+      x_A:
+        descricao: distância da borda à seção S1A
+        unidade: m
+        valor: null
+      h_1:
+        descricao: altura da sapata
+        unidade: m
+        valor: null
+      d_1:
+        descricao: altura útil
+        unidade: m
+        valor: null
+      M_1Ad:
+        descricao: momento de cálculo em S1A
+        unidade: kN.m
+        valor: null
+      f_yd:
+        descricao: resistência de cálculo do aço
+        unidade: kN/m2
+        valor: null
+      A_s1A:
+        descricao: armadura principal por metro
+        unidade: cm2/m
+        valor: null
+    dominio_validade: Só com viga alavanca. Não se transporta sem decisão do a2 para a sapata sem
+      viga.
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BASTOS-1.12.2-faixa-transversal-do-pilar-de-divisa
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.12.2, Região I
+    pagina: PDF 99-100 (impressas 95-96)
+    clausula_ref: BASTOS-1.12.2-faixa-transversal-do-pilar-de-divisa
+    titulo: Flexão paralela à divisa numa faixa junto ao pilar de divisa (sapata associada)
+    formas:
+      largura:
+        latex: f+a_{p1}+0{,}5d
+        sympy: f + a_p1 + 0.5*d
+      q_1:
+        latex: q_1=\frac{N_1}{B}
+        sympy: N_1/B
+      M_1:
+        latex: M_1=\frac{q_1}{2}\left(\frac{B-b_{p1}}{2}\right)^2
+        sympy: N_1/B*((B - b_p1)/2)**2/2
+      A_s:
+        latex: A_s=\frac{\gamma_f M_1}{0{,}85\,d\,f_{yd}}
+        sympy: gamma_f*M_1/(0.85*d*f_yd)
+    variaveis:
+      f:
+        descricao: folga entre pilar e divisa
+        unidade: m
+        valor: null
+      a_p1:
+        descricao: dimensão do pilar PERPENDICULAR à divisa
+        unidade: m
+        valor: null
+      b_p1:
+        descricao: dimensão do pilar paralela à divisa
+        unidade: m
+        valor: null
+      B:
+        descricao: lado da sapata PARALELO à divisa
+        unidade: m
+        valor: null
+      d:
+        descricao: altura útil
+        unidade: m
+        valor: null
+      N_1:
+        descricao: carga do pilar de divisa
+        unidade: kN
+        valor: null
+      M_1:
+        descricao: momento na face do pilar
+        unidade: kN.m
+        valor: null
+      gamma_f:
+        descricao: coeficiente de ponderação
+        unidade: adimensional
+        valor: null
+      f_yd:
+        descricao: resistência de cálculo do aço
+        unidade: kN/m2
+        valor: null
+    dominio_validade: 'Sapata associada. ATENÇÃO: aqui A é perpendicular à divisa, o contrário do
+      item 1.11.'
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BASTOS-1.21-1.24-puncao-a-estrela
+    norma: Bastos, P.S. - Sapatas de Fundação (UNESP Bauru/SP, Out/2023)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    item: 1.6.4.4, equações 1.21 a 1.24; aplicação ao pilar de divisa no Exemplo 9 (PDF 107)
+    pagina: PDF 29 (impressa 25)
+    clausula_ref: BASTOS-1.6.4-a-estrela-eq121-124
+    titulo: Punção em sapata com contorno a a* < 2d
+    formas:
+      eq_1_21:
+        latex: \tau_{Rd1}=0{,}13\left(1+\sqrt{\tfrac{20}{d}}\right)\sqrt[3]{100\rho f_{ck}}\;\frac{2d}{a^*}\le
+          0{,}5f_{cd2}
+        sympy: 0.13*(1 + sqrt(20/d))*(100*rho*f_ck)**Rational(1,3)*2*d/a_est
+        observacao: d e a* em cm; tensões em MPa.
+      eq_1_22:
+        latex: f_{cd2}=0{,}6\left(1-\frac{f_{ck}}{250}\right)f_{cd}
+        sympy: 0.6*(1 - f_ck/250)*f_cd
+      eq_1_23:
+        latex: u^*=2a_p+2b_p+2\pi a^*
+        sympy: 2*a_p + 2*b_p + 2*pi*a_est
+        observacao: Pilar interno.
+      u_pilar_de_divisa_ex9:
+        latex: u^*=2(f+a_{p1})+b_{p1}+\pi a^*
+        sympy: 2*(f + a_p1) + b_p1 + pi*a_est
+        observacao: Forma literal da conta 32,5 + 32,5 + 45 + π·82,5 do Exemplo 9.
+    variaveis:
+      d:
+        descricao: altura útil média
+        unidade: cm
+        valor: null
+      a_est:
+        descricao: a*, distância do contorno à face do pilar, ≤ 2d
+        unidade: cm
+        valor: null
+      rho:
+        descricao: taxa geométrica de armadura
+        unidade: adimensional
+        valor: null
+      f_ck:
+        descricao: resistência característica
+        unidade: MPa
+        valor: null
+      f_cd:
+        descricao: resistência de cálculo
+        unidade: MPa
+        valor: null
+      a_p:
+        descricao: lado do pilar
+        unidade: cm
+        valor: null
+      b_p:
+        descricao: lado do pilar
+        unidade: cm
+        valor: null
+      f:
+        descricao: folga entre pilar e divisa
+        unidade: cm
+        valor: null
+      a_p1:
+        descricao: lado do pilar perpendicular à divisa
+        unidade: cm
+        valor: null
+      b_p1:
+        descricao: lado do pilar paralelo à divisa
+        unidade: cm
+        valor: null
+    dominio_validade: Não está na NBR 6118:2023; origem não citada. A forma do pilar de divisa NÃO
+      encurta os trechos retos como manda a Figura 19.3 da norma, e o autor despreza o momento.
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: NBR6118-19.5.2.3-tau-Sd-pilar-de-borda
+    norma: NBR 6118:2023 (alínea a reapresentada na Em1:2026)
+    item: 19.5.2.3
+    pagina: 164-165 (PDF 182-183); Emenda 1, 14 (PDF 18)
+    clausula_ref: NBR6118-19.5.2.3-pilares-de-borda
+    titulo: Tensão solicitante de punção em pilar de borda
+    formas:
+      alinea_a:
+        latex: \tau_{Sd}=\frac{F_{Sd}}{u^*d}+\frac{K_1M_{Sd1}}{W_{p1}d}
+        sympy: F_Sd/(u_est*d) + K_1*M_Sd1/(W_p1*d)
+      M_Sd1:
+        latex: M_{Sd1}=(M_{Sd}-M_{Sd}^*)\ge 0
+        sympy: Max(M_Sd - M_Sd_est, 0)
+      alinea_b:
+        latex: \tau_{Sd}=\frac{F_{Sd}}{u^*d}+\frac{K_1M_{Sd1}}{W_{p1}d}+\frac{K_2M_{Sd2}}{W_{p2}d}
+        sympy: F_Sd/(u_est*d) + K_1*M_Sd1/(W_p1*d) + K_2*M_Sd2/(W_p2*d)
+      razao_para_K2:
+        latex: C_1/C_2\;\to\;C_2/(2C_1)
+        sympy: C_2/(2*C_1)
+        observacao: 'K1: Tabela 19.2 com C1/C2. K2: a mesma tabela com C2/(2C1), impresso "C2/2C1".'
+      trecho_reto_reduzido:
+        latex: t=\min(1{,}5d;\;0{,}5C_1)
+        sympy: Min(1.5*d, 0.5*C_1)
+        observacao: Cota da Figura 19.3; o símbolo t é deste extrator.
+    variaveis:
+      F_Sd:
+        descricao: reação de apoio de cálculo
+        unidade: kN
+        valor: null
+      u_est:
+        descricao: u*, perímetro crítico reduzido
+        unidade: m
+        valor: null
+      M_Sd:
+        descricao: momento no plano perpendicular à borda livre
+        unidade: kN.m
+        valor: null
+      M_Sd_est:
+        descricao: MSd*, momento da excentricidade de u* em relação ao centro do pilar
+        unidade: kN.m
+        valor: null
+      M_Sd1:
+        descricao: diferença, não negativa
+        unidade: kN.m
+        valor: null
+      M_Sd2:
+        descricao: momento no plano paralelo à borda livre
+        unidade: kN.m
+        valor: null
+      W_p1:
+        descricao: módulo plástico perpendicular à borda, no perímetro u
+        unidade: m2
+        valor: null
+      W_p2:
+        descricao: módulo plástico paralelo à borda, no perímetro u
+        unidade: m2
+        valor: null
+      K_1:
+        descricao: Tabela 19.2
+        unidade: adimensional
+        valor: null
+      K_2:
+        descricao: Tabela 19.2
+        unidade: adimensional
+        valor: null
+      C_1:
+        descricao: lado do pilar PERPENDICULAR à borda livre
+        unidade: m
+        valor: null
+      C_2:
+        descricao: lado do pilar PARALELO à borda livre
+        unidade: m
+        valor: null
+      d:
+        descricao: altura útil média no contorno
+        unidade: m
+        valor: null
+    dominio_validade: Laje, pilar com a face na borda livre. u* entra na parcela de FSd; Wp1 e Wp2
+      usam u, não u*. A norma não diz como ler K fora de C1/C2 entre 0,5 e 3,0; C2/(2C1) cai abaixo
+      de 0,5 sempre que C2 < C1.
+    alterada_por_emenda1: só formatação
+    eixos_e_sinais: 'Borda em x constante: C1 = ap, C2 = bp, MSd = My, MSd2 = Mx. Borda em y constante:
+      o inverso. O sinal de MSd não é definido na norma.'
+    formas_fechadas_derivadas:
+      aviso: DERIVADA por este extrator. NÃO está na fonte. Obtidas da geometria da Figura 19.3
+        e da integral de 19.5.2.2, com cantos curvos. O mesmo procedimento reproduz a fórmula impressa
+        de Wp do pilar interno. Conferidas por integração numérica em três geometrias.
+      u:
+        latex: u=2C_1+C_2+2\pi d
+        sympy: 2*C_1 + C_2 + 2*pi*d
+      u_est:
+        latex: u^*=2t+C_2+2\pi d
+        sympy: 2*t + C_2 + 2*pi*d
+      e_est:
+        latex: e^*=\frac{C_1}{2}+\frac{8d^2+2C_2d-t^2}{u^*}
+        sympy: C_1/2 + (8*d**2 + 2*C_2*d - t**2)/(2*t + C_2 + 2*pi*d)
+        observacao: Do centro do pilar ao centroide de u*, para dentro.
+      M_Sd_est:
+        latex: M_{Sd}^*=F_{Sd}\,e^*
+        sympy: F_Sd*e_est
+      W_p1:
+        latex: W_{p1}=\frac{C_1^2}{2}+\frac{C_1C_2}{2}+2C_2d+8d^2+\pi dC_1
+        sympy: C_1**2/2 + C_1*C_2/2 + 2*C_2*d + 8*d**2 + pi*d*C_1
+      W_p2:
+        latex: W_{p2}=\frac{C_2^2}{4}+C_1C_2+4C_1d+8d^2+\pi dC_2
+        sympy: C_2**2/4 + C_1*C_2 + 4*C_1*d + 8*d**2 + pi*d*C_2
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: NBR6118-19.5.2.4-tau-Sd-pilar-de-canto
+    norma: NBR 6118:2023
+    item: 19.5.2.4
+    pagina: 165-166 (PDF 183-184)
+    clausula_ref: NBR6118-19.5.2.4-pilares-de-canto
+    titulo: Tensão solicitante de punção em pilar de canto, uma verificação por borda
+    formas:
+      por_borda:
+        latex: \tau_{Sd}=\frac{F_{Sd}}{u^*d}+\frac{K_1M_{Sd1}}{W_{p1}d}
+        sympy: F_Sd/(u_est*d) + K_1*M_Sd1/(W_p1*d)
+        observacao: A norma remete à alínea a) de 19.5.2.3; não reimprime a equação.
+      trecho_reto_reduzido:
+        latex: \min(1{,}5d;\;0{,}5C)
+        sympy: Min(1.5*d, 0.5*C)
+        observacao: Cota da Figura 19.4, em um só lado.
+    variaveis:
+      F_Sd:
+        descricao: reação de apoio de cálculo
+        unidade: kN
+        valor: null
+      u_est:
+        descricao: u*, perímetro crítico reduzido
+        unidade: m
+        valor: null
+      K_1:
+        descricao: Tabela 19.2 com C1/C2
+        unidade: adimensional
+        valor: null
+      M_Sd1:
+        descricao: diferença, não negativa
+        unidade: kN.m
+        valor: null
+      W_p1:
+        descricao: módulo plástico, no perímetro u
+        unidade: m2
+        valor: null
+      C:
+        descricao: lado do pilar cotado na Figura 19.4
+        unidade: m
+        valor: null
+      C_1:
+        descricao: lado do pilar PERPENDICULAR à borda livre
+        unidade: m
+        valor: null
+      C_2:
+        descricao: lado do pilar PARALELO à borda livre
+        unidade: m
+        valor: null
+      d:
+        descricao: altura útil média no contorno
+        unidade: m
+        valor: null
+    dominio_validade: Laje, pilar com duas faces nas bordas livres. C1 e C2 trocam de lado a cada
+      verificação.
+    alterada_por_emenda1: false
+    formas_fechadas_derivadas:
+      aviso: 'DERIVADA por este extrator. NÃO está na fonte. t1 = min(1,5d; 0,5C1) e t2 = min(1,5d;
+        0,5C2): a figura cota só um deles. Conferidas por integração numérica em três geometrias.'
+      u:
+        latex: u=C_1+C_2+\pi d
+        sympy: C_1 + C_2 + pi*d
+      u_est:
+        latex: u^*=t_1+t_2+\pi d
+        sympy: t_1 + t_2 + pi*d
+      e_est:
+        latex: e^*=\frac{C_1}{2}+\frac{4d^2+2t_2d-\frac{t_1^2}{2}}{u^*}
+        sympy: C_1/2 + (4*d**2 + 2*t_2*d - t_1**2/2)/(t_1 + t_2 + pi*d)
+      W_p1:
+        latex: W_{p1}=\frac{C_1^2}{4}+\frac{C_1C_2}{2}+2C_2d+4d^2+\frac{\pi dC_1}{2}
+        sympy: C_1**2/4 + C_1*C_2/2 + 2*C_2*d + 4*d**2 + pi*d*C_1/2
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: NBR6118-21.2.1-F-Rd-area-reduzida
+    norma: NBR 6118:2023
+    item: 21.2.1
+    pagina: 177 (PDF 195)
+    clausula_ref: NBR6118-21.2.1-pressao-de-contato-em-area-reduzida
+    titulo: Força resistente de contato em área reduzida
+    formas:
+      F_Rd:
+        latex: F_{Rd}=A_{c0}f_{cd}\sqrt{A_{c1}/A_{c0}}\le 3{,}3f_{cd}A_{c0}
+        sympy: Min(A_c0*f_cd*sqrt(A_c1/A_c0), 3.3*f_cd*A_c0)
+    variaveis:
+      A_c0:
+        descricao: área carregada uniformemente
+        unidade: m2
+        valor: null
+      A_c1:
+        descricao: maior área de mesma forma e mesmo centro de gravidade que Ac0, inscrita em Ac2
+        unidade: m2
+        valor: null
+      f_cd:
+        descricao: resistência de cálculo do concreto
+        unidade: kN/m2
+        valor: null
+    dominio_validade: 'Carga uniforme, sem cisalhamento; Ac0 retangular com lados até 1:2; não vale
+      para ancoragem de protensão. Pilar faceando a divisa: Ac1 = Ac0.'
+    alterada_por_emenda1: false
+    leitura_visual:
+      passada_1: página inteira a 110-130 dpi
+      passada_2: recorte da região das equações a 200-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'

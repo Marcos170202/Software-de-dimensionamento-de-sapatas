@@ -10,9 +10,31 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 23
+versao: 24
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v23 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v24 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 24 (2026-12-30) — três erros do núcleo contra a segurança (V37, molas e
+#             V38) e o módulo "Geotecnia" da interface.
+#
+# MUDAM NÚMEROS DE PROJETO, sempre que a condição ocorre:
+#   base que levanta ............ momento, bielas e tensão máxima
+#   qualquer carga excêntrica ... cortante como laje (até 2 vezes o de hoje com a
+#                                 base toda comprimida; mais de 4 se ela levanta)
+#   flexão oblíqua fora do núcleo  tensão máxima 34 a 40 % maior que a de Meyerhof
+#   "elastico" e "grelha" ....... o momento linear vira piso
+#   recalque em solo elástico ... 15, 28 e 50 % maior com L/B = 1, 2 e 4, em solo
+#                                 homogêneo com ν = 0,30
+# Carga centrada: só o recalque muda.
+#
+# NÃO ENTRAM: sapata excêntrica (pilar fora do centro). As fórmulas já usam o
+# balanço de cada lado. O fator 1,2 da tensão máxima e o critério de área com
+# excentricidade oblíqua continuam PENDENTE_HUMANO e não mudam.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 reabrem para sapata.py, momentos.py,
+# bielas.py, rigidez.py e recalques.py, e para as páginas citadas.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 23 (2026-12-30) — acertos da v22 depois da implementação: tolerância
@@ -1855,7 +1877,7 @@ regras:
     implementacao: "sapata_isolada.sapata.Sapata._verificar_cisalhamento"
     checagem_dimensional: "kPa * (adimensional) * m = kN/m (força por largura). Consistente."
     checagem_numerica: "Conferido termo a termo contra a imagem da p. 161 — nenhuma correção necessária."
-    observacao: "Termo 0,15*sigma_cp omitido (sapata sem protensão, sigma_cp=0) — simplificação correta para este domínio, não é defeito."
+    observacao: "Termo 0,15*sigma_cp omitido (sapata sem protensão, sigma_cp=0) — simplificação correta para este domínio, não é defeito. v24: a aprovação é de V_Rd1. O V_Sd do código, N/(a·b) vezes o trecho, ignora o momento e é inseguro: REQ-BASE-05."
 
   - id: NBR6118-19.5.3.1-tauRd2
     norma: "NBR 6118:2023"
@@ -6067,7 +6089,9 @@ praticas_consagradas:
       recalque_adensamento_mm da mesma carga vertical, COM ou SEM momento, porque
       os termos kx e ky se anulam no eixo. Conferido em 378 perfis aleatórios:
       diferença de 2e-13 mm. Com tração na base não há igualdade a exigir: o
-      núcleo usa a pressão média.
+      núcleo usa a pressão média. v24: a igualdade continua, porque os dois campos
+      não mudam; o recalque TOTAL do núcleo ganha parcelas que o desenho não tem
+      (REQ-RECALQUE-01).
     por_que_as_fatias_do_nucleo_e_nao_os_blocos: >-
       Integrar pelos blocos daria um segundo recalque, um pouco diferente do
       memorial. A escolha é um número só. A fatia que cruza uma interface usa a
@@ -6097,6 +6121,41 @@ praticas_consagradas:
 # Vale para A4 (cálculo) e A3 (interface). É a parte operacional da aprovação —
 # a aprovação é DESTES itens juntos, não da fórmula solta.
 # -----------------------------------------------------------------------------
+
+  - id: PC-RECALQUE-ELASTICO-centro-flexivel
+    natureza: PRATICA_CONSAGRADA        # NÃO é regra normativa. Nunca [rule: ].
+    citacao_em_codigo: "[pratica: PC-RECALQUE-ELASTICO-centro-flexivel]"
+    metodo: ambos
+    status: APROVADA_COM_USO_RESTRITO
+    respaldo_normativo: "NENHUM quanto à fórmula. NBR 6122:2022, 7.4, exige verificar o recalque."
+    ponto: "Centro da base, na cota de assentamento, como área FLEXÍVEL com pressão uniforme."
+    formula: |
+      Deslocamento sob o centro, na profundidade z abaixo da base, para q = E = 1:
+        l = a/2 ; c = b/2 ; R = raiz(l² + c² + z²) ; θ = atan2(l·c ; z·R)
+        V(z) = c·ln[(l + R)/raiz(c² + z²)] + l·ln[(c + R)/raiz(l² + z²)] − z·θ
+        W(z; ν) = 2(1 + ν)/π·[ z·θ + 2(1 − ν)·V(z) ] ;  W(∞) = 0
+      Solo em camadas (diferença de deslocamentos do meio homogêneo):
+        ρ_el = q_líq · Σ_j [ W(z_topo,j; ν_j) − W(z_fundo,j; ν_j) ]/E_s,j
+      Meio homogêneo: ρ_el = q_líq·W(0; ν)/E_s = q_líq·B·(1 − ν²)·I_w/E_s, exato.
+    origem: "Boussinesq: w = (1 + ν)/(2πE)·[z²/R³ + 2(1 − ν)/R] por carga pontual, integrada no retângulo pelo a2. A soma por camadas é o procedimento atribuído a Steinbrenner (1934), obra ausente do acervo."
+    por_que_a_soma_ate_2B_erra: >-
+      Abaixo de 2B ainda está de 23 % (L/B = 1) a 44 % (L/B = 4) do deslocamento.
+      Usar só Δσz/E_s, sem as tensões laterais, compensa parte: cerca de 14 a 19 %
+      a mais dentro de 2B, com ν = 0,30. E_s é módulo de Young no próprio núcleo
+      (recalque_elastico, solo_mef), logo a deformação tem de incluir ν.
+    checagem_dimensional: "pint: kPa·m/kPa = m. OK."
+    checagem_numerica: >-
+      Forma fechada contra integração de Gauss 60 × 60 em três pontos: 13 casas
+      iguais. Com ν = 0, W é a integral de Δσz/q de z ao infinito: confere em 8
+      casas. I_w no centro: 1,122; 1,358; 1,532; 1,783; 1,964; 2,105; 2,544 para
+      L/B = 1; 1,5; 2; 3; 4; 5; 10.
+    limites_declarados: >-
+      Exato só no meio homogêneo; em camadas e com rocha é aproximação. A sapata
+      RÍGIDA recalca de 17 a 23 % menos que o centro flexível: I_w rígido, resolvido
+      pelo a2 com 576 elementos por quadrante, 0,868; 1,054; 1,197; 1,413; 1,574;
+      1,703; 2,120. Com excentricidade, é o recalque do centro, não o da borda.
+    uso_autorizado: "AnaliseRecalque, conforme REQ-RECALQUE-01."
+    nao_autorizado: "Recalque diferencial, giro, limite por norma, ou citação como NBR 6122."
 
 # =============================================================================
 # derivacoes — CATEGORIA CRIADA NA VERSÃO 11, e a criação é uma decisão do a2
@@ -6946,7 +7005,89 @@ derivacoes:
       dois números separados (REQ-BASTOS-04, REQ-UI-BASTOS-03). Com tração na
       base M_padrão pode ficar abaixo do equilíbrio (defeito existente, V37);
       o CEB-70 não herda isso, porque usa o diagrama reequilibrado, e os outros
-      dois recusam a tração.
+      dois recusam a tração. v24: corrigido por REQ-BASE-02; até a implementação,
+      a ressalva vale.
+
+  - id: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao
+    natureza: DERIVACAO_ALGEBRICA_SOBRE_A_NORMA
+    citacao_em_codigo: "[deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    itens_de_origem:
+      - "NBR 6122:2022, 7.6.2 (p. 23): 'considerando-se que o solo é um elemento não resistente à tração'"
+      - "NBR 6118:2023, 14.3.1 (p. 83): 'As condições de equilíbrio devem ser necessariamente respeitadas.' [rule: NBR6118-14.3.1-condicoes-de-equilibrio]"
+      - "NBR 6118:2023, 22.6.1 (p. 191): na sapata rígida pode-se admitir plana a distribuição de tensões no contato"
+    formula: |
+      Pressão: p(x, y) = máx(0 ; q0 + kx·x + ky·y), com q0, kx e ky tais que
+        ∫p dA = N ;  ∫p·x dA = My ;  ∫p·y dA = Mx
+      (momentos_bastos.plano_sem_tracao; com a base toda comprimida, é o plano
+      comum e nada muda).
+      Faixa: a coordenada transversal fica na borda mais comprimida, t* = sinal(k_t)·lado/2.
+      Balanço de CADA lado, com o seu comprimento c; p_f e p_b são os valores do
+      plano SEM CORTE, na faixa, na face e na borda:
+        p_f >= 0 e p_b >= 0 ....  m = c²·(p_f + 2·p_b)/6      v = c·(p_f + p_b)/2
+        p_f < 0 < p_b ..........  s = c·p_b/(p_b − p_f)
+                                  m = p_b·s/2·(c − s/3)       v = p_b·s/2
+        p_b < 0 < p_f ..........  s = c·p_f/(p_f − p_b)
+                                  m = p_f·s²/6                v = p_f·s/2
+        p_f <= 0 e p_b <= 0 ....  m = 0                       v = 0
+      m em kN·m/m; v em kN/m, com p_f lido na seção em que se quer o cortante.
+      O esforço da direção é o MAIOR dos dois lados.
+    passos_de_interpretacao:
+      - "Cortar em zero o plano comum tira a tração e deixa a compressão como estava: a soma passa de N e o momento em relação à face cai, porque a compressão real se concentra mais na borda."
+      - "A faixa da borda mais comprimida, e não a média da largura, é o que o núcleo já faz no momento. Mantida por ser o lado conservador e porque 19.4.1 é escrita por largura b_w."
+      - "Testar os dois lados: com balanços iguais governa o lado mais comprimido; com balanços diferentes pode governar o outro (caso G de REQ-BASE-07)."
+    checagem_dimensional: "pint: m em kN·m/m, v em kN/m, nos quatro casos. OK."
+    checagem_numerica: >-
+      Plano por Newton próprio, sem usar o do núcleo; m e v conferidos com
+      integração numérica em 200 mil pontos, iguais em três casas. Sorteio de
+      6.886 seções com base descolada ou não: o momento novo nunca ficou abaixo
+      do de hoje.
+    limite_declarado: >-
+      Pressão plana. A faixa mais comprimida é mais que o equilíbrio da largura
+      inteira: é escolha do software, não texto de norma.
+
+  - id: DER-NBR6122-7.6.2-tensao-maxima-de-borda
+    natureza: DERIVACAO_ALGEBRICA_SOBRE_A_NORMA
+    citacao_em_codigo: "[deriv: DER-NBR6122-7.6.2-tensao-maxima-de-borda]"
+    metodo: admissivel
+    status: APROVADA_COM_USO_RESTRITO
+    itens_de_origem:
+      - "NBR 6122:2022, 7.6.2 (p. 24): 'Deve-se assegurar, ainda, que a tensão máxima de borda satisfaça os requisitos de segurança'"
+    formula: "σ_máx = q0 + |kx|·a/2 + |ky|·b/2, com o plano sem tração em equilíbrio com N total, Mx e My na base"
+    passos_de_interpretacao:
+      - "N/(a_ef·b_ef), de Meyerhof, é a pressão MÉDIA de uma área reduzida, própria para capacidade de carga. Não é a tensão máxima de borda que o item pede."
+      - "Em uma direção, a expressão dá o triângulo 2N/(3·b·(a/2 − e)), que o núcleo já usa."
+    checagem_dimensional: "kPa. OK."
+    checagem_numerica: >-
+      Fora do núcleo central e com área de Meyerhof >= 2/3 (o que o núcleo aceita
+      hoje), o pico vale de 1,339 a 1,401 vez o valor de Meyerhof (263 casos). Ao
+      sair do núcleo, σ_máx cai hoje de 2,0 para cerca de 1,5 vez a média, com a
+      excentricidade aumentando: a queda é do método, não do solo.
+    limite_declarado: >-
+      Só troca o valor de σ_máx. O status de NBR6122-7.6.2-area-comprimida e o
+      fator 1,2 continuam PENDENTE_HUMANO.
+
+  - id: DER-NBR6118-22.6.1-piso-linear-das-molas
+    natureza: DERIVACAO_ALGEBRICA_SOBRE_A_NORMA
+    citacao_em_codigo: "[deriv: DER-NBR6118-22.6.1-piso-linear-das-molas]"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    formula: "M_d = máx( M_linear ; M_modelo ), com M_linear = maior momento da pressão plana entre TODAS as combinações últimas"
+    itens_de_origem:
+      - "NBR 6118:2023, 22.6.1 (p. 191): 'Para sapatas flexíveis (...) essa hipótese deve ser revista.'"
+    passos_de_interpretacao:
+      - "Um momento menor pelas molas pode ser verdadeiro, mas o modelo do núcleo não sustenta a redução: k_v é estimado, o contato aceita tração, só a combinação governante é resolvida e cada direção das molas ignora o momento da outra."
+      - "O caso 1.129 contra 1.955 kN·m vem do último motivo: a pressão média da largura dá 1.107 e a da borda mais comprimida, 1.955. O solo mole não é a causa."
+    checagem_dimensional: "kN·m dos dois lados."
+    checagem_numerica: >-
+      2,20 × 3,30 m, b_p = 0,30 m, N = 3.247 kN, My = 912 kN·m, direção Y:
+      p = 789,75 kPa na borda, M = 789,75·1,5²/2·2,20 = 1.954,9 kN·m; com a média,
+      447,25 kPa, 1.106,9. Em 17.972 seções, molas sobre linear: de 0,56 a 1,05; com carga
+      centrada, de 0,84 a 1,05.
+    limite_declarado: >-
+      O piso é do SOFTWARE, não da NBR. Reduzir o momento pelas molas é decisão
+      humana, depois de auditar k_v.
 
 # =============================================================================
 requisitos_para_a4:
@@ -7910,6 +8051,71 @@ requisitos_para_a4:
       - "Carga centrada: curvas simétricas em h."
       - "Níveis maiores ficam por dentro: fundo cresce quando o nível cai."
       - "Nenhum campo de CampoCombinacao muda ao chamar espalhamento ou isobaras."
+
+  # ---------------------------------------------------------------------------
+  # v24 — recalque no centro (V38)
+  # ---------------------------------------------------------------------------
+  - id: REQ-RECALQUE-01-parcelas-e-expressao
+    prioridade: ALTA
+    texto: |
+      Em AnaliseRecalque.executar, sem mudar o que já existe:
+      1. recalque_imediato_mm e recalque_adensamento_mm continuam com as mesmas
+         fatias até 2B, número por número. O desenho dos blocos depende deles.
+      2. NOVO recalque_complemento_elastico_mm = máx(0 ; ρ_el − recalque_imediato),
+         com ρ_el de PC-RECALQUE-ELASTICO-centro-flexivel sobre TODAS as camadas
+         elásticas abaixo da base (granular, aterro e coesiva sem Cc ou e0), nos
+         limites reais das camadas e com o ν de cada uma, até a primeira ROCHA. Se
+         a última camada do perfil é elástica, ela segue sem fim (W = 0 no fundo).
+         A parcela de camada coesiva com Cc e e0 não entra em ρ_el.
+      3. NOVO recalque_adensamento_profundo_mm: camadas coesivas com Cc e e0 entre
+         2B e z_10, a profundidade em que Δσz = 0,10·q no eixo, em fatias de até
+         0,50 m e com recalque_adensamento. Parar na primeira rocha e no fim do
+         perfil. A compressão secundária dessas fatias entra em
+         recalque_secundario_mm, com as expressões de hoje.
+         z_10/B = 2,09; 2,55; 2,92; 3,51; 3,96; 4,33; 5,44 para L/B = 1; 1,5; 2; 3;
+         4; 5; 10. Calcular por bisseção em acrescimo_tensao_centro, sem tabela.
+      4. recalque_total_mm = soma das cinco parcelas. aprovado usa o total.
+      Referência e limite de 25 mm não mudam.
+    por_que_o_maximo_com_zero: >-
+      Com ν alto, ou rocha rasa, a soma de hoje já passa de ρ_el (quadrada com
+      ν = 0,50: 1,06). Não se tira o que já é conservador.
+    decisao_provisoria: >-
+      Centro flexível, e não sapata rígida, é a leitura conservadora adotada até o
+      engenheiro decidir. Ver kb/pendencias.md > V38.
+    alertas: |
+      Trocar o alerta "Sondagem termina em ... Recalques podem estar subestimados."
+        última camada elástica: "Abaixo de {z} m, o cálculo repete a camada
+          '{nome}' sem fim. Se houver solo mais mole embaixo, o recalque é maior."
+        última camada com Cc e e0 e perfil mais curto que z_10: "A sondagem termina
+          em {z} m, dentro da argila. O adensamento abaixo disso não foi
+          calculado, e o recalque está subestimado."
+      Nenhum dos dois com rocha no fim do perfil.
+  - id: REQ-RECALQUE-02-casos-de-aceitacao-para-o-a7
+    prioridade: ALTA
+    tolerancia: >-
+      Meio homogêneo, ν <= 0,40: total igual a q·W(0; ν)/E_s com erro de até 0,1 %,
+      em L/B de 1 a 10. Nunca menor que o de hoje, em nenhum perfil.
+    casos: |
+      B = 2 m, q_líq = 200 kPa, granular; valores em mm:
+        caso                               hoje    ρ_el    complemento   total
+        2 × 2, E 30 MPa, ν 0,30 ........  11,890  13,616     1,726      13,616
+        4 × 2, idem ....................  14,539  18,585     4,046      18,585
+        8 × 2, idem ....................  15,844  23,826     7,982      23,826
+        4 × 2, ν 0,45 ..................  14,539  16,288     1,749      16,288
+        2 × 2, ν 0,50 ..................  11,890  11,222     0          11,890
+        3 × 2, camadas de E 20 (0-2 m),
+          40 (2-5 m) e 60 MPa ..........  17,777  17,620     0          17,777
+            parcelas de ρ_el: 12,445; 3,263; 1,912
+        2 × 2, E 30 MPa, rocha a 3 m ...  10,965   9,472     0          10,965
+      Argila: B = 2, q_líq = 100 kPa, base a 1,50 m, γ = 18 kN/m³, sem N.A.,
+      Cc = 0,30, e0 = 1, OCR = 1, camada até além de z_10; adensamento em mm:
+        L     z_10 [m]   até 2B     abaixo de 2B   fatias abaixo
+        2     4,175      153,47       1,12            1
+        4     5,837      177,40      13,73            4
+        8     7,925      188,37      31,32            8
+    regressao:
+      - "recalque_imediato_mm e recalque_adensamento_mm idênticos aos da v23 em perfis sorteados."
+      - "w(0,0,0) dos blocos continua igual à soma desses dois."
 
 # =============================================================================
 # requisitos_para_a5 — SEÇÃO CRIADA NA VERSÃO 11.
@@ -9454,6 +9660,169 @@ requisitos_para_a5:
       flexível com distribuição uniforme e sem o aviso de 22.6.2.3-a) no
       caminho padrão. (5) `_verificar_cisalhamento` usa N/(a·b), sem o momento;
       a interface já avisa. Números em kb/pendencias.md > V37.
+      v24: (1), (2) e (5) passam a ser corrigidos por REQ-BASE-01 a 05. (3) e (4)
+      continuam só relatados.
+
+  # ---------------------------------------------------------------------------
+  # v24 — base que levanta, cortante e molas (V37)
+  # ---------------------------------------------------------------------------
+  - id: REQ-BASE-01-um-plano-so
+    prioridade: ALTA
+    texto: |
+      Uma única pressão plana, plano_sem_tracao, em momento_unitario,
+      campo_momentos, bielas_sapata, momento_face_linear, _estado_tensao e
+      _verificar_cisalhamento. Proibido max(0, plano comum) em qualquer um deles.
+      plano_sem_tracao e o que ela usa podem mudar de módulo para evitar a
+      importação circular, com o nome antigo ainda importável.
+      Com a base toda comprimida, momento, bielas e campo não mudam em nada.
+    sem_equilibrio: |
+      plano_sem_tracao devolve None quando a resultante cai na borda ou fora da
+      base, ou quando quase toda ela descola. Nunca devolver zero nem o plano
+      comum. Em combinação última com N > 0, a sapata fica reprovada:
+        "{comb}: sem contar o peso próprio, a carga cai fora da base ou quase toda
+        ela levanta. Momento, bielas e cortante não foram calculados nesta
+        combinação."
+      O dimensionamento automático trata isso como não atendido. N <= 0 continua
+      como hoje.
+    peso_proprio: >-
+      Continua fora do N dos esforços na sapata. Conferido: o momento sem o peso
+      nunca ficou abaixo do líquido com ele, e a mediana é 0,3 % maior. É
+      conservador e não muda.
+  - id: REQ-BASE-02-momento-no-balanco
+    prioridade: ALTA
+    texto: >-
+      momento_unitario devolve o maior m dos dois lados, pelas fórmulas de
+      [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao], com o balanço de
+      cada lado. A regra "lado pelo sinal de k" sai: hoje dá o mesmo resultado, mas
+      falha com balanços diferentes. Assinatura atual mantida; a função que calcula
+      um lado recebe o comprimento c como argumento. campo_momentos usa as mesmas
+      fórmulas em cada ponto, e o valor na face é igual ao de momento_unitario.
+      momento_face_linear (rigidez.py) idem, em uma direção, sem a transversal.
+    alerta_do_campo: "Trocar o texto que diz que o dimensionamento usa outro diagrama por: \"Só {x} % da base encosta no solo. A pressão foi refeita sem tração.\""
+    efeito: >-
+      Só com a base parcialmente levantada. Em uma direção o momento de hoje está
+      baixo em até 9 % com 67 a 90 % comprimidos e em até 20 % com 50 a 67 %; na
+      oblíqua, até 18 % e 29 %. Abaixo de 50 %, a falta chega a 63 %.
+  - id: REQ-BASE-03-bielas
+    prioridade: ALTA
+    texto: |
+      Cortar a base no eixo do pilar. Para cada lado, com o plano sem tração:
+        R = ∫p dA ;  x_R = ∫p·|x| dA / R, medido do eixo do pilar
+        T = R·(x_R − a_p/4)/z ;  governa o maior T dos dois lados
+      Largura inteira, como hoje, e não a faixa: 22.6.2.2-a) admite a tração
+      uniforme na largura. As duas reações somam N, com erro de até 0,1 %. Somar
+      em células ou por polígonos; se por células, erro de T de até 0,5 %.
+    efeito: >-
+      Só com a base levantada. T de hoje está baixo em até 8 % (67 a 100 %
+      comprimida), 19 % (50 a 67 %) e 23 % (menos de 50 %). Em flexão OBLÍQUA pode
+      cair: até 5 % com mais de 67 %, 11 % entre 50 e 67 % e 12 % abaixo. A queda é
+      aceita porque o valor de hoje vinha de reações que somam mais que N; não era
+      margem escolhida.
+  - id: REQ-BASE-04-tensao-maxima-no-solo
+    prioridade: ALTA
+    texto: >-
+      _estado_tensao: fora do núcleo central, sigma_max é o pico do plano sem
+      tração, em uma ou nas duas direções. Somem o ramo de Meyerhof para sigma_max
+      e o corte de 6e/L < 0,02 para ela (que deixava o pico até 1 % baixo). É
+      INSEGURO hoje: em flexão oblíqua o pico é de 1,34 a 1,40 vez o valor
+      comparado com o limite, e o 1,2 ainda se soma a isso. plano_sem_tracao None:
+      sigma_max infinito e "resultante fora da base", como hoje.
+      Texto do método: "parcialmente comprimida, pressão refeita sem tração".
+    area_comprimida: >-
+      Acrescentar fracao_comprimida (área real de contato). O critério de 2/3
+      continua como está: área do triângulo em uma direção e área efetiva de
+      Meyerhof na oblíqua, com o corte de 0,02. A área de Meyerhof é bem menor que a
+      real (0,42 contra 0,77 no caso E) e, na prática, impede a base de levantar em flexão
+      oblíqua. É mais severo que 7.6.2, que fala em área comprimida. Afrouxar é
+      decisão humana (kb/pendencias.md > V37); na sapata excêntrica ela terá de ser
+      tomada.
+    nao_mudar: "coef_sigma_max_excentrico = 1,2 (PENDENTE_HUMANO) e a comparação da média com σ_adm."
+    efeito: "Sapatas com excentricidade nas duas direções, fora do núcleo central, ficam maiores ou deixam de passar."
+    frase_que_fica_falsa: >-
+      REQ-BLOCOS-02 manda avisar que "A verificação de tensão na base usa a área
+      efetiva de Meyerhof e mostra outro valor.". Depois desta mudança isso é falso:
+      os dois picos coincidem na combinação rara. O texto de REQ-BLOCOS não foi
+      tocado nesta versão; a implementação só pode ser publicada junto com a versão
+      que retira a frase.
+  - id: REQ-BASE-05-cortante-como-laje
+    prioridade: ALTA
+    texto: >-
+      _verificar_cisalhamento: V_Sd = v de [deriv:
+      DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao], com p_f lido na seção a d
+      da face e c = balanço do lado − d, na faixa mais comprimida, em kN/m; maior
+      dos dois lados, por combinação última e por direção. Se c <= 0 num lado, só
+      esse lado sai da conta. V_Rd1 não muda [rule:
+      NBR6118-19.4.1-cisalhamento-VRd1].
+    motivo: >-
+      É INSEGURO hoje, mesmo sem a base levantar: N/(a·b) é a pressão média, e a
+      seção a d da face está na ponta mais carregada. Valor certo dividido pelo de
+      hoje, em 3.630 seções: 1,00 a 1,99 com a base toda comprimida (mediana 1,41
+      em uma direção e 1,61 nas duas); 1,73 a 4,04 com 67 a 100 %; 2,39 a 4,52 com
+      50 a 67 %. Mais desfavorável que o erro do momento.
+    efeito: >-
+      Sem mudança com carga centrada, e com a seção fora do balanço. Com momento, a
+      altura automática pode aumentar e a geometria imposta pode ser reprovada.
+      Vale só onde o núcleo já faz esta verificação (contorno C' fora da base).
+  - id: REQ-BASE-06-piso-nas-molas-e-na-grelha
+    prioridade: ALTA
+    texto: >-
+      _momento_projeto: "elastico" devolve máx(linear; molas); "grelha", máx(linear;
+      grelha); "envoltoria", o maior dos três; "rigido", o linear. O linear é o de
+      REQ-BASE-02, maior entre TODAS as combinações últimas. As molas e a grelha
+      continuam resolvidas só na combinação governante: como o piso cobre as
+      outras, não é preciso repeti-las. A última passada de `dimensionar`, com o
+      momento das molas, também conta para `convergiu`.
+      [deriv: DER-NBR6118-22.6.1-piso-linear-das-molas]
+    publicar: >-
+      Em cada ArmaduraDirecao: Md_linear, Md_modelo (None se o modelo não foi
+      resolvido) e modelo_do_momento ("rigido", "elastico" ou "grelha"), o que deu o
+      maior. Em ResultadoSapata: combinacao_do_modelo. A tela lê, não compara.
+      Modelo não resolvido: vale o linear, com o alerta de hoje.
+    efeito: >-
+      "rigido", que é o padrão, e "envoltoria" não mudam. "elastico" e "grelha"
+      deixam de reduzir: na faixa medida, a armadura de flexão sobe até 1/0,56 vez.
+      Escolhê-los passa a só poder aumentar o momento. Sapata rígida armada por
+      bielas não muda.
+  - id: REQ-BASE-07-casos-de-aceitacao-para-o-a7
+    prioridade: ALTA
+    tolerancia: "0,1 % em m, v, T e σ_máx."
+    casos: |
+      a = 3 m, b = 2 m, N = 1000 kN, a_p = 0,40 m, d = 0,55 m, direção X, salvo
+      indicação. m em kN·m/m; v em kN/m; "hoje" é o núcleo da v23.
+        caso  Mx   My     fração   q0; kx; ky                   m        hoje    v        hoje
+        A     0    300    1,0000   166,667; 66,667; 0           200,922  200,92  181,250  125,00
+        B     0    750    0,7500   148,148; 197,531; 0          303,226  291,06  277,778  125,00
+        C     0    1000   0,5000   0; 444,444; 0                400,593  341,13  375,000  125,00
+        C'    0   −1000   0,5000   0; −444,444; 0               400,593  341,13  375,000  125,00
+        D     0    1000   0,5000   0; 444,444; 0   (a_p 1,20,
+                                                    d 0,45)     216,000  175,50  255,000  75,00
+        D2    0    1250   0,2500   −1333,33; 1777,78; 0         525,000  391,20  500,000  125,00
+        E     300  600    0,7706   144,105; 165,010; 191,633    432,427  387,76  391,030  125,00
+        Z     0    1500   sem equilíbrio: recusa, nunca zero
+      Balanços diferentes, para a função de um lado (pilar com o centro em
+      x = −0,60 m; balanços 1,90 m em +x e 0,70 m em −x; My já no centro da base):
+        F     My −750    m = 50,070 em +x e 97,597 em −x    v = 35,556 e 64,444
+        G     My −450    m = 144,400 em +x e 71,867 em −x   v = 113,625 e 46,375
+      Em G governa o balanço comprido, que é o lado MENOS comprimido.
+      Bielas, z = 0,55 m; T em kN:
+        A  836,364 (hoje 836,34)     B  1252,525 (hoje 1204,50)
+        C  1636,364 (hoje 1409,03)   E  1118,425 (hoje 1081,78)
+        B: R = 888,889 e 111,111, soma 1000.
+      Tensão no solo, com N total de serviço:
+        B  444,444, igual a hoje      E  583,25 (Meyerhof 396,83); fração 0,7706
+        2 × 2 m, N 400, Mx = My = 72: σ_máx 208,04 (hoje 148,72); fração 0,9972.
+        Com σ_adm = 150 e limite de 180, passa hoje e deve reprovar.
+      Molas: 2,20 × 3,30 × 1,05 m, N 3247, My 912, b_p 0,30, "elastico": M_d em Y
+        = 1.954,9 kN·m, com modelo_do_momento "rigido"; hoje 1.128,6.
+    propriedades:
+      - "Girar o caso 90° troca X por Y; trocar o sinal de Mx ou My não muda m, v, T nem σ_máx com pilar no centro."
+      - "Base toda comprimida: momento, campo e bielas idênticos aos da v23."
+      - "Momento novo >= momento da v23, em todo caso com plano equilibrado."
+      - "Carga centrada: V_Sd e σ_máx idênticos aos da v23."
+    testes_antigos: >-
+      Atualizar os que fixam os números errados, em especial o que mede o defeito
+      em tests/test_conformidade_solo_blocos.py. O a5 lista cada um no relatório,
+      com o valor antigo, o novo e a causa.
 
 requisitos_para_a3:
   - id: REQ-UI-SIGMA-01-rotulo-de-ELU
@@ -9973,10 +10342,10 @@ requisitos_para_a3:
       Enquanto nenhuma delas ocorrer, o estado correto é o atual e a tela é a
       única superfície da feature. Registrado também em kb/pendencias.md.
     forma_curta_nos_blocos: >-
-      v22. No desenho "Blocos em 3D", o texto `linha_fixa` de REQ-UI-BLOCOS-02
+      v24. Na página "Solo em blocos", o texto `linha_fixa` de REQ-UI-BLOCOS-02
       fica sempre à vista e cumpre este requisito, porque diz por extenso que o
       valor é informativo, não normativo e de solo homogêneo; o texto completo
-      fica em "Sobre o cálculo". No desenho "Perfil em corte" nada muda: valem
+      fica em "Tabela e explicação". Na página "Perfil do solo" nada muda: valem
       os textos completos, quando o espraiamento por camada está ligado.
   - id: REQ-UI-02-aviso-de-homogeneidade
     texto: >-
@@ -9986,10 +10355,10 @@ requisitos_para_a3:
       exibidas com suas propriedades reais; o campo de tensões é calculado em
       meio homogêneo e NÃO representa o contraste de rigidez entre camadas."
     forma_curta_nos_blocos: >-
-      v22. No desenho "Blocos em 3D", o texto `linha_fixa` de REQ-UI-BLOCOS-02
+      v24. Na página "Solo em blocos", o texto `linha_fixa` de REQ-UI-BLOCOS-02
       fica sempre à vista e cumpre este requisito, porque diz por extenso que o
       valor é informativo, não normativo e de solo homogêneo; o texto completo
-      fica em "Sobre o cálculo". No desenho "Perfil em corte" nada muda: valem
+      fica em "Tabela e explicação". Na página "Perfil do solo" nada muda: valem
       os textos completos, quando o espraiamento por camada está ligado.
   - id: REQ-UI-03-sem-lastro
     texto: >-
@@ -10989,18 +11358,18 @@ requisitos_para_a3:
   # v18 — solo em blocos no modelo 3D
   # ---------------------------------------------------------------------------
   - id: REQ-UI-BLOCOS-01-o-que-a-tela-mostra
-    versao_do_texto: 23
+    versao_do_texto: 24
     prioridade: ALTA
     texto: >-
-      Página "Tensões no solo", em Desenhos, no lugar de "Solo em blocos" e de
-      "Perfil do solo", separada do Modelo 3D (v22). A primeira escolha é
-      "Desenho": "Blocos em 3D" ou "Perfil em corte". Cada desenho mostra só as
-      suas opções. "Perfil em corte" é a tela atual do perfil, com o que ela já
-      escreve, mais o texto `perfil_em_corte` sempre à vista. O cálculo dos
-      blocos só roda ao abrir o desenho deles, e de novo quando a sapata ou a
-      profundidade muda com ele aberto. Nos blocos: escolher a combinação de
+      v24. Duas páginas do módulo "Geotecnia" (REQ-UI-GEOTECNIA-01), no lugar de
+      "Tensões no solo" em Desenhos: "Solo em blocos" e "Perfil do solo". Acaba a
+      escolha "Desenho". "Perfil do solo" é a tela atual do perfil, com o que ela já
+      escreve, mais o texto `perfil_em_corte` sempre à vista. O cálculo dos blocos
+      só roda com a página deles aberta, e de novo quando a sapata ou a
+      profundidade muda com ela aberta. Nos blocos: escolher a combinação de
       serviço ou "Envoltória", e a cor: "Acréscimo Δσz", "Antes da obra σ'v0" ou
-      "Depois da obra σ'v". Sem perfil, só a primeira fica disponível.
+      "Depois da obra σ'v".
+      Sem perfil, só a primeira fica disponível.
       Profundidade: 2B, 3B ou 4B. Ao tocar num bloco: limites, camada, Δσz, σ'v0,
       σ'v e, sob a base, o afundamento em mm seguido de "só desenho". Tabela por
       camada: Camada; Profundidade do topo; σ'v0; Maior Δσz; σ'v; Onde (x; y);
@@ -11010,6 +11379,10 @@ requisitos_para_a3:
     caixa_deformacao: >-
       v23. A caixa "Deformação" fica desligada quando marcá-la não muda o desenho:
       bulbo ou tronco desenhado, envoltória, sem malha ou sem dados de deformação.
+    opcoes_a_vista: >-
+      v24. Na coluna de opções ficam a combinação, a cor e o espalhamento. Em "Mais
+      opções", fechado ao abrir: profundidade, "Cotas", "Deformação", vista e
+      "Combinações na animação".
     a_vista_e_num_clique: |
       v22. SEMPRE À VISTA, nunca atrás de um clique:
         - `linha_fixa`;
@@ -11024,9 +11397,9 @@ requisitos_para_a3:
         `deformacao_curta`. Se os avisos não couberem, a área deles rola; não
         trocar por contador nem por ícone.
       NUM CLIQUE, fechados ao abrir:
-        "Tabela por camada" ... a tabela e topo_da_camada;
-        "Sobre o cálculo" ..... os textos de `sobre`, `notas` da combinação e
-                                avisos_deformacao.
+        "Tabela e explicação" (v24), um botão que abre os dois juntos: a tabela
+        por camada com topo_da_camada e, abaixo, os textos de `sobre`, `notas` da
+        combinação e avisos_deformacao.
     escala_de_cores: |
       v19. O fim da escala sai do CENTRO dos blocos, nunca do topo das camadas,
       e só das combinações com pelo menos 2/3 da base comprimida
@@ -11057,15 +11430,15 @@ requisitos_para_a3:
       "segurança" junto dos blocos; razão com a tensão admissível; σ_adm na mesma
       tabela ou legenda; usar "Verificação das tensões" como título.
   - id: REQ-UI-BLOCOS-02-textos
-    versao_do_texto: 23
+    versao_do_texto: 24
     prioridade: ALTA
     texto: "Textos exatos. O que fica à vista e o que abre num clique: REQ-UI-BLOCOS-01."
     textos:
-      titulo: "Tensões no solo"
-      desenho_blocos: "Blocos em 3D"
-      desenho_perfil: "Perfil em corte"
-      abre_tabela: "Tabela por camada"
-      abre_sobre: "Sobre o cálculo"
+      titulo: "Solo em blocos"
+      titulo_perfil: "Perfil do solo"
+      mais_opcoes: "Mais opções"
+      abre_explicacao: "Tabela e explicação"
+      toque: "Toque num bloco para ler as tensões dele."
       grandeza_dsigma: "Acréscimo Δσz"
       grandeza_sigma_v0: "Antes da obra σ'v0"
       grandeza_sigma_v: "Depois da obra σ'v"
@@ -11081,7 +11454,7 @@ requisitos_para_a3:
       envoltoria_em_calculo: "Calculando: {feitas} de {total} combinações."
       combinacao_recusada: "{combinação}: {motivo}. Sem tensões para mostrar."
       topo_da_camada: "Maior acréscimo no topo da camada."
-      perfil_em_corte: "Pressão média de serviço, sem excentricidade. Para ver cada combinação, use os blocos."
+      perfil_em_corte: "Pressão média de serviço, sem excentricidade. Para ver cada combinação, abra Solo em blocos."
       resultado: "{combinação}"
       indo_para: "Indo para {combinação}"
       espalhamento_titulo: "Espalhamento da carga: {combinação}"
@@ -11124,7 +11497,7 @@ requisitos_para_a3:
       deformacao_fora_da_base: "Fora da sapata, o solo costuma afundar mais do que o desenho mostra."
       sapata_no_desenho: "A sapata desce pelo plano médio do solo sob ela."
     sobre: |
-      Ordem em "Sobre o cálculo", um parágrafo por linha:
+      Ordem da explicação, abaixo da tabela, um parágrafo por linha:
         1. aviso_das_tensoes  2. aviso_do_metodo  3. alivio
         4. explica_carga_liquida, explica_tronco, explica_bulbo e
            explica_descida, só na cor Δσz e com combinação escolhida
@@ -11139,6 +11512,8 @@ requisitos_para_a3:
     nota: >-
       `escolha_combinacao` ocupa a linha do espalhamento quando a envoltória está na
       tela e a animação escolhida é "Espalhamento da carga" (v23).
+      `toque` (v24) ocupa a linha do espalhamento quando ela está vazia e não há
+      animação em andamento nem bloco tocado. A leitura do bloco tem lugar próprio.
       `cinza` aparece só na cor Δσz e quando algum bloco mostrado é negativo.
       `acima_da_escala`: quando a combinação, ou a envoltória, tem bloco acima da
       escala na grandeza mostrada, com {m} nessa grandeza. Nenhum dos dois na
@@ -11150,14 +11525,15 @@ requisitos_para_a3:
       de EnvoltoriaBlocos.descoladas. A v22 retira o texto "Transição, só desenho"
       e "Em cinza, o solo fica com menos tensão que antes da obra."
   - id: REQ-UI-BLOCOS-03-animacao
-    versao_do_texto: 23
+    versao_do_texto: 24
     prioridade: ALTA
     texto: >-
       Começa parada. Escolha "Animar": "Combinações" ou "Espalhamento da carga".
       Um botão só, que alterna "Reproduzir" e "Pausar", e uma barra de andamento.
-      Os quatro controles ficam juntos, numa faixa sob o desenho (v23).
-      As combinações que entram ficam num menu, "Combinações na animação", todas
-      as válidas marcadas.
+      Os três controles, botão, "Animar" e andamento, ficam juntos, numa faixa sob o
+      desenho (v24).
+      As combinações que entram ficam em "Combinações na animação", dentro de "Mais
+      opções" (v24), todas as válidas marcadas.
       COMBINAÇÕES: carrega a primeira de 0 a 1, para, passa para a seguinte, para.
       Cada quadro vem de quadro(de, para, t). Com `resultado` False: escrever
       `indo_para` no lugar do nome e não mostrar número de bloco nem de camada;
@@ -11191,9 +11567,10 @@ requisitos_para_a3:
       como "Boussinesq, integrado para pressão linear", sem item de norma.
 
   - id: REQ-UI-BLOCOS-05-espalhamento-da-carga
-    versao_do_texto: 23
+    versao_do_texto: 24
     prioridade: ALTA
     parado: >-
+      v24: com "Nenhum", a linha do espalhamento mostra `toque`.
       Escolha "Espalhamento da carga": "Nenhum" (padrão), "Bulbo" ou "Tronco
       2V:1H". Só na cor Δσz e com combinação escolhida; na envoltória e nas outras
       cores a escolha fica desligada. Bulbo: as isobaras dos dois planos do corte,
@@ -11236,6 +11613,111 @@ requisitos_para_a3:
       linha de cota fica. v23: antes de omitir, o texto pode sair em duas linhas ou
       girado, sem mudar as palavras nem perder "trecho de"; em tela estreita podem
       ficar só as linhas. As cotas não mudam durante a animação.
+
+  # ---------------------------------------------------------------------------
+  # v24 — módulo Geotecnia, elementos finitos, modelos de pressão e correções
+  # ---------------------------------------------------------------------------
+  - id: REQ-UI-GEOTECNIA-01-modulo-e-paginas
+    prioridade: ALTA
+    texto: >-
+      Módulo "Geotecnia", com uma página por modelo: "Perfil do solo", "Solo em
+      blocos", "Elementos finitos", "Placa rígida", "Molas de Winkler" e "Grelha".
+      As páginas só mostram; nenhuma muda o cálculo nem a opção escolhida pelo
+      projetista. Cálculo próprio de página (blocos e elementos finitos) roda só
+      com ela aberta. Se algum dado mudou depois do último cálculo, nenhuma página
+      mostra o resultado antigo como se fosse o atual.
+  - id: REQ-UI-MEF-01-elementos-finitos
+    prioridade: ALTA
+    texto: >-
+      Só mostra solo_mef, que continua PENDENTE_HUMANO; nada em calc_core muda.
+      Entrada: analisar_solo(perfil, res.a, res.b, solo.hf,
+      res.recalques.q_liquido). Malha em corte, com a cor por Δσz, σ1 − σ3 do
+      acréscimo ou afundamento; ao lado, Δσz sob o centro da sapata pelos elementos
+      finitos e por Boussinesq, de conferir_com_boussinesq, nas profundidades dos
+      centros dos elementos.
+      O núcleo devolve a compressão NEGATIVA: a tela troca o sinal de Δσz e das duas
+      curvas, para compressão positiva como nos blocos. O afundamento já é positivo
+      para baixo.
+    so_o_motivo: |
+      sem_perfil ...... "Cadastre as camadas em Solo para ver os elementos finitos."
+      sem_recalque .... "Os elementos finitos usam a pressão da análise de recalques,
+                        que não foi feita nesta sapata."
+      sem_carga ....... "A pressão de serviço não passa do alívio da escavação: não há
+                        acréscimo para mostrar."   # q_liquido = 0
+      rocha_sem_modulo  "A rocha “{camada}” está sem módulo E_s. Informe um para ver
+                        os elementos finitos."
+        Rocha no domínio com modulo_deformabilidade_opcional() None. O núcleo a
+        trataria como solo de 15 MPa, mole demais para uma rocha.
+      vazio ........... "Os elementos finitos não puderam ser resolvidos: {motivo}"
+    textos: |
+      sempre à vista:
+        "Informativo e em conferência: não verifica o solo nem entra no
+        dimensionamento."
+        sem_modulo, se houver: "Sem módulo E_s: {camadas}. Entraram com 15 MPa, valor
+        arbitrário."
+      na página, nesta ordem, podendo rolar:
+        "Pressão líquida de {q} kPa, a mesma da análise de recalques. Afundamento no
+        centro, só neste modelo: {w} mm."
+        "A sapata vira um círculo de mesma área, com raio de {R} m e pressão igual em
+        toda a base: não mostra a excentricidade."
+        "Cada camada entra só com o seu módulo E_s, sem adensamento. A diferença entre
+        as curvas vem quase toda das camadas e do fundo fixo, a {z} m da base."
+      Os outros `alertas` da malha, como vêm do núcleo.
+    motivo_dos_textos: >-
+      sem_modulo substitui o alerta do núcleo, que só cita a PRIMEIRA camada sem
+      módulo. "Quase toda" porque, em solo homogêneo e fundo longe, as curvas ainda
+      diferem até 1,3 % de q (ν <= 0,45), por causa da malha. Com ν = 0,49 chegam a
+      6,5 %. O afundamento não inclui argila com Cc e não é o recalque do cálculo.
+    aceite: >-
+      2 × 2 m, uma camada de 40 m, E_s = 30 MPa, ν = 0,30, base a 1,50 m, q = 100:
+      raio 1,128 m; fundo a 9,03 m; afundamento 6,24 mm; Δσz a 1 m, 70,9 e 70,8 kPa;
+      a 2 m, 34,0 e 33,9. Com 2 m de E_s = 60 sobre E_s = 10 MPa: a 2 m, 17,9 e 33,9.
+    proibido: >-
+      "passa", "atende", "aprovado"; σ_adm; limite de recalque ao lado do
+      afundamento; enviar ao memorial.
+  - id: REQ-UI-REACAO-01-placa-molas-e-grelha
+    prioridade: ALTA
+    texto: >-
+      Três páginas com a pressão na base por modelo, cada uma com o texto de uso
+      logo abaixo do título. A pressão é de combinação ÚLTIMA. Sempre à vista:
+      "{combinação}, combinação última: não comparar com a tensão admissível."
+    texto_de_uso: |
+      Placa rígida: "Em uso no cálculo, em todas as combinações últimas."
+      Molas de Winkler, com modelo_reacao "elastico" ou "envoltoria", e Grelha, com
+      "grelha" ou "envoltoria", se ArmaduraDirecao.modelo é "flexao" em alguma
+      direção:
+        "Em uso na flexão, junto com a placa rígida: vale o maior momento."
+      nos outros casos: "Só para comparar. O cálculo não usa este modelo."
+      Se ArmaduraDirecao.modelo é "bielas" nas duas direções, as três páginas
+      acrescentam: "A armadura desta sapata vem das bielas, com a pressão da placa
+      rígida."
+      Molas ou grelha com pressão negativa: "Em parte da base as molas puxam a
+      sapata, o que o solo não faz. Ali o modelo não vale."
+      Placa rígida com a base levantada: o alerta de REQ-BASE-02.
+      Modelo não resolvido: só o motivo.
+    ordem_de_entrega: "Os textos de uso valem depois de REQ-BASE-06. Antes disso, com \"elastico\" ou \"grelha\", o núcleo ainda troca o momento pelo do modelo."
+  - id: REQ-UI-BASE-01-textos-das-correcoes
+    prioridade: ALTA
+    texto: |
+      Junto com a implementação de REQ-BASE e REQ-RECALQUE, na tela e no memorial.
+      Flexão com "elastico", "grelha" ou "envoltoria", por direção, lendo
+      Md_linear, Md_modelo e modelo_do_momento:
+        governa o linear: "Direção {d}: a pressão linear dá {M_lin} kN·m e o modelo
+          {nome}, {M_mod}. Foi adotado o maior: o modelo não reduz a armadura."
+        governa o modelo: "Direção {d}: o modelo {nome} dá {M_mod} kN·m, mais que os
+          {M_lin} da pressão linear. Foi adotado o maior."
+        e uma vez: "O modelo {nome} foi resolvido só na combinação {comb}."
+      Com a armadura vinda das bielas, esses momentos levam "só comparação".
+      Retirar: o aviso de que as molas podem dar momento menor, contra a segurança;
+      a nota de que o M_d vem das molas; e, no aviso sobre o efeito do momento, a
+      parte de V_Sd. A parte de τ_Sd no contorno C continua verdadeira e fica.
+      Molas, momento na face "pela linear": acrescentar "média na largura".
+      Recalque, uma linha por parcela não nula, com os nomes: "Imediato, até 2B",
+      "Complemento elástico", "Adensamento, até 2B", "Adensamento abaixo de 2B" e
+      "Secundário". A soma escrita tem de fechar com o total. Abaixo dela:
+        "Recalque no centro da base, como carga flexível. A sapata rígida recalca
+        cerca de 20 % menos em solo elástico."
+        "Fórmula elástica não normativa; E_s é o módulo de Young do solo."
 
 # =============================================================================
 # escopo_amplo_em_conferencia — módulos portados de calc_core/sapata_isolada/

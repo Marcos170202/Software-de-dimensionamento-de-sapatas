@@ -2412,7 +2412,22 @@ face, contra o valor exato, em uma direção: com 75 % da base comprimida, de 3,
 a 5,8 % conforme a_p/a vai de 0 a 0,8; com 50 %, de 12,5 % a 23,2 %. Com pilar
 usual (a_p/a até 0,4), de 13 % a 19 %. As bielas não foram medidas.
 
-Corrigir exige autorização própria e nova rodada de a6 e a7.
+**Ruleset v24 (2026-12-30).** Os itens 1, 2 e 5 têm regra de correção (REQ-BASE-01
+a 07). O item 5 é o mais grave: com a base toda comprimida, o cortante certo é de
+1,00 a 1,99 vez o de hoje; com a base levantada, até 4,5 vezes. As bielas foram
+medidas: T baixo em até 8 % com mais de 2/3 da base comprimida e em até 23 % com
+menos da metade. Achado novo: em flexão oblíqua, fora do núcleo central, σ_máx de
+Meyerhof fica em 0,71 a 0,75 do pico (REQ-BASE-04). Falta implementar, e depois
+nova rodada de a6 e a7.
+
+**Continuam em aberto.** Os itens 3 e 4, e mais três, só relatados:
+6. Na flexão oblíqua a área comprimida é a de Meyerhof, bem menor que a real.
+   **Pergunta ao engenheiro:** usar a área real de contato, como diz a NBR 6122,
+   7.6.2, ou manter o critério mais severo? **Hoje:** o mais severo. **Se errada:**
+   a área real aceita bases que levantam mais, e a sapata excêntrica depende disso.
+7. Com o contorno C' dentro da base, o cisalhamento como laje não é verificado.
+8. O alívio da punção em C' usa N/(a·b), mesmo com a base levantada; e τ_Sd no
+   contorno C não inclui o momento (a interface avisa deste).
 
 ---
 
@@ -2439,6 +2454,14 @@ o recalque em cerca de 10 % e compensa parte. A razão depende de ν: 0,80; 0,71
 0,61 com ν = 0 e 1,06; 0,95; 0,81 com ν = 0,5. O I_w da quadrada rígida no
 núcleo é 0,82 (`recalques.py:33`); a Tab. 3.1 do livro de Cintra et al., p. 66,
 dá 0,99. A conferir pelo engenheiro.
+**Ruleset v24 (2026-12-30).** REQ-RECALQUE-01 soma um complemento que leva o centro
+ao valor elástico exato em solo homogêneo, com erro de até 0,1 %, e nunca reduz o
+total de hoje. Com ν = 0,30, sobe 15 %, 28 % e 50 % para L/B = 1, 2 e 4. O
+adensamento passa a ir até Δσz = 10 % de q. I_w rígido da quadrada, resolvido
+numericamente pelo a2: 0,868; nem 0,82 nem 0,99. Serve só à comparação.
+**Pergunta que resta.** O recalque comparado com o limite deve ser o do centro
+flexível ou o da sapata rígida, de 17 a 23 % menor? **Adotado até a resposta:** o
+do centro, conservador. **Se errada:** sapatas reprovadas por recalque sem precisar.
 
 ## V39 — Alívio da escavação com pressão não uniforme — decisão humana
 
@@ -2487,3 +2510,205 @@ seções sorteadas.
 **Se errada.** Nas demais, a direção menos carregada sairia com até 34 % menos
 armadura que a segunda metade da frase pede. Não afeta o equilíbrio nem a
 NBR 6118, e só ocorre com carga excêntrica e o método CEB-70 escolhido.
+
+---
+
+# RODADA 2026-12-30, terceira parte — sapata excêntrica: pilar na divisa e no canto (a1)
+
+O acervo traz a pressão no solo (Bastos, 1.11), a punção de pilar de borda e de
+canto em laje (NBR 6118, 19.5.2.3 e 19.5.2.4) e as regras gerais de carga
+excêntrica e de divisa (NBR 6122, 7.6.2 e 7.7.2). Não traz flexão, altura,
+armadura, estabilidade, pilar de canto em sapata nem exemplo resolvido.
+
+## Eixos e sinais de cada fonte
+
+Programa (`acoes.py`): `a` em x, `b` em y; My > 0 leva a pressão para +x; Mx > 0
+leva para +y. Com o eixo do pilar em (x_p, y_p) a partir do centro da base, N sem
+momento próprio dá na base My = N·x_p e Mx = N·y_p. A coluna final supõe a divisa
+em −x (x_p < 0). Com a divisa em −y, trocar x por y e My por Mx.
+
+| fonte | perpendicular à divisa | paralelo à divisa | desenho | p_máx | no programa, divisa em −x |
+|---|---|---|---|---|---|
+| Bastos 1.11, Figs. 1.132 a 1.136 | **B**, b_p | **A** | divisa e N à esquerda | na divisa | B→a, b_p→ap, A→b; My < 0 |
+| Bastos 1.10, Figs. 1.119 e 1.124 | **B1**, b_p1 | **A1**, a_p1, b_w | divisa à esquerda | uniforme, a viga centra | B1→a, A1→b |
+| Bastos 1.6.7, Fig. 1.71 | **A** | não mostrado | divisa e N à esquerda | na divisa | A→a; My < 0 |
+| Bastos 1.12 e Exemplo 9 | **A**, a_p1 (x da fonte) | **B**, b_p1 (y da fonte) | divisa à esquerda | uniforme | A→a, B→b |
+| Bastos Fig. 1.138 | sem letra | sem letra | H para o interior no topo, para a divisa na base | na divisa ou uniforme | Hx > 0 e My > 0 no topo da sapata |
+| NBR 6118, Fig. 19.3 | **C1**; M_Sd no plano perpendicular | **C2**; M_Sd2 | borda livre à esquerda | não trata | C1→ap, C2→bp, M_Sd→My, M_Sd2→Mx |
+| NBR 6118, Fig. 19.4 (canto) | C1 da borda adotada | C2 da borda adotada | bordas à esquerda e em cima | não trata | C1 e C2 trocam a cada borda |
+| NBR 6122 | sem eixos | sem eixos | — | — | — |
+| Cintra, Fig. 2.11 | B horizontal (sem divisa) | L vertical | carga à direita e acima | não mostra | B→a, L→b; ex > 0, ey > 0 |
+
+Bastos 1.6.7 sem divisa: M_A e H_A → My e Hx; M_B e H_B → Mx e Hy. **No Exemplo 4
+os nomes são os contrários dos do programa:** o Mx do autor (280 kN·m) dá
+excentricidade em x e é o My do programa.
+
+Três armadilhas: (1) A é paralelo à divisa em 1.10 e 1.11 e perpendicular em 1.6.7
+e 1.12; (2) "momento no plano perpendicular à borda" é o momento em torno do eixo
+paralelo à borda; (3) todas as figuras põem a divisa em −x, então o código precisa
+de teste com a divisa nos quatro lados.
+
+## V43 — Quem resiste ao momento N·e — decisão humana, PRIORIDADE ALTA (decide o modelo)
+
+**Pergunta.** O solo sozinho, a estrutura ou uma parte cada um?
+**Fonte.** Bastos dá os dois modelos no mesmo item. As eqs. 1.79 a 1.81 deixam tudo
+com o solo. A última frase diz: "A estrutura deve oferecer uma reação horizontal,
+para equilibrar a excentricidade do pilar/sapata", e a Figura 1.138 afasta a
+resultante do solo do eixo do pilar. Não há critério de repartição.
+**Efeito.** Com tudo no solo, a base trabalha em 1,5·b_p + 3f. Com tudo na
+estrutura, a pressão é uniforme, mas o pilar recebe N·e na base e a sapata
+transmite H = N·e/l ao solo e ao nível superior.
+**Opções.** (a) só o solo; (b) o engenheiro informa Mx, My, Hx e Hy na base do
+pilar, já com a reação da estrutura; (c) o programa calcula H com l informado. A
+(b) não exige hipótese nova.
+**Se errada.** Contar com a estrutura sem que ela tenha sido calculada para isso
+esconde um momento da ordem de N·e no pilar: lado INSEGURO.
+
+## V44 — Teto da pressão na borda: 1,0, 1,2 ou 1,3 — decisão humana, PRIORIDADE ALTA (lado INSEGURO)
+
+| origem | teto | quando |
+|---|---|---|
+| NBR 6122, 7.6.2 | σ_adm (atender à Seção 6) | sempre |
+| NBR 6122, 6.3.2 | até +15 % (30 % em casos listados) | vento como variável principal e FSg ≥ 1,6 |
+| código, `coef_sigma_max_excentrico` | 1,2·σ_adm | só com a base parcialmente comprimida |
+| Bastos, 1.79 a 1.81 e Exemplo 4 | 1,3·P_adm | sempre que há excentricidade |
+
+O 1,3 aparece sem justificativa nem citação; não serve de respaldo ao 1,2, que o
+ruleset já aponta como constante sem fonte. **Pergunta.** Usar 1,0 na sapata
+excêntrica, somando só a majoração de vento quando couber?
+**Se errada.** Na divisa a excentricidade é permanente, e qualquer majoração vale o
+tempo todo, do lado do vizinho.
+
+## V45 — N das eqs. 1.79 a 1.81: com ou sem peso próprio — decisão do a2
+
+A fonte não diz. B = 1,5·b_p só equivale a e = B/6 se e for a da carga do pilar,
+sem peso. No Exemplo 4 o autor compara 1,1·N com 1,3·P_adm, mas mantém e = M/N sem o
+peso. **Hoje** o código soma o peso centrado e recalcula e, que é o equilíbrio
+exato. Com G = 0,1·N o limite sem tração vai de 1,50 a 1,58·b_p.
+**Pergunta.** Manter o equilíbrio exato e usar 1.79 a 1.81 só como conferência com
+G = 0?
+
+## V46 — A geometria limita B: o que fazer quando não cabe — decisão humana, PRIORIDADE ALTA
+
+Solo resistindo a tudo, pilar a uma folga f da divisa, sem peso próprio (deduzido):
+
+| condição | limite | b_p = 30, f = 2,5 cm | b_p = 60, f = 2,5 cm |
+|---|---|---|---|
+| sem tração (Bastos) | 1,5·b_p + 3f | 52,5 cm | 97,5 cm |
+| 2/3 comprimida (NBR 6122, característico) | 2,25·b_p + 4,5f | 78,8 cm | 146,3 cm |
+| 1/2 comprimida (NBR 6122, cálculo) | 3·b_p + 6f | 105 cm | 195 cm |
+
+1. Passado o primeiro limite, aumentar B **não** reduz p_máx: só o lado paralelo à
+   divisa ajuda. O laço de `_dimensionar_planta`, que cresce na direção da maior
+   excentricidade relativa, cresceria justamente em B, sem resolver.
+2. Com b_p = 30 cm, o limite sem tração fica abaixo dos 60 cm de 7.7.1.
+3. A ≤ 2B limita a área. Acima disso a fonte sugere viga associada, sem dimensioná-la.
+**Perguntas.** A folga f é dado do usuário? (A fonte usa 2,5 ou 3,0 cm.) B ≤ 1,5·b_p
+e A ≤ 2B são limite ou aviso? Se não couber, recusar e indicar viga alavanca?
+
+## V47 — Punção junto à divisa — decisão humana, PRIORIDADE ALTA
+
+19.5.2.3 e 19.5.2.4 foram escritos para laje. Falta decidir, na sapata:
+
+1. **Quando o pilar é "de borda".** A Figura 19.3 o desenha encostado. Com folga f, ou
+   pilar deslocado longe da borda, a norma cala.
+2. **Contorno que não cabe.** Bastos usa a* < 2d com resistência × 2d/a*, regra que não
+   está na NBR 6118. O código, quando 2d não cabe, passa para cisalhamento de laje.
+3. **e\*, W_p1 e W_p2.** A norma os define em palavras. As formas fechadas em
+   `formulas.yaml` são dedução do a1, conferida por integração; o a2 deve rederivá-las.
+4. **Sinal de M_Sd.** Lido aqui como positivo quando a resultante do solo está do lado
+   interno do pilar. Se o solo resiste a tudo (V43-a), M_Sd na base do pilar é zero e
+   M_Sd1 também. Sentido contrário: a norma corta em zero.
+5. **K2 usa C2/(2·C1)**, que sai da Tabela 19.2 (abaixo de 0,5) sempre que C2 < C1.
+6. **Canto.** A Figura 19.4 cota só um dos dois trechos retos de u*.
+7. **Compressão diagonal em C.** Os 20 % a mais de 19.5.3.1 são só para pilar interno.
+   Não está dito se u0 conta a face encostada na divisa.
+8. **Orientação hoje.** `c1_c2` devolve (maior, menor) para qualquer direção do momento.
+   No pilar de borda C1 tem de ser o lado perpendicular à borda, não o maior.
+
+No Exemplo 9, limitar os trechos retos como manda a Figura 19.3 daria τ_Sd 10 % maior
+que a da fonte, ainda sem momento.
+**Hoje** nada disso existe. **Se errada.** Usar a fórmula de pilar interno na divisa
+conta um perímetro que não existe: lado INSEGURO.
+
+## V48 — Rigidez com balanço de um lado só — decisão humana, PRIORIDADE ALTA (lado INSEGURO)
+
+**Fonte.** NBR 6118, 22.6.1: "h ≥ (a – ap)/3", sem tratar pilar fora do centro.
+Bastos, Exemplo 9: "No caso de sapata isolada simétrica, tem-se que A – ap = 2cA [...]
+h ≥ 2 ∙ 162,5/3", com o maior balanço.
+**Impacto.** Na divisa, a − ap é o balanço inteiro. A leitura literal aceita metade da
+altura que a do autor exige, e dispensa a punção de uma sapata com balanço de até 3h.
+**Pergunta.** Adotar h ≥ 2·c_maior/3 em cada direção? Com pilar centrado dá o mesmo.
+**Atenção.** Também pressupõem balanços iguais: `_verificar_cisalhamento`, a condição
+"cabe" da punção, os dois métodos de `momentos_bastos.py` e `rigidez.py`.
+
+## V49 — Flexão da sapata excêntrica: nenhuma fonte dá o método — decisão humana, PRIORIDADE ALTA
+
+**Fonte.** Bastos, 1.6 (p. 12), restringe CEB-70, bielas e áreas de influência a sapatas
+"com o centro de gravidade da sapata coincidente com o centro de gravidade do pilar".
+
+- **Perpendicular à divisa.** Um balanço só, pressão variável, máxima do lado do pilar.
+  1.6.5.1 define S1 a 0,15·a_p da face e integra até "a extremidade da sapata mais próxima
+  de S1". Usar S1 no balanço único é extensão nossa.
+- **Paralela à divisa.** Dois balanços iguais, mas a pressão varia ao longo da LARGURA.
+  A norma quer armadura uniforme (22.6.4.1.1, sapata rígida); Bastos, na sapata associada,
+  concentra numa faixa f + a_p1 + 0,5d; na sapata com viga, distribui por igual.
+- **Limites do CEB-70.** c ≥ h/2 falha no lado da divisa, onde o balanço é f. A fonte
+  chama isso de bloco e recusa o método; ela não previu balanço nulo.
+- **Retângulos e trapézios (1.6.8):** "para sapata com carga centrada". Sem extensão.
+**Pergunta.** Só o momento na face do pilar, integrando o diagrama real de cada lado, e
+recusar os métodos do Bastos até decisão?
+
+## V50 — Bielas e tirantes com pilar excêntrico — decisão humana
+
+As expressões do acervo (Bastos, eqs. 1.32 e 1.33: T = P(A − a_p)/(8d)) estão sob o mesmo
+domínio de pilar centrado. Não há versão para a divisa. **Pergunta.** Recusar o método nesse caso?
+
+## V51 — Detalhamento e ancoragem na face da divisa — decisão humana
+
+22.6.4.1.1 pede barras de face a face com gancho nas duas pontas. Na direção perpendicular
+à divisa, o momento máximo fica na face interna do pilar e a barra só tem f + b_p menos o
+cobrimento para ancorar do lado da divisa. O acervo não trata disso.
+A pressão de contato perde o ganho por confinamento: em 21.2.1, A_c1 tem de ter o mesmo
+centro de gravidade de A_c0, e na divisa A_c1 = A_c0.
+**Pergunta.** Verificar a ancoragem do lado da divisa e bloquear o ganho de 21.2.1?
+
+## V52 — Tombamento e deslizamento — decisão humana
+
+1. N é estabilizante e, pela excentricidade, também gera momento. 6.2.1.1.2 dá γ_m = 1,2
+   para a parcela favorável do peso e γ_f = 1,4 para o esforço atuante, sem dizer como
+   tratar a mesma carga nos dois papéis.
+2. Se a estrutura toma N·e (V43), H na base entra no deslizamento.
+3. O empuxo passivo só vale "desde que se assegure que o solo não possa ser removido"
+   (7.6.3). Do lado do vizinho, o usuário não pode assegurar isso.
+
+## V53 — Profundidade mínima de 1,5 m na divisa — decisão do a2
+
+7.7.2 traz duas exceções: fundação sobre rocha; e obras cujas sapatas tenham, "em sua
+maioria, dimensões inferiores a 1,0 m", sem valor reduzido. O programa não sabe se a face
+está na divisa nem conhece as outras sapatas da obra.
+**Pergunta.** Pedir o dado "face na divisa" e reprovar abaixo de 1,5 m, com a exceção
+declarada pelo engenheiro? Vale a mesma regra para pilar excêntrico longe da divisa? (O
+texto só fala de divisa.)
+
+## V54 — Pilar no canto de duas divisas — decisão humana, PRIORIDADE ALTA
+
+Nenhuma fonte trata a sapata; só a punção em laje (19.5.2.4). Deduzido: sem folga nem peso
+próprio, ex/a + ey/b ≤ 1/6 vira a_p/a + b_p/b ≥ 5/3. Com a mesma razão nas duas direções,
+a ≤ 1,2·a_p. Sem ajuda da estrutura, a base quase sempre descola.
+Nesse caso o código usa a área efetiva de Meyerhof, que o Cintra admite só "nos cálculos de
+capacidade de carga" e que não dá a pressão máxima do diagrama linear.
+**Pergunta.** Aceitar canto só com os momentos da estrutura informados (V43-b) e o
+diagrama linear reequilibrado, ou deixar o canto fora da primeira entrega?
+
+## Correções a registros anteriores (sem alterar o registro antigo)
+
+- **Emenda 1 e 19.5.2.3.** O comentário do ruleset perto da linha 4351 diz que a Emenda
+  "ALTERA" o item. A Emenda (p. 13 e 14) inclui uma frase de abertura e faz "três ajustes
+  de formatação". O conteúdo é o de 2023. A Tabela 19.2 e 19.5.2.4 não mudam.
+- **"Item 1.13" do Bastos** (ruleset e `exemplos.yaml`): não existe. É 1.10.5, Exemplo 8,
+  passo 5.2. As páginas citadas estão certas.
+- **NBR 6118, 19.5.2.7:** a página 167 é a PDF 185, não 184.
+- **NBR 6122, 7.6.2:** vai da página 23 à 24; os 2/3 e 50 % estão na 24.
+- **O PDF "(EMENTA)"** é o Projeto de Emenda de jun/2025, que se declara "NÃO TEM VALOR
+  NORMATIVO". Só vale o arquivo "(Emenda 1-2026)".

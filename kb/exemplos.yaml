@@ -1410,3 +1410,333 @@ exemplos:
     hash_de: sha256(enunciado_transcrito, utf-8)
     hash: sha256:5e4a399840d5e8e4e60a16601f9b064ed86300fd95b8ffce3d6e1e6a0ea9383a
     rodada: 2026-12-29 momentos fletores pelo modelo do Bastos (CEB-70 e áreas de influência)
+
+  # ===========================================================================
+  # RODADA 2026-12-30 — sapata excêntrica (pilar na divisa ou no canto).
+  # Nenhum exemplo do acervo resolve o caso inteiro. Os três abaixo cobrem
+  # pedaços e trazem viga alavanca ou sapata associada.
+  # ===========================================================================
+
+  - id: BASTOS-ex9-puncao-pilar-de-divisa-P1
+    norma: Bastos, P.S. - Sapatas de Fundacao (UNESP Bauru/SP, Estruturas de Concreto III, Out/2023,
+      119 p.)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - material didatico (notas de aula, Prof. Dr. Paulo
+      Sergio Bastos, UNESP Bauru/SP). NAO e texto normativo ABNT.
+    item: 1.12.5 Exemplo 9 - Sapata Associada, passo e2) Pilar retangular P1
+    pagina: PDF 107-108 (impressas 103-104); geometria nas PDF 102-103
+    clausula_ref: BASTOS-1.6.4-a-estrela-eq121-124
+    formulas_exercitadas:
+    - BASTOS-1.21-1.24-puncao-a-estrela
+    titulo: Punção junto ao pilar de divisa, único exemplo de pilar de borda do acervo
+    enunciado_transcrito: 'e2) Pilar retangular P1 (Figura 1.151). O momento fletor, que atua na
+      direção do lado B da sapata e na faixa relativa ao pilar P1, será desprezado. Tensão de cisalhamento
+      solicitante (τSd): τSd = FSd/(u* d) ; FSd = 1,4 . 900 = 1.260 kN. d = 79,8 cm. Conforme se
+      observa na Figura 1.151, o perímetro do contorno C’ é: u* = 32,5 + 32,5 + 45 + π . 82,5 =
+      369,2 cm. Tensão de cisalhamento atuante: τSd = 1,4 . 900/(369,2 . 79,8) = 0,0428 kN/cm2 =
+      0,428 MPa. [...] ρx = As/Ac = 53,55/(210 . 85) = 0,003. Na direção do lado B (dir. y) resultou
+      a armadura mínima e ρy = ρmín = 0,0015. [...] ρ = √(ρx ρy) = √(0,003 . 0,0015) = 0,00212.
+      τRd1 = 0,13 (1 + √(20/80)) ∛(100 . 0,00212 . 20) (2 . 80/82,5) = 0,612 MPa ≤ 3,94 MPa → ok!
+      τSd = 0,428 MPa < τRd1 = 0,612 MPa → ok! Não vai ocorrer punção na região do pilar P1.'
+    entradas:
+      pilar_perpendicular_a_divisa:
+        valor: 30
+        unidade: cm
+        nota: ap1
+      pilar_paralelo_a_divisa:
+        valor: 45
+        unidade: cm
+        nota: bp1
+      folga_f:
+        valor: 2.5
+        unidade: cm
+      N1_k:
+        valor: 900
+        unidade: kN
+      gamma_f:
+        valor: 1.4
+        unidade: adimensional
+      B:
+        valor: 210
+        unidade: cm
+        nota: lado PARALELO à divisa
+      A:
+        valor: 810
+        unidade: cm
+        nota: perpendicular à divisa; sapata associada a P2
+      h:
+        valor: 85
+        unidade: cm
+      d:
+        valor: 79.8
+        unidade: cm
+        nota: média; na resistência o autor usa 80
+      f_ck:
+        valor: 20
+        unidade: MPa
+      A_s_x:
+        valor: 53.55
+        unidade: cm2
+        nota: 17 phi 20, armadura SUPERIOR, perpendicular à divisa
+      rho_y:
+        valor: 0.0015
+        unidade: adimensional
+    saidas_esperadas:
+      a_estrela:
+        valor: 82.5
+        unidade: cm
+        conferencia_python: 82.5
+        nota: (B - bp1)/2; o contorno a 2d = 159,6 cm não cabe
+      u_estrela:
+        valor: 369.2
+        unidade: cm
+        conferencia_python: 369.18139
+      tau_Sd:
+        valor: 0.428
+        unidade: MPa
+        conferencia_python: 0.42769
+      rho:
+        valor: 0.00212
+        unidade: adimensional
+        conferencia_python: 0.00212
+      tau_Rd1:
+        valor: 0.612
+        unidade: MPa
+        conferencia_python: 0.6121
+    comparacoes_derivadas_NAO_da_fonte:
+      aviso: Calculado por este extrator para o a2.
+      u_com_trechos_retos_da_Figura_19_3:
+        valor: 336.7
+        unidade: cm
+        nota: min(1,5d; 0,5C1) = 16,25 cm com C1 = 32,5 cm, mantendo a* = 82,5 cm
+      tau_Sd_correspondente:
+        valor: 0.469
+        unidade: MPa
+        nota: 10 % maior que a da fonte, ainda sem momento
+    eixos_e_sinais: 'Divisa à esquerda; A e ap1 perpendiculares à divisa (direção x da fonte), B
+      e bp1 paralelos (direção y). Divisa em -x do programa: A -> a, B -> b.'
+    tolerancia_sugerida_ao_a7: 0,5 % em u* e nas tensões. Confere as contas do autor, NÃO a NBR
+      6118 19.5.2.3.
+    hipoteses_do_autor:
+    - Contorno a a* = 82,5 cm em vez de 2d, com a resistência multiplicada por 2d/a*.
+    - Trechos retos perpendiculares à divisa com o comprimento inteiro, da face interna do pilar
+      até a borda (32,5 cm, folga incluída).
+    - Momento desprezado.
+    - FSd sem descontar a reação do solo dentro do contorno, a favor da segurança; no pilar P2 o
+      autor desconta.
+    - Dispensa as taxas de armadura na faixa de 3d.
+    erros_e_inconsistencias_da_fonte:
+    - ρx divide por h (85) e não por d.
+    - 'ρx é da armadura SUPERIOR e ρy da INFERIOR: o autor mistura faces opostas.'
+    - A Figura 1.152 escreve "17 Ø12,5"; o texto, 17 φ 20.
+    - O nome u* sugere o perímetro reduzido da norma, mas não é.
+    o_que_este_caso_NAO_cobre:
+    - 'Sapata ISOLADA excêntrica: aqui a sapata é associada, com resultante centrada e pressão uniforme.'
+    - MSd, MSd*, K1, Wp1 e a verificação de 19.5.2.3 como escrita na norma.
+    - Pilar de canto.
+    - Contorno C (compressão diagonal), que o autor não verifica para P1.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:de169088f2a8d14b3196eaa0647e4114ed14f29c49b99f6cad3db0ad427802e5
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BASTOS-ex9-flexao-transversal-faixa-P1
+    norma: Bastos, P.S. - Sapatas de Fundacao (UNESP Bauru/SP, Estruturas de Concreto III, Out/2023,
+      119 p.)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - material didatico (notas de aula, Prof. Dr. Paulo
+      Sergio Bastos, UNESP Bauru/SP). NAO e texto normativo ABNT.
+    item: 1.12.5 Exemplo 9, passo d1) Região do pilar P1
+    pagina: PDF 104-105 (impressas 100-101)
+    clausula_ref: BASTOS-1.12.2-faixa-transversal-do-pilar-de-divisa
+    formulas_exercitadas:
+    - BASTOS-1.12.2-faixa-transversal-do-pilar-de-divisa
+    titulo: Flexão paralela à divisa na faixa do pilar de divisa
+    enunciado_transcrito: 'd1) Região do pilar P1. A largura da faixa a ser considerada existente
+      uma flexão importante devida à carga do pilar P1 é: ap1 + 0,5d + f = 30 + 0,5 . 80 + 2,5 =
+      72,5 cm. q1 = N1/B = 900/210 = 4,29 kN/cm. M1 = q1 ((B – bp1)/2)²/2 = 4,29 ((210 – 45)/2)²/2
+      = 14.600 kN.cm. M1d = γf M1 = 1,4 . 14600 = 20.440 kN.cm. Kc = b d²/Md = 72,5 . 80²/20440
+      = 22,7 → Tabela A-1: βx = 0,05 ≤ 0,45 (ok!), Ks = 0,023 e domínio 2. As = Ks Md/d = 0,023
+      . 20440/80 = 5,88 cm2. Armadura mínima (Tabela A-6): As,mín = 0,15 % bw h = 0,0015 . 72,5
+      . 85 = 9,24 cm2. As < As,mín → ∴ As,mín = 9,24 cm2'
+    entradas:
+      a_p1:
+        valor: 30
+        unidade: cm
+        nota: perpendicular à divisa
+      b_p1:
+        valor: 45
+        unidade: cm
+        nota: paralelo à divisa
+      f:
+        valor: 2.5
+        unidade: cm
+      d:
+        valor: 80
+        unidade: cm
+      h:
+        valor: 85
+        unidade: cm
+      B:
+        valor: 210
+        unidade: cm
+        nota: paralelo à divisa
+      N1_k:
+        valor: 900
+        unidade: kN
+      gamma_f:
+        valor: 1.4
+        unidade: adimensional
+    saidas_esperadas:
+      largura_da_faixa:
+        valor: 72.5
+        unidade: cm
+        conferencia_python: 72.5
+      q_1:
+        valor: 4.29
+        unidade: kN/cm
+        conferencia_python: 4.28571
+      M_1:
+        valor: 14600
+        unidade: kN.cm
+        conferencia_python: 14584.82143
+      M_1d:
+        valor: 20440
+        unidade: kN.cm
+        conferencia_python: 20418.75
+      A_s:
+        valor: 5.88
+        unidade: cm2
+        conferencia_python: 5.8765
+      A_s_min:
+        valor: 9.24
+        unidade: cm2
+        conferencia_python: 9.24375
+    tolerancia_sugerida_ao_a7: 0,2 % no momento.
+    hipoteses_do_autor:
+    - Momento na FACE do pilar, não na seção S1 do CEB-70 usada no resto da apostila.
+    - Toda a carga N1 na faixa, distribuída por igual em B.
+    - Fora da faixa, só armadura mínima.
+    erros_e_inconsistencias_da_fonte:
+    - M1 arredondado de 14.585 para 14.600 pelo arredondamento de q1.
+    o_que_este_caso_NAO_cobre:
+    - Sapata isolada excêntrica.
+    - Flexão perpendicular à divisa.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:d3bcd3b22387cc86f45a3aaad582963e16d6eb0ad1e0ab9ae0b96c49f5d74a46
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BASTOS-ex8-geometria-da-sapata-de-divisa
+    norma: Bastos, P.S. - Sapatas de Fundacao (UNESP Bauru/SP, Estruturas de Concreto III, Out/2023,
+      119 p.)
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - material didatico (notas de aula, Prof. Dr. Paulo
+      Sergio Bastos, UNESP Bauru/SP). NAO e texto normativo ABNT.
+    item: 1.10.5 Exemplo 8 (exemplo de N.C.P. Ferro), passos 1 e 4 - só a sapata, SEM a viga alavanca
+    pagina: PDF 86-88 (impressas 82-84)
+    clausula_ref: BASTOS-1.10-localizacao-da-viga-alavanca
+    formulas_exercitadas:
+    - BASTOS-1.10.4-ceb70-sapata-de-divisa-com-viga
+    - BASTOS-1.11-limites-B-e-A
+    titulo: 'Dimensões da sapata de divisa com viga: excentricidade geométrica com a folga de 2,5
+      cm'
+    enunciado_transcrito: '1.1) R1’ = 1,2N1 = 1,2 . 550 = 660,0 kN. 1.2) Estimando em 10 % o peso
+      da sapata e do solo sobre a sapata (Kmaj = 1,1): S1’ = Kmaj R1’/Padm = 1,1 . 660,0/0,02 =
+      36.300 cm2. 1.3) B1’ = √(S1’/2) = √(36300/2) = 134,7 cm → adotado B1’ = 135 cm. 1.4) Assumindo
+      que a superfície vertical da sapata esteja na divisa: e1’ = B1’/2 – bp1/2 – f = 135/2 – 30/2
+      – 2,5 = 50,0 cm. f = distância da face do pilar à linha de divisa (geralmente tomado como
+      2,5 ou 3,0 cm). 1.5) R1’’ = N1 z/(z – e1’) = 550 . 400/(400 – 50,0) = 628,6 kN. [...] S1 =
+      1,1 . 628,6/0,02 = 34.573 cm2 ; A1 = S1/B1 = 34573/135 = 256,1 cm → adotado A1 = 260 cm. Verifica-se
+      que A1/B1 = 260/135 = 1,93 ≅ 2. [...] 4) h1 ≥ (A1 – bw)/3 ≥ (260 – 35)/3 ≥ 75 cm → adotado
+      h1 = 75 cm'
+    entradas:
+      N1_k:
+        valor: 550
+        unidade: kN
+      P_adm:
+        valor: 0.02
+        unidade: kN/cm2
+      K_maj:
+        valor: 1.1
+        unidade: adimensional
+      b_p1:
+        valor: 30
+        unidade: cm
+        nota: perpendicular à divisa
+      a_p1:
+        valor: 20
+        unidade: cm
+        nota: paralelo à divisa
+      f:
+        valor: 2.5
+        unidade: cm
+      z:
+        valor: 400
+        unidade: cm
+        nota: distância entre eixos dos pilares
+      b_w:
+        valor: 35
+        unidade: cm
+    saidas_esperadas:
+      S1_linha:
+        valor: 36300
+        unidade: cm2
+        conferencia_python: 36300.0
+      B1_linha:
+        valor: 134.7
+        unidade: cm
+        conferencia_python: 134.72194
+        nota: adotado 135
+      e1:
+        valor: 50.0
+        unidade: cm
+        conferencia_python: 50.0
+      R1:
+        valor: 628.6
+        unidade: kN
+        conferencia_python: 628.57143
+      S1:
+        valor: 34573
+        unidade: cm2
+        conferencia_python: 34573.0
+      A1:
+        valor: 256.1
+        unidade: cm
+        conferencia_python: 256.0963
+        nota: adotado 260
+      h1_min:
+        valor: 75
+        unidade: cm
+        conferencia_python: 75.0
+    tolerancia_sugerida_ao_a7: 0,1 %. Serve ao cálculo de e com folga e à geometria, não ao caso
+      excêntrico.
+    hipoteses_do_autor:
+    - 'A viga centra a carga: pressão uniforme sob a sapata.'
+    - Desconta a folga f em e1; as eqs. 1.78 e B ≤ 1,5bp da mesma apostila a ignoram.
+    - Kmaj entra na área, não em e1.
+    erros_e_inconsistencias_da_fonte: []
+    o_que_este_caso_NAO_cobre:
+    - 'Sapata sem viga: sem a viga, B1 = 135 cm com bp1 = 30 cm daria só 52,5 cm de base comprimida
+      (39 %), abaixo de 50 %.'
+    - 'Flexão e armadura da sapata: o autor deixa como atividade (1.10.6 a).'
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:68d3bddc42ca539b29e3308eba07cef45f1984b63a2d46b4e237879b494ffc61
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BUSCA-NEG-exemplo-sapata-excentrica-sem-viga
+    norma: Acervo inteiro do repositório (8 PDFs na raiz)
+    tipo: BUSCA_NEGATIVA
+    clausula_ref: ACERVO-BUSCA-NEG-exemplo-sapata-excentrica-sem-viga
+    titulo: NÃO HÁ no acervo exemplo resolvido de sapata isolada com pilar excêntrico sem viga alavanca,
+      na divisa ou no canto
+    consequencia: 'O GATE 3 fica sem caso de terceiros para pressões das eqs. 1.79 a 1.81, flexão,
+      rigidez, punção de 19.5.2.3 e 19.5.2.4 e estabilidade da sapata excêntrica. Conferências possíveis:
+      equilíbrio e integração numérica; e a equivalência com os Exemplos 3 e 4, porque deslocar
+      o pilar de x_p sob N sem momento dá na base a mesma pressão que o pilar centrado com My =
+      N·x_p.'
+    limite_da_equivalencia: Vale só para a PRESSÃO no solo. Flexão, rigidez e punção mudam, porque
+      os balanços ficam desiguais.
+    status: LACUNA_DE_VALIDACAO
+    rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
