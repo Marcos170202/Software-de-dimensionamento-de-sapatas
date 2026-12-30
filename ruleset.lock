@@ -4,6 +4,12 @@
 # registros em APROVADA ou com PENDENTE_HUMANO resolvido por decisão humana
 # registrada.
 #
+# =============================================================================
+# VERSÃO 27 (2026-12-30) — dimensionamento do pilarete: torção, cortante com torção,
+# escolha de barras e estribos, estribos por trecho. 13 regras, 3 derivações, 8 requisitos
+# do a5 e 1 do a3 novos. V11, V58, V60, V61 e V65 fechadas. V55, V56, V57, V62, V66 e V67
+# abertas. GATE 1 NÃO CONGELADO. GATE 2 e GATE 3 reabrem para o pilarete.
+#
 # ===========================================================================
 # VERSÃO 26 (2026-12-30) — teto N·c no momento da sapata rígida e acertos de
 # texto e de casos de aceite, antes do GATE 2.
@@ -719,4 +725,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-5c21ada8fdf565b49f2d315dca7c405646645a21897984d8aea87ab303cd23eb  ruleset.yaml
+b9e3cf3367528ba4a1f83bb1e2022860b2ca8f4842254a94eddc44e24986c191  ruleset.yaml

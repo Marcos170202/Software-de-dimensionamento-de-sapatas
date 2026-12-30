@@ -10,9 +10,28 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 26
+versao: 27
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v26 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v27 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 27 (2026-12-30) — dimensionamento do pilarete: torção, cortante com torção,
+#             escolha de barras e estribos, trechos de estribo concentrado.
+#
+# MUDA NÚMERO OU VEREDITO DE HOJE em quatro pontos, sem tocar em flexocompressão,
+# cortante e traspasse de barra comprimida:
+#   A_sw/s passa a sair do estribo declarado (hoje, valor digitado incoerente aprova)
+#   grampo de 18.2.4 passa a ser exigido
+#   armadura transversal da emenda passa a ser dimensionada (V11 fechada)
+#   barra tracionada deixa de ser recusa: traspasse de 9.5.2.2, com α0t = 2,0
+#
+# DECIDIDAS: V11, V58, V60, V61, V65 (e, pela regra que já valia, V59 e V63).
+# CONTINUAM ABERTAS: V55, V56, V57, V62, V66, V67. O programa não calcula força nem altura
+# de fendilhamento: usa as que o engenheiro informar, com a fonte.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 reabrem para estrutural/pilarete/ e para a janela do
+# pilarete. O GATE 3 da torção não fecha sem exemplo resolvido de terceiros.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 26 (2026-12-30) — teto N·c no momento da sapata rígida, com quase toda a
@@ -2984,9 +3003,9 @@ regras:
       GUARDA OBRIGATÓRIA: "permanentemente comprimida" é uma HIPÓTESE sobre o
       esforço, não sobre o elemento. Se alguma combinação puser a barra em
       TRAÇÃO (vento, momento grande, tração na base metálica), a autorização
-      cai e voltam a valer 9.5.2.2 e a Tabela 9.4 — que esta versão não
-      implementa. O software deve VERIFICAR a hipótese em todas as combinações
-      e RECUSAR se alguma tracionar a armadura (REQ-PILARETE-10).
+      cai e voltam a valer 9.5.2.2 e a Tabela 9.4, implementadas a
+      partir da v27 (NBR6118-9.5.2.2-traspasse-de-barras-tracionadas, REQ-PILARETE-10).
+      Até lá o software RECUSA.
 
   - id: NBR6118-9.5.2.3-traspasse-comprimidas
     norma: "NBR 6118:2023"
@@ -3036,7 +3055,9 @@ regras:
     pagina: 44
     hash: "sha256:e4e9957d518a2d0374a07a05860b70c9b48cc6b32912e38004aabd45aeab8031"
     metodo: calculo
+    hash_figura_9_5: "sha256:0209ef18d154701383a324c586d4bf3b00fb8eea7cb4c131101b773010b22f57"
     status: APROVADA_COM_USO_RESTRITO
+    versao_do_texto: 27
     implementacao: "estrutural.pilarete.armadura_transversal_da_emenda"
     uso_autorizado: >-
       O TEXTO dos dois itens: como a armadura do pilarete é comprimida e a
@@ -3047,15 +3068,17 @@ regras:
       extremos — MAIS a exigência própria de 9.5.2.4.2: pelo menos uma barra de
       armadura transversal posicionada 4·phi ALÉM de cada extremidade da
       emenda.
+      v27, V11 FECHADA pelo a2 com leitura própria da Figura 9.5 (p. 44, 260 dpi): os
+      três números da figura passam a dimensionar.
+        Soma A_st/2 em cada terço extremo (1/3 de ell_0) e espaçamento <= 150 mm.
+      Vale para φ >= 16 mm OU 25 % ou mais das barras emendadas na mesma seção. Fora
+      disso, vale 9.4.2.6.
     nao_autorizado: >-
-      Os valores que aparecem SÓ NA FIGURA 9.5 (Soma A_st/2 em cada terço,
-      1/3·ell_0, espaçamento <= 150 mm). O a1 transcreveu-os da camada de texto
-      da figura, sem leitura vetorial, e o a2 NÃO os conferiu por visão nesta
-      rodada. Enquanto não forem conferidos, o software NÃO pode dimensionar a
-      armadura da emenda por esses números: ele impõe o texto (estribo 4 phi
-      além das extremidades, estribos fechados, concentração nos terços) e
-      REMETE o dimensionamento da Soma A_st ao projetista, com aviso no
-      memorial. kb/pendencias.md > V11.
+      (1) Contar os dois ramos do estribo para uma mesma barra. O texto manda contar "os
+      ramos paralelos ao plano da emenda": cada estribo dá UM ramo por barra emendada.
+      (2) Contar o estribo de 4·phi na metade da Soma A_st. A Figura 9.5 (barras
+      comprimidas) o inclui na cota de Soma A_st/2, mas o texto manda concentrar nos
+      terços. O programa não o conta: lado seguro.
     checagem_dimensional: "4·phi [mm] e 10·phi [mm] comparados com distâncias [mm]. Homogêneo."
     checagem_numerica: >-
       phi 16 mm: estribo adicional a 4·phi = 64 mm além de cada extremidade da
@@ -3068,6 +3091,267 @@ regras:
       REMISSIVO: manda manter os critérios do caso anterior e ACRESCENTA o
       estribo a 4 phi. É por isso que 9.5.2.4.1 entra na cadeia mesmo tratando
       de barras tracionadas.
+
+  # --- v27: torção, cortante com torção e detalhamento do pilarete -------------
+  - id: NBR6118-9.4.2.6-armadura-transversal-na-ancoragem
+    norma: "NBR 6118:2023"
+    item: "9.4.1.1, 9.4.2.6 e 9.4.2.6.1"
+    pagina: "35 e 38"
+    hash: "sha256:529a85e46f8f70f59db13a13bc3f9fd0dbfc5145fbcf1c7a9a39357eea2911ab"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    implementacao: "estrutural.pilarete.ligacao"
+    uso_autorizado: >-
+      Barra com φ < 32 mm: ao longo do comprimento de ancoragem, armadura transversal para
+      25 % da força de UMA das barras (a de maior diâmetro). Contam os estribos que já
+      existem no trecho ("consideram-se as armaduras transversais existentes"). Dispensada
+      quando o cobrimento da barra e a distância entre barras são os dois >= 3·φ.
+    nao_autorizado: "φ >= 32 mm (9.4.2.6.2): exige as duas direções e as tensões de fendilhamento. RECUSA."
+    checagem_dimensional: "0,25·A_s·f_yd/f_ywd -> cm². OK (pint)."
+    checagem_numerica: "φ 16, CA-50 nos dois: 0,25·2,011 = 0,503 cm² em todo o comprimento."
+    observacao: "Leitura visual do a2, p. 35 e 38. A Emenda 1 não altera."
+
+  - id: NBR6118-9.5.2.2-traspasse-de-barras-tracionadas
+    norma: "NBR 6118:2023"
+    item: "9.5.2.1 com a Tabela 9.3, 9.5.2.2.1, 9.5.2.2.2 e Tabela 9.4"
+    pagina: "43 e 44"
+    hash: "sha256:f4e569d4d6b4ffa0c72c2f3eacd5b8002af77cece80a23a3023abe76fe97c351"
+    hash_de: "sha256(trecho_literal, utf-8), calculado pelo a2: o a1 citou o item em V65 sem abrir cláusula."
+    trecho_literal: "9.5.2.2.1 Quando a distância livre entre barras emendadas estiver compreendida entre 0 e 4 φ, o comprimento do trecho de traspasse para barras tracionadas deve ser: ℓ0t = α0t ℓb,nec ≥ ℓ0t,mín onde ℓ0t,mín é o maior valor entre 0,3 α0t ℓb, 15 φ e 200 mm; α0t é o coeficiente função da porcentagem de barras emendadas na mesma seção, conforme Tabela 9.4."
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    implementacao: "estrutural.pilarete.ligacao"
+    uso_autorizado: >-
+      ell_0t = α0t·ell_b,nec >= max(0,3·α0t·ell_b ; 15·φ ; 200 mm). Tabela 9.4: até 20 %
+      das barras 1,2; 25 % 1,4; 33 % 1,6; 50 % 1,8; mais de 50 % 2,0. No pilarete todas
+      emendam na mesma seção: α0t = 2,0. Tabela 9.3: barra de alta aderência em UMA camada
+      pode emendar 100 %. O anel de barras do pilarete é uma camada por face. Barra e
+      espera encostadas (distância livre zero); separadas por mais de 4·φ, soma-se a
+      distância livre. φ > 32 mm continua proibido (9.5.2, Emenda 1).
+    nao_autorizado: "Barra lisa (CA-25): a Tabela 9.3 limita a 50 % ou 25 %. RECUSA quando tracionada."
+    checagem_dimensional: "α0t adimensional; comprimentos em m. OK."
+    checagem_numerica: >-
+      C25, CA-50, boa aderência: ell_b = 47,09, 60,27 e 75,34 cm para φ 12,5, 16 e 20;
+      ell_0t = 94,17, 120,54 e 150,67 cm. O dobro da comprimida: passa da altura de muito
+      pilarete, e isso reprova a emenda, não a regra.
+    observacao: >-
+      Leitura visual do a2. A Emenda 1 muda só o primeiro parágrafo de 9.5.2, já usado.
+      Não muda a regra das barras comprimidas, NBR6118-9.5.2.3.
+
+  - id: NBR6118-9.4.6.1-gancho-e-dobra-do-estribo
+    norma: "NBR 6118:2023"
+    item: "9.4.6.1 e Tabela 9.2"
+    pagina: "40 e 41"
+    hash: "sha256:7404e604941d5cc0fd8b306831bcb3b2504580f88b35a7c8e3a3e488f4006c10"
+    metodo: calculo
+    status: APROVADA
+    implementacao: "estrutural.pilarete.detalhamento"
+    uso_autorizado: >-
+      Gancho semicircular ou a 135°: ponta reta de 5·φt, no mínimo 5 cm. Gancho a 90°:
+      10·φt, no mínimo 7 cm, proibido em barra lisa. Pino de dobramento: 3·φt até 10 mm;
+      de 10 a 20 mm, 4·φt (CA-25) ou 5·φt (CA-50). A Norma prefere 135°.
+    checagem_dimensional: "mm com mm. OK."
+    checagem_numerica: "φt 6,3: 5·6,3 = 31,5 mm; vale o piso de 50 mm."
+    observacao: "Leitura visual do a2. A Emenda 1 não altera. Com torção, 135° é obrigatório: NBR6118-18.3.4."
+
+  - id: NBR6118-17.5.1.2-armadura-minima-de-torcao
+    norma: "NBR 6118:2023"
+    item: "17.5.1.1 e 17.5.1.2"
+    pagina: "139 e 140"
+    hash: "sha256:6ca94c0121935d1657561669a7a65121c866f21aefe641c8a25d8cc5efebecde"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    implementacao: "estrutural.pilarete.torcao"
+    uso_autorizado: >-
+      ρ_sl = A_sl/(he·ue) e ρ_sw = A_sw/(b_w·s), as duas >= 0,2·f_ct,m/f_ywk, com
+      f_ywk <= 500 MPa. ρ_sw é a mesma expressão de 17.4.1.1.1 e conta TODOS os ramos: um
+      mínimo só, comparado com o total de cortante e torção (V61). Todo T informado é
+      tratado como necessário ao equilíbrio (V63): lado seguro.
+    nao_autorizado: >-
+      (1) Desprezar a torção por ser de compatibilidade: o programa não sabe qual é.
+      (2) A dispensa de 17.4.1.1.2-c) quando há torção.
+      (3) Elemento fora de 14.4.1: 17.5 é "elementos lineares".
+    checagem_dimensional: "As duas taxas são adimensionais. OK (pint)."
+    checagem_numerica: "C25, CA-50: 0,001026. Seção 40x40, φ 12,5 e φt 6,3: A_sl,mín = 1,169 cm²; A_sw,mín/s = 4,104 cm²/m."
+    observacao: >-
+      Leitura visual do a2. O mesmo item exige, em trecho de comprimento <= 2h, a armadura
+      mínima e V_Sd <= 0,7·V_Rd2. O pilarete com altura >= 3h não cai nele; a alternativa
+      da V57 cai, e o a1 não anotou isso.
+
+  - id: NBR6118-17.5.1.4.1-secao-vazada-equivalente
+    norma: "NBR 6118:2023, com a Emenda 1:2026"
+    item: "17.5.1.4.1"
+    pagina: "140 e 141; Emenda p. 11"
+    hash: "sha256:88ff76718879bcb9e73cbd3f46d3e676f2cbdf2a678c302c30ab6ba08a310ab5"
+    hash_emenda1: "sha256:74abd79cdcdb498f04378a53548059e00091fface66dbef5dbb7e1a30de8440a"
+    metodo: calculo
+    status: APROVADA
+    implementacao: "estrutural.pilarete.torcao"
+    uso_autorizado: >-
+      Seção cheia: 2·c1 <= he <= A/u. Se A/u < 2·c1: he = A/u <= b_w − 2·c1, com Ae pelos
+      eixos das barras de canto. c1 vai da face ao EIXO da barra de canto. Fora de
+      he <= b_w − 2·c1: RECUSA, a parede não cabe.
+    checagem_dimensional: "A/u em m. OK (pint)."
+    checagem_numerica: >-
+      40x40 com c1 = 5,755 cm: A/u = 10 < 11,51 cm, exceção, he = 10 cm. 50x70 com
+      c1 = 5,93: A/u = 14,58 > 11,86, faixa livre de 11,86 a 14,58 cm.
+    observacao: "Leitura visual do a2 nas duas fontes. A Emenda só melhora a redação."
+
+  - id: NBR6118-17.5.1.5-TRd2-biela-da-torcao
+    norma: "NBR 6118:2023"
+    item: "17.5.1.3 e 17.5.1.5"
+    pagina: "140 e 141"
+    hash: "sha256:43b6e07a951e800d9ec63168323f5c7b58c6dac3c05b7d2d0474011acc2018e5"
+    metodo: calculo
+    status: APROVADA
+    implementacao: "estrutural.pilarete.torcao"
+    uso_autorizado: "T_Rd2 = 0,50·α_v2·f_cd·Ae·he·sen(2θ), α_v2 = 1 − f_ck/250 (f_ck em MPa), 30° <= θ <= 45°."
+    checagem_dimensional: "kN·m. OK (pint). Mutante sem he falha."
+    checagem_numerica: >-
+      C25, θ = 45°: 40x40 com c1 = 5,755 cm -> 65,224 kN·m; 30x30 com c1 = 5,93 -> 19,832;
+      40x60 com c1 = 6,00 -> 129,60. Conferido por equilíbrio da parede: com T = T_Rd2 a
+      tensão na biela dá 0,50·α_v2·f_cd em 30°, 38° e 45°.
+    observacao: "Leitura visual do a2. A Emenda 1 não altera."
+
+  - id: NBR6118-17.5.1.6-TRd3-TRd4-armaduras-de-torcao
+    norma: "NBR 6118:2023"
+    item: "17.1 (A90) e 17.5.1.6"
+    pagina: "118 e 142"
+    hash: "sha256:262f2ceb33e41b01a0b1649fd94fcefe6e4269ab6eabd8475eb2def6f95d9645"
+    metodo: calculo
+    status: APROVADA
+    implementacao: "estrutural.pilarete.torcao"
+    uso_autorizado: >-
+      T_Rd3 = (A90/s)·f_ywd·2·Ae·cotg θ e T_Rd4 = (A_sl/ue)·2·Ae·f_ywd·tg θ, com
+      f_ywd <= 435 MPa nos estribos E nas barras longitudinais. A90 é a área dos ramos
+      dentro de UMA parede: no estribo simples, um ramo. ΔA_sl/Δu constante no contorno e
+      pelo menos uma barra em cada vértice.
+    nao_autorizado: >-
+      Usar em T_Rd3 a área de todos os ramos (A_sw do cortante): com dois ramos, a
+      resistência sai em DOBRO. A checagem dimensional não pega esse erro.
+    checagem_dimensional: "kN·m nas duas. OK (pint)."
+    checagem_numerica: >-
+      40x40, c1 = 5,755 cm, T = 15 kN·m, 45°: A90/s = 2,1252 cm²/m e A_sl = 2,4219 cm².
+      Equilíbrio de nó feito à parte, em 30°, 38° e 45°: mesmos valores.
+    observacao: "Leitura visual do a2. A Emenda 1 não altera."
+
+  - id: NBR6118-17.7.1-flexao-e-torcao
+    norma: "NBR 6118:2023"
+    item: "17.7.1.1 a 17.7.1.4"
+    pagina: 144
+    hash: "sha256:c1d40c33199796d4af9a5cc9480e12714e452087ccde3857df70a2bb6395b0f1"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    implementacao: "estrutural.pilarete.torcao"
+    uso_autorizado: >-
+      (a) Verificar torção e solicitações normais em separado. (b) Somar a armadura
+      longitudinal de torção à das solicitações normais. O item manda na zona tracionada;
+      o programa soma em todo o contorno. (c) τ_Td = T_d/(2·Ae·he) e tensão principal de
+      compressão em estado plano, com o limite de REQ-PILARETE-24.
+    nao_autorizado: >-
+      Reduzir a armadura de torção no banzo comprimido (17.7.1.3): a Norma permite, sem dar
+      a conta. O programa não reduz (V61).
+    checagem_dimensional: "τ_Td em MPa. OK (pint). Mutante sem he falha."
+    checagem_numerica: "40x40, c1 = 5,755 cm, T = 15: τ_Td = 0,924 MPa."
+    observacao: >-
+      Leitura visual do a2. O item não quantifica "solicitações normais intensas" nem diz
+      qual valor da Seção 22 vale. O gatilho literal (linha neutra que perde profundidade)
+      é de viga celular; no pilarete a compressão aumenta a linha neutra.
+
+  - id: NBR6118-17.7.2-cortante-com-torcao
+    norma: "NBR 6118:2023"
+    item: "17.7.2.1 a 17.7.2.3"
+    pagina: 145
+    hash: "sha256:6bdb7640066b057a60a59dd3abccf50e04bb67abfe095eb16152e24a90e315c8"
+    metodo: calculo
+    status: APROVADA
+    implementacao: "estrutural.pilarete.torcao"
+    uso_autorizado: >-
+      V_Sd/V_Rd2 + T_Sd/T_Rd2 <= 1, com esforços concomitantes e o MESMO θ nos dois; 45° no
+      modelo I. Armadura transversal: soma da calculada para V_Sd com a calculada para T_Sd.
+    nao_autorizado: "Cortante nas duas direções com torção: o item tem um V e um T (V62). RECUSA."
+    checagem_dimensional: "Adimensional. OK."
+    checagem_numerica: "40x40 da REQ-PILARETE-29, caso 1: 0,0673 + 0,2300 = 0,2973."
+    observacao: "Leitura visual do a2. A Emenda 1 não altera."
+
+  - id: NBR6118-18.2.4-protecao-contra-flambagem-das-barras
+    norma: "NBR 6118:2023, com a Emenda 1:2026"
+    item: "18.2.4 e Figura 18.2"
+    pagina: "147; Emenda p. 11"
+    hash: "sha256:0611db0a94b53f10d8f10b459255e0fd573770b5ab2d2e9c36c5d2277b32fc1e"
+    hash_emenda1: "sha256:2f9fa57fa931ced9c55c5b2cc76cac72586e2c1296b44044abf69f47d9417ac7"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    implementacao: "estrutural.pilarete.detalhamento"
+    uso_autorizado: >-
+      O estribo protege a barra de canto e até DUAS barras a no máximo 20·φt do canto. As
+      outras pedem estribo suplementar (grampo) que atravessa a seção e envolve a barra, com
+      gancho de preferência a 135° até 180° (Emenda 1). O grampo segue os mínimos de 18.4.3.
+      Leitura do a2: os 20·φt vão da face externa do estribo, no canto, até a face mais
+      distante da barra. A figura não marca o ponto final; esta é a leitura mais severa.
+    nao_autorizado: "Contar o grampo como ramo do cortante ou da torção."
+    checagem_dimensional: "mm com mm. OK."
+    checagem_numerica: "40x40, φ 16, três barras na face, φt 6,3: barra do meio a 16,3 cm > 12,6 cm: um grampo."
+    observacao: "Leitura visual do a2. HOJE O MÓDULO NÃO FAZ ESTA VERIFICAÇÃO."
+
+  - id: NBR6118-18.3.4-detalhamento-da-torcao
+    norma: "NBR 6118:2023, com a Emenda 1:2026"
+    item: "18.3.4"
+    pagina: "151; Emenda p. 13"
+    hash: "sha256:d183a3e69930602e017046f6c4dd78f78774aad05f0163dde4d8a85ffe3c0560"
+    hash_emenda1: "sha256:a8d0de44c5ff513279a3d6982b54aea024068ca2278441d1fb034da390bf1b51"
+    metodo: calculo
+    status: APROVADA
+    implementacao: "estrutural.pilarete.detalhamento"
+    uso_autorizado: >-
+      Só conta armadura dentro da parede he. Estribo fechado em todo o contorno, com ganchos
+      a 135°: a Emenda 1 TROCOU o "45°" da edição de 2023, e 45° não pode aparecer em tela
+      nem desenho. Diâmetro e espaçamento por 18.3.3.2. Barras longitudinais no contorno a
+      no máximo 350 mm, uma por vértice.
+    checagem_dimensional: "mm com mm. OK."
+    checagem_numerica: "50x50 com c1 = 6 cm e só 4 barras: 38 cm > 35 cm, não atende; com 8 barras, 19 cm."
+    observacao: "Leitura visual do a2 nas duas fontes."
+
+  - id: NBR6118-21.2.1-armadura-sob-area-reduzida
+    norma: "NBR 6118:2023"
+    item: "21.2.1 com 22.3.3"
+    pagina: "177 e 184"
+    hash: "sha256:ac39e4f44f6d2b2389c46d937acdd9e2decf3cf545105972d95cb2c223ba5a2d"
+    hash_de: "Figura 21.1; o texto de 21.2.1 já tem cláusula própria em kb/clausulas.jsonl"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    implementacao: "estrutural.pilarete.fendilhamento"
+    uso_autorizado: >-
+      Só duas coisas. (a) A obrigação: carga em área reduzida pede armadura "para resistir a
+      todos os esforços de tração". (b) A conversão da força de tração em aço,
+      A_s = F_Sd/f_yd (22.3.3), com F_Sd informada pelo engenheiro.
+    nao_autorizado: >-
+      (1) Calcular a força de fendilhamento ou a altura do trecho: a Norma não dá, e o acervo
+      também não. A dedução do a1 (DERIVADA-fendilhamento-equilibrio-sem-braco) está
+      RECUSADA para uso. (2) Usar as cotas 3c da Figura 21.2, que são de articulação.
+      (3) Dar veredito de F_Rd = A_c0·f_cd·raiz(A_c1/A_c0): com momento, força horizontal ou
+      torção no topo o valor "deve ser reduzido", sem número.
+    checagem_dimensional: "kN/(kN/cm²) -> cm². OK (pint)."
+    checagem_numerica: "F_Sd = 100 kN, CA-50: 2,30 cm²."
+    observacao: "Leitura visual do a2, p. 177, 178 e 184. A Emenda 1 não altera 21.2."
+
+  - id: NBR6118-22.3.2-limites-fcd1-fcd2-fcd3
+    norma: "NBR 6118:2023, com a Emenda 1:2026"
+    item: "22.1 e 22.3.2"
+    pagina: "184; Emenda p. 16"
+    hash: "sha256:4e23118c7f502ac007f74c7aebc6389778f6eea7bfb06971d590258d967e77ab"
+    hash_emenda1: "sha256:8c8b70ab328b5a2b602559c9b2720e2b0174a3637cb842c8e48d35cacac8e7b4"
+    metodo: calculo
+    status: APROVADA_COM_USO_RESTRITO
+    implementacao: "estrutural.pilarete.torcao"
+    uso_autorizado: >-
+      f_cd1 = 0,85·α_v2·f_cd (sem tração transversal), f_cd2 = 0,60·α_v2·f_cd (com tração
+      transversal ou mais de um tirante), f_cd3 = 0,72·α_v2·f_cd (um tirante). Só como
+      limites da tensão principal de 17.7.1.4.
+    nao_autorizado: "Montar treliça de bielas e tirantes para o pilarete."
+    checagem_dimensional: "MPa. OK."
+    checagem_numerica: "C25: f_cd1 = 13,661 MPa; f_cd2 = 9,643 MPa."
+    observacao: "Leitura visual do a2 nas duas fontes."
 
   - id: NBR6118-21.6-junta-de-concretagem-pilarete-sapata
     norma: "NBR 6118:2023"
@@ -7000,6 +7284,73 @@ derivacoes:
       sinal é acréscimo do a2.
 
   # --- Versão 17: piso do momento para os métodos de Bastos -------------------
+
+  - id: DER-torcao-Ae-ue-do-retangulo
+    natureza: DEDUCAO_GEOMETRICA
+    metodo: calculo
+    status: APROVADA
+    decidida_por: "a2-verificador, v27 (fecha a V58)"
+    formula: >-
+      he = min(2·c1 ; A/u), Ae = (b − 2·c1)·(h − 2·c1), ue = 2·(b + h − 4·c1).
+      Segunda tentativa, só quando A/u > 2·c1 e a biela não passa: he = A/u,
+      Ae = (b − he)·(h − he), ue = 2·(b + h − 2·he). O MESMO he em T_Rd2, A90, A_sl,
+      taxa mínima, τ_Td, Ae e ue.
+    itens_de_origem: ["NBR 6118:2023, 17.5.1.4.1 (p. 140-141) e Emenda 1 (p. 11)"]
+    passos_de_interpretacao: >-
+      (1) Com he = 2·c1 a linha média da parede passa pelo eixo das barras de canto: é o
+      mesmo Ae da exceção. A fórmula única é contínua na fronteira A/u = 2·c1.
+      (2) he = 2·c1 dá o maior Ae da faixa: menos estribo e menos barra. (3) T_Rd2 cresce
+      com he até A/u: a derivada de (b−x)(h−x)x é positiva em toda a faixa. Por isso subir
+      para A/u é a única tentativa que ajuda a biela.
+    checagem_dimensional: "m, m², m. OK."
+    checagem_numerica: >-
+      40x60 com c1 = 6 cm está na fronteira (A/u = 2·c1 = 12 cm): os dois ramos dão
+      T_Rd2 = 129,60. 50x70, c1 = 5,93, C25: 211,33 com 2·c1 e 230,00 kN·m com A/u; com
+      T = 60, A90/s sobe de 3,112 para 3,516 cm²/m.
+
+  - id: DER-soma-de-cortante-e-torcao-por-ramo-externo
+    natureza: DEDUCAO_DE_EQUILIBRIO
+    metodo: calculo
+    status: APROVADA
+    decidida_por: "a2-verificador, v27 (V61)"
+    formula: >-
+      A_φt/s >= (A_sw/s)_V/n + (A90/s)_T, no ramo externo paralelo ao cortante.
+      E n·A_φt/s >= 0,2·(f_ct,m/f_ywk)·b_w, o mínimo único.
+      n = ramos paralelos ao cortante, todos da mesma bitola; grampo não conta.
+    itens_de_origem: ["NBR 6118:2023, 17.1 (A90, p. 118), 17.5.1.2 (p. 140) e 17.7.2.3 (p. 145)"]
+    passos_de_interpretacao: >-
+      (1) O cortante se divide pelos n ramos; o fluxo da torção corre inteiro em CADA
+      parede. (2) Em uma parede os dois se somam e na oposta se subtraem; o estribo é o
+      mesmo, manda a que soma. (3) Somar A_sw + A90 e dividir por dois ramos dá metade da
+      torção: erro do lado INSEGURO. (4) b_w é o lado perpendicular ao cortante; sem
+      cortante, o menor lado.
+    checagem_dimensional: "cm²/m. OK (pint)."
+    checagem_numerica: >-
+      (A_sw/s)_V = 1,1352 e A90/s = 2,9046 cm²/m, n = 2: por ramo 3,472. A soma errada
+      dividida por 2 daria 2,020 cm²/m, 42 % a menos.
+
+  - id: DER-armadura-transversal-da-emenda-e-da-ancoragem
+    natureza: INTERPRETACAO_DE_ITEM_NORMATIVO
+    metodo: calculo
+    status: APROVADA
+    decidida_por: "a2-verificador, v27 (fecha V65 e V11)"
+    formula: >-
+      Emenda: por barra emendada, Soma A_st = A_s1·f_yd/f_ywd, com um ramo por estribo.
+      Em cada terço extremo: chão(ell_0/(3·s))·A_φt >= Soma A_st/2 e s <= 150 mm.
+      Ancoragem (φ < 32 mm): chão(ell_b,nec/s)·A_φt >= 0,25·A_s1·f_yd/f_ywd.
+      f_ywd <= 435 MPa.
+    itens_de_origem: ["NBR 6118:2023, 9.4.2.6.1 (p. 38), 9.5.2.4 e Figura 9.5 (p. 44)"]
+    passos_de_interpretacao: >-
+      (1) Força da barra: a de escoamento, A_s1·f_yd. A Norma não diz qual; é a maior que a
+      barra pode passar. (2) Estes estribos NÃO se somam aos de cortante e torção: 9.4.2.6
+      conta "as armaduras transversais existentes" no trecho, e nenhum item manda somar.
+      Cada estribo tem de atender à maior das exigências. (3) O chão despreza o estribo da
+      ponta do terço: lado seguro.
+    checagem_dimensional: "cm². OK (pint)."
+    checagem_numerica: >-
+      φ 16, ell_0t = 120,5 cm, φt 6,3 (0,3117 cm²): precisa de 1,005 cm² por terço, 4
+      estribos em 40,2 cm. c/10 atende; c/12,5 dá 3 e não atende.
+
   - id: DER-NBR6118-14.3.1-piso-do-momento-no-balanco
     natureza: DERIVACAO_ALGEBRICA_SOBRE_A_NORMA
     citacao_em_codigo: "[deriv: DER-NBR6118-14.3.1-piso-do-momento-no-balanco]"
@@ -8553,6 +8904,7 @@ requisitos_para_a5:
       são implementadas.
 
   - id: REQ-PILARETE-10-emenda-por-traspasse-pilarete-sapata
+    versao_do_texto: 27
     texto: >-
       [rule: NBR6118-9.5.2.3-traspasse-comprimidas],
       [rule: NBR6118-9.5.2.1-emenda-100-por-cento-comprimida],
@@ -8571,14 +8923,11 @@ requisitos_para_a5:
       do seu próprio jeito, com [rule: ] correto.
       VERIFICAR A HIPÓTESE, não assumi-la: "armadura permanentemente
       comprimida" é o que autoriza 100 % das barras emendadas na mesma seção.
-      Se QUALQUER combinação tracionar a armadura do pilarete, a autorização
-      cai, passam a valer 9.5.2.2 e a Tabela 9.4 (não implementadas) e o
-      software RECUSA.
-      Armadura transversal da emenda: impor o TEXTO (estribo fechado, uma barra
-      a 4·phi além de cada extremidade da emenda, concentração nos terços
-      extremos) e NÃO dimensionar Soma A_st pelos valores que só existem na
-      Figura 9.5 — não conferidos por leitura vetorial (V11). Remeter ao
-      projetista com aviso no memorial.
+      Alterado na v27: se QUALQUER combinação tracionar a armadura, a autorização cai e vale
+      NBR6118-9.5.2.2-traspasse-de-barras-tracionadas, com α0t = 2,0. O software não recusa
+      mais por isso, salvo barra lisa. A barra comprimida segue como estava.
+      Armadura transversal da emenda: a V11 fechou, e o programa a dimensiona por
+      REQ-PILARETE-25. O aviso que a remetia ao projetista sai do memorial e do código.
 
   - id: REQ-PILARETE-11-junta-de-concretagem-tres-casos-e-duas-recusas
     revisado_na_v12: true
@@ -8698,8 +9047,9 @@ requisitos_para_a5:
       verificado", cor verde de peça inteira ou qualquer formulação que um
       leitor apressado leia como aprovação do elemento. Mesmo na FAIXA A, o que
       foi verificado é o ELU de solicitações normais, o ELU de força cortante e
-      o detalhamento — e NÃO o ELS, nem a fadiga, nem a torção (§17.5, não
-      extraída), nem a ligação com a sapata além da emenda por traspasse.
+      o detalhamento — e NÃO o ELS, nem a fadiga, nem a ligação com a
+      sapata além da emenda por traspasse. Alterado na v27: a torção sai desta lista quando
+      foi verificada (REQ-PILARETE-22), e o nome do veredito passa a citá-la.
 
   - id: REQ-PILARETE-13-testes-sem-exemplo-de-terceiros
     texto: >-
@@ -8915,8 +9265,9 @@ requisitos_para_a5:
           (b) O veredito é a CONJUNÇÃO dos dois: REQ-PILARETE-15 (N+M) E
               REQ-PILARETE-18 (V). Falhar em qualquer um reprova.
           (c) O memorial continua dizendo, sempre, o que NÃO foi verificado:
-              ELS, fadiga, torção (§17.5), e a ligação com a sapata além da
-              emenda por traspasse. A lista encolheu — não desapareceu.
+              ELS, fadiga, e a ligação com a sapata além da emenda por traspasse;
+              e a torção, quando não foi informada (v27, REQ-PILARETE-22). A lista
+              encolheu — não desapareceu.
         FAIXA B (razao_14_4_1 < 3,0):
           (d) O veredito volta a se chamar EXATAMENTE "ELU de solicitações
               NORMAIS (NBR 6118:2023, 17.2.1): ATENDIDO / NÃO ATENDIDO", como
@@ -9439,6 +9790,242 @@ requisitos_para_a5:
       que carrega (a); aprovar e depois mexer nela invalidaria a aprovação de
       novo. a5 fecha este requisito, e só então a6.
       kb/pendencias.md > V25 (rodada de 2026-09-08, seção "Defeito NOVO").
+
+  # --- v27: dimensionamento do pilarete ------------------------------------------
+  - id: REQ-PILARETE-22-torcao
+    criado_na_v27: true
+    prioridade: ALTA
+    texto: |
+      [rule: NBR6118-17.5.1.4.1-secao-vazada-equivalente], [rule: NBR6118-17.5.1.5-TRd2-biela-da-torcao],
+      [rule: NBR6118-17.5.1.6-TRd3-TRd4-armaduras-de-torcao], [rule: NBR6118-17.5.1.2-armadura-minima-de-torcao],
+      [rule: NBR6118-18.3.4-detalhamento-da-torcao], [deriv: DER-torcao-Ae-ue-do-retangulo].
+      Módulo novo: `estrutural/pilarete/torcao.py`. Entrada nova `T_d`, kN·m, de cálculo;
+      o sinal não importa. γn multiplica T como os outros esforços.
+      1. `T_d` ausente: nada muda, e o memorial diz "Torção não informada: não verificada."
+         `T_d` = 0: "Torção informada igual a zero."
+      2. T diferente de zero só na FAIXA A (altura >= 3 vezes o maior lado). Fora dela:
+         RECUSA da torção, como o cortante. O memorial repete o valor de T e diz que a
+         flexocompressão foi verificada SEM a armadura que a torção pediria.
+      3. θ é o do modelo declarado pelo projetista: 45° no modelo I, o θ informado no II.
+         Vale também com cortante zero. Não há padrão nem busca de θ (V59; mesma doutrina
+         de REQ-PILARETE-18-j e k).
+      4. c1 sai da posição REAL das barras de canto, nunca do cobrimento digitado.
+      5. A_sl = max(de T_Rd4 ; mínima). Cada barra perde ΔA_sl = A_sl·Δu/ue, em que Δu é a
+         metade da distância às duas vizinhas, medida no contorno. O que sobra é a armadura
+         das solicitações normais: a flexocompressão E a mínima de 17.3.5.3 são conferidas
+         com as áreas que sobram. Barra que não cobre a sua parte: não atende. O máximo de
+         8 % usa a área inteira.
+      6. Uma barra em cada vértice e no máximo 350 mm entre eixos, no contorno. O limite de
+         400 mm de 18.4.2.2 deixa de governar.
+      7. Estribo fechado, ganchos a 135°, ponta de 5·φt e no mínimo 5 cm.
+      8. Sem opção de desprezar a torção.
+      Nome do veredito com torção verificada, sem outra forma:
+      "ELU de solicitações NORMAIS (NBR 6118:2023, 17.2.1), de FORÇA CORTANTE (NBR
+      6118:2023, 17.4.2.1) e de TORÇÃO (NBR 6118:2023, 17.5 e 17.7): ATENDIDO / NÃO ATENDIDO".
+    fora_do_escopo: "Seção composta de retângulos (17.5.1.4.2), seção vazada (17.5.1.4.3) e perfil aberto (17.5.2)."
+
+  - id: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo
+    criado_na_v27: true
+    prioridade: ALTA
+    lado: INSEGURO
+    texto: |
+      [rule: NBR6118-17.7.2-cortante-com-torcao],
+      [deriv: DER-soma-de-cortante-e-torcao-por-ramo-externo].
+      1. V_Sd/V_Rd2 + T_Sd/T_Rd2 <= 1, no mesmo plano e com o mesmo θ.
+      2. (A_sw/s)_V sai de V_Sd − V_c, com a expressão de V_c que já existe, sem mudar nada.
+      3. O ramo externo do estribo atende à soma, e o total atende ao mínimo único. As duas
+         contas vão ao memorial, com n.
+      4. Com T, a dispensa de 17.4.1.1.2-c) não é avaliada.
+      5. Espaçamento máximo: a conferência usa V_Sd/V_Rd2, que é a letra de 18.3.3.2. A
+         ESCOLHA de estribos usa a soma V/V_Rd2 + T/T_Rd2, mais severa, e o memorial diz que
+         é critério do programa. Se a soma passa de 0,67 e só ela, a conferência avisa.
+      6. DEFEITO QUE JÁ EXISTE, achado do a2: `A_sw_por_s` é digitado à parte e ninguém o
+         compara com o estribo declarado. 30x30 de tests/test_pilarete_elemento_memorial.py
+         com H = 200 kN e estribo 5,0 c/12,5 (3,14 cm²/m): V_Rd3 = 141,5 kN, NÃO ATENDIDO.
+         Digitando 30 cm²/m com o mesmo estribo, V_Rd3 = 395,8 kN e ATENDIDO.
+         Corrigir: `numero_de_ramos` é entrada, e A_sw/s = n·A_φt/s sai do núcleo. Se
+         `A_sw_por_s` também vier, diferença maior que 1 % é RECUSA com os dois valores. Sem
+         `numero_de_ramos`, vale n = 2 e a mesma comparação. Teste existente que declara
+         área incoerente com o estribo tem de ser corrigido, não a guarda.
+      Memorial, sempre: he e o ramo que o deu, Ae, ue, c1, T_Rd2, V_Rd2, a soma, A90/s,
+      (A_sw/s)_V, A_sl calculada e mínima, exigência por ramo e área do ramo.
+
+  - id: REQ-PILARETE-24-compressao-com-torcao
+    criado_na_v27: true
+    texto: |
+      [rule: NBR6118-17.7.1-flexao-e-torcao], [rule: NBR6118-22.3.2-limites-fcd1-fcd2-fcd3].
+      DECISÃO DA V60. Verificar sempre que T for diferente de zero:
+        σ_1 = σ_cmd/2 + raiz((σ_cmd/2)² + τ_Td²)
+      σ_cmd é a força do concreto dividida pela área comprimida, no estado que equilibra
+      N_d, M_Sd,x e M_Sd,y, com o diagrama de 8.2.10.1, sem tração no concreto e com as
+      áreas de aço que sobram da torção. Não é o estado último da varredura de M_Rd.
+      Três situações, porque a Norma não diz qual limite vale:
+        σ_1 <= f_cd2 ......... ATENDE em qualquer leitura.
+        σ_1 > f_cd1 .......... NÃO ATENDE em nenhuma.
+        entre os dois ........ DECISÃO DO ENGENHEIRO: o conjunto não sai como ATENDIDO.
+      Na faixa do meio o engenheiro pode aceitar, com motivo escrito (não vazio), impresso
+      com σ_1, f_cd2 e f_cd1. Sem equilíbrio numérico: "não calculada", e também não sai
+      ATENDIDO.
+    motivo: >-
+      f_cd2 porque a parede tem tração transversal (Emenda 1, 22.1) e é cruzada por estribos
+      e barras. f_cd1 é o teto da Seção 22. O caso com T muito pequeno e N muito alto cai na
+      faixa do meio: é uma decisão, não um erro de conta.
+      O a1 recomendou 0,60 como reprovação direta; isso reprovaria peça que 17.2 aprova.
+
+  - id: REQ-PILARETE-25-estribos-por-trecho
+    criado_na_v27: true
+    texto: |
+      [rule: NBR6118-9.5.2.4.2-armadura-transversal-na-emenda], [rule: NBR6118-9.4.2.6-armadura-transversal-na-ancoragem],
+      [rule: NBR6118-9.5.2.2-traspasse-de-barras-tracionadas], [rule: NBR6118-18.2.4-protecao-contra-flambagem-das-barras],
+      [deriv: DER-armadura-transversal-da-emenda-e-da-ancoragem].
+      Entrada nova `emenda_na_base`: COM_EMENDA (barras do pilarete emendadas com esperas) ou
+      SEM_EMENDA (as próprias barras descem até a sapata). Arquivo antigo, sem o campo:
+      COM_EMENDA, como hoje.
+      Três trechos, com a mesma bitola de estribo:
+        BASE: do topo da sapata até ell_0. Por critério do programa, o espaçamento da emenda
+          vale no comprimento todo, não só nos terços. Barra comprimida: mais um estribo a
+          4·φ além de cada ponta; o de baixo fica DENTRO da sapata.
+        CORRENTE: o que sobra.
+        TOPO: o comprimento de ancoragem das barras que terminam no topo e, com os dados de
+          REQ-PILARETE-27, a altura de fendilhamento.
+      1. Todos os trechos atendem às exigências do corrente (cortante, torção, 18.3 e 18.4).
+      2. T diferente de zero: as barras contam como TRACIONADAS no traspasse, qualquer que
+         seja a declaração. Sem T, vale a declaração, como hoje.
+      3. ell_0 maior que a altura do pilarete: NÃO ATENDE, com os dois números. Saídas a
+         dizer: barra mais fina, ou barras sem emenda.
+      4. SEM_EMENDA: informa ell_b,nec na sapata; quem confere se cabe é o módulo da sapata.
+      5. Grampos de 18.2.4, por face, em toda a altura. É verificação NOVA: pilarete que
+         passa hoje com barra intermediária longe do canto passa a pedir grampo.
+
+  - id: REQ-PILARETE-26-escolha-das-barras-e-dos-estribos
+    criado_na_v27: true
+    prioridade: ALTA
+    texto: |
+      Função que propõe armaduras. NENHUMA conta própria: cada proposta é montada como
+      entrada completa e passa pela MESMA `verificar_pilarete`. Só entra na lista a que sai
+      ATENDIDO; a faixa do meio de REQ-PILARETE-24 não entra.
+      REGRA (Norma): tudo que `verificar_pilarete` confere, mais espaçamento livre com as
+      barras dobradas na emenda, 8 % na emenda, 350 mm com torção, grampos e ell_0.
+      CRITÉRIO DO PROJETISTA (sem item normativo, editável, impresso como critério; V66):
+        barras de 10, 12,5, 16, 20 e 25 mm; estribos de 5, 6,3, 8 e 10 mm;
+        espaçamentos de 7,5 a 20 cm, de 2,5 em 2,5 cm; estribo simples de dois ramos;
+        uma bitola de barra só, arranjo simétrico, todas as barras no contorno.
+      ORDEM: 1ª opção, a de MENOR ÁREA longitudinal. Empate: menos barras; depois menos aço
+      transversal por metro (estribo 2·(b + h − 4·c) mais grampos, no trecho corrente);
+      depois menor índice de flexocompressão. Em seguida, a melhor de cada OUTRA bitola
+      longitudinal, na mesma ordem, até somar quatro opções.
+      Cada opção traz: barras, bitola e posição; estribo e espaçamento por trecho; grampos;
+      área e taxa; índice de flexocompressão; V/V_Rd2 + T/T_Rd2; ell_0; massa longitudinal
+      e transversal; e o que a governa.
+      Nenhuma passa: dizer isso e qual exigência eliminou mais tentativas. Não oferecer a
+      "menos ruim".
+      FAIXA B (altura < 3 vezes o lado): só propõe com H = 0 e T = 0. Com H ou T diferente
+      de zero, RECUSA: o estribo não teria conta que o sustente.
+      Escolher não é verificar: a opção adotada vira dado de entrada, e o veredito sai de
+      uma verificação nova.
+
+  - id: REQ-PILARETE-27-fendilhamento-no-topo
+    criado_na_v27: true
+    prioridade: ALTA
+    depende_de: "V55 (o que chega no topo) e V56 (livro com a força e a altura), sem resposta"
+    texto: |
+      [rule: NBR6118-21.2.1-armadura-sob-area-reduzida]. O PROGRAMA NÃO CALCULA a força nem a
+      altura do trecho. Quem informa é o engenheiro.
+      `tipo_de_topo`: NAO_INFORMADO, PILAR_MESMA_SECAO, PILAR_MENOR, PLACA_METALICA.
+      Dados do fendilhamento: `F_fend_x_d` e `F_fend_y_d` (kN, de cálculo, tração na direção
+      de h e de b, >= 0), `h_fend` (m, a partir do topo) e `fonte_fend` (texto: livro e
+      página, ou modelo do engenheiro). Valem igual para PILAR_MENOR e PLACA_METALICA.
+      1. Faltou qualquer um dos quatro: SEM VEREDITO de fendilhamento. Nenhum valor padrão,
+         nenhuma sugestão de número.
+      2. PILAR_MESMA_SECAO: "não se aplica", por declaração do engenheiro: a carga entra pela
+         seção inteira. NAO_INFORMADO: "não verificado".
+      3. Com os dados, em cada direção:
+           chão(h_fend/s)·2·A_φt >= F_d/f_ywd + 2·e·h_fend
+         e = exigência por ramo de cortante e torção (REQ-PILARETE-23) nos ramos paralelos à
+         direção; no outro par de ramos, só a da torção. Soma-se porque 21.2.1 pede armadura
+         para "todos os esforços de tração". f_ywd <= 435 MPa. γn multiplica F_d.
+         Grampo não conta.
+      4. h_fend maior que a altura do pilarete, ou fonte vazia: RECUSA com o campo.
+      5. Resultado próprio: ATENDE, NÃO ATENDE, NÃO VERIFICADO ou NÃO SE APLICA. NÃO ATENDE
+         derruba o conjunto. NÃO VERIFICADO não derruba nem aprova: entra na lista do que não
+         foi verificado, ao lado do veredito.
+      6. Memorial: "Força e altura de fendilhamento informadas pelo engenheiro. Fonte:
+         {fonte}. A NBR 6118 não traz esses valores."
+      7. PLACA_METALICA: imprimir que os chumbadores, a borda e a pressão sob a placa (21.2.1
+         e 21.2.4) não são verificados.
+    proibido: "Usar DERIVADA-fendilhamento-equilibrio-sem-braco (kb/formulas.yaml), mesmo como sugestão ou gráfico."
+
+  - id: REQ-PILARETE-28-pilarete-baixo-e-cortante-nas-duas-direcoes
+    criado_na_v27: true
+    status: PENDENTE_HUMANO
+    texto: |
+      NÃO IMPLEMENTAR. Vale a recusa de hoje nos dois casos. Isto registra o que mudaria se
+      o engenheiro decidir.
+      A) V57, altura menor que 3 vezes o maior lado. Proposta:
+         altura >= 3h ......... como está.
+         h <= altura < 3h ..... 17.4, 17.5 e 17.7 como viga em balanço, com aceite escrito e
+           impresso. Base: 22.5.1.1 (balanço maior que d é viga em balanço) e 18.3.1 (dobro
+           do balanço >= 2h). São itens de consolo e de viga: é analogia.
+           Condições: V_c sem a majoração da compressão; sem a dispensa de estribo mínimo; e,
+           com altura <= 2h e torção, V_Sd <= 0,7·V_Rd2 (17.5.1.2, que o a1 não citou).
+         altura < h ........... recusa continua. Torção ali, nunca por 17.5.
+         MUDARIA: a guarda de REQ-PILARETE-17, as frases da FAIXA B em REQ-PILARETE-16-(e), o
+         nome do veredito (com "viga em balanço, por decisão do engenheiro") e a proposta de
+         armadura de REQ-PILARETE-26 na faixa do meio.
+      B) V62, cortante nas duas direções. Proposta:
+         V_x/V_Rd2x + V_y/V_Rd2y + T/T_Rd2 <= 1, e cada par de ramos com o seu cortante mais
+         a torção. NÃO está na Norma.
+         MUDARIA: a recusa de REQ-PILARETE-18-(2), a mensagem de H_x e H_y na tela e o
+         mínimo de estribos, que passaria a ser conferido com os dois lados.
+
+  - id: REQ-PILARETE-29-casos-de-aceite-da-v27
+    criado_na_v27: true
+    texto: |
+      Calculados pelo a2 com programa próprio; flexocompressão com M_Rd do módulo. C25,
+      γc 1,4, CA-50, γs 1,15, cobrimento 45 mm, brita 19 mm, boa aderência, modelo I,
+      N_gamma_f_1 não informado, engastado na base e livre no topo, M_y = 0, H no plano de h.
+      Tolerância 0,5 %, salvo σ (2 %).
+
+      Caso 1. 40x40, altura 1,30 m, N 500, M_x 60, H 40, T 15. 8 φ 12,5 (4 em cada face
+        perpendicular ao plano de h), φt 6,3 c/12,5.
+        c1 5,755 cm; he 10,00 (A/u < 2·c1); Ae 811,68 cm²; ue 113,96 cm
+        T_Rd2 65,224; V_Rd2 594,395; soma 0,2973; V_c 105,405; (A_sw/s)_V 0
+        A90/s 2,1252; mínimo total 4,1039 cm²/m, ou 2,0520 por ramo; ramo 2,4938: atende
+        A_sl 2,4219 (mínima 1,1692); sobram 0,8235 cm² no canto e 1,0254 nas outras
+        índice A 0,4852; B 0,1608; σ_cmd 4,51; τ_Td 0,924; σ_1 4,69 MPa
+        ell_0t 94,17 cm; emenda: 2 estribos por terço, 0,623 >= 0,614 cm²
+      Caso 2. O mesmo com M_x 120, H 120, T 20, 6 φ 16 (3 em cada face perpendicular ao
+        plano de h), φt 6,3, sem emenda.
+        c1 5,93; T_Rd2 63,632; soma 0,5172; V_c 104,866; (A_sw/s)_V 1,1352; A90/s 2,9046
+        por ramo 3,472 cm²/m: c/7,5 atende (4,156); c/10 não (3,117)
+        contando A90 com dois ramos, c/12,5 passaria (2,494 contra 2,020): é o erro a barrar
+        A_sl 3,2694; índice A 0,9130; σ_1 9,30 <= 9,643 MPa. Pede um grampo.
+      Caso 3. 30x30, altura 0,95 m, N 400, M_x 20, H 20, T 5, 4 φ 16, φt 6,3.
+        he 7,50; Ae 329,06; ue 72,56; T_Rd2 19,832; A90/s 1,7474; A_sl 1,2679;
+        soma 0,3160; índice A 0,2951
+      Caso 4, θ. Seção do caso 2, T 15, modelo II com θ = 30°: T_Rd2 55,107; A90/s 1,2577;
+        A_sl 4,2470. Com 45°: 63,632; 2,1784; 2,4520.
+      Caso 5, he. 40x60 com c1 6,00: he 12, T_Rd2 129,60 pelos dois ramos. 50x70 com c1 5,93:
+        he 11,86, T_Rd2 211,33; com T 220, sobe para he 14,58 e T_Rd2 230,00.
+      Caso 6, V60. 40x40, 8 φ 20 (3 por face), φt 6,3, M_x 30, T 15: N 1700 -> σ_1 8,69,
+        ATENDE; N 2300 -> 11,46, DECISÃO DO ENGENHEIRO (entre 9,643 e 13,661).
+      Caso 7, fendilhamento. Caso 1 com φt 8 e F_x 100 kN, h_fend 0,40 m, fonte "teste":
+        precisa de 2,300 + 1,742 = 4,042 cm²; c/10 dá 4,021, não atende; c/7,5 dá 5,027,
+        atende. Sem a fonte: RECUSA. Sem F_x: NÃO VERIFICADO, sem mudar o resto.
+      Caso 8, escolha. Dados do caso 1, com emenda. Na ordem:
+        12 φ 10 (4 por face), 6,3 c/10, 9,42 cm²;
+        8 φ 12,5 (2 na direção de h, 4 na de b), 6,3 c/12,5, 9,82 cm²;
+        6 φ 16 (2 e 3), 6,3 c/12,5 e c/10 na emenda, 1 grampo, 12,06 cm²;
+        φ 20 e φ 25 fora: ell_0t 150,7 e 188,3 cm, maiores que 130 cm.
+      Caso 9, escolha sem emenda. Dados do caso 3:
+        4 φ 12,5, 5 c/10; 8 φ 10 (2 e 4), 5 c/10; 4 φ 16, 5 c/10; 4 φ 20, 5 c/10.
+
+      PROPRIEDADES: T = 0 devolve exatamente os números de hoje; girar a seção 90° com os
+      esforços não muda nada; trocar o sinal de T não muda nada; nenhuma proposta com área
+      menor passa em `verificar_pilarete` (busca independente no teste); toda proposta passa;
+      T com altura de 2,99 vezes o lado é recusada; `A_sw_por_s` incoerente é recusado.
+      Sem exemplo resolvido de terceiros (V67): estes casos provam a conta, não o modelo. O
+      GATE 3 da torção fica aberto até haver um.
 
   - id: REQ-ETA-C-01-eta-c-ausente-no-motor-amplo-lado-inseguro
     prioridade: ALTA
@@ -11148,8 +11735,8 @@ requisitos_para_a3:
           da advertência de que essa verificação é INDEPENDENTE de lambda <
           lambda_1 — que é a confusão mais provável nesta tela, e está registrada
           como tal no próprio módulo de classificação.
-      (e) A LISTA DO QUE NÃO FOI VERIFICADO (ELS, fadiga, torção §17.5, ligação
-          com a sapata além da emenda por traspasse) aparece na TELA, não só no
+      (e) A LISTA DO QUE NÃO FOI VERIFICADO (ELS, fadiga, ligação com a
+          sapata além da emenda por traspasse, e a torção quando não informada, v27) aparece na TELA, não só no
           memorial exportado, e no mesmo bloco do veredito. Ela encolheu na v13;
           não desapareceu.
       (f) É PROIBIDA cor verde de peça inteira, ícone de "aprovado" no cabeçalho
@@ -11438,6 +12025,71 @@ requisitos_para_a3:
   # ===========================================================================
   # VERSÃO 17 — método opcional de momento segundo Bastos (2023).
   # ===========================================================================
+
+  - id: REQ-UI-PILARETE-13-torcao-armaduras-e-topo
+    criado_na_v27: true
+    prioridade: ALTA
+    texto: |
+      Janela do pilarete, mesa e web. A tela não calcula: chama `verificar_pilarete` e a
+      função de escolha (entram na lista fechada de REQ-UI-PILARETE-12), só pelos botões.
+      Textos exatos entre aspas; {…} vem do núcleo.
+
+      ENTRADAS
+        "Torção T (kN·m, de cálculo)", com a ajuda "Deixe em branco se não houver esse dado.
+          Zero quer dizer que não há torção."
+        "Número de ramos do estribo", no lugar de digitar A_sw/s, que passa a ser só exibido
+          (substitui o item 7 de REQ-UI-PILARETE-03).
+        Torção, base e topo aparecem nas duas faixas de altura; o número de ramos fica no
+        grupo do cortante.
+        "Barras na base": "Emendadas com esperas da sapata" / "Descem inteiras até a sapata".
+        "O que chega no topo": "Não informado" / "Pilar de concreto da mesma seção" / "Pilar
+          de concreto menor" / "Placa metálica com chumbadores".
+        Com pilar menor ou placa, abre "Fendilhamento no topo": "Força de tração na direção
+          de h (kN)", "Força de tração na direção de b (kN)", "Altura do trecho (m)" e "De
+          onde vieram esses valores (livro e página, ou modelo próprio)".
+          Aviso fixo: "A NBR 6118 não dá essa força nem essa altura. O programa não calcula:
+          usa o que você informar e escolhe os estribos."
+
+      BOTÃO "Escolher armaduras", ao lado de verificar. Tabela com até quatro linhas: "Barras",
+        "Estribos na base", "Estribos no meio", "Estribos no topo", "Grampos", "Área de aço
+        (cm²)", "Aço total (kg)". A primeira leva "Menor área de aço".
+        Embaixo: "Todas atendem às verificações feitas pelo programa. A escolha entre elas é
+        do projetista." E "Critérios da busca (não são da Norma)", recolhido, com bitolas e
+        espaçamentos editáveis.
+        Botão na linha: "Usar esta armadura". Preenche os campos e roda a verificação.
+        Nenhuma: "Nenhuma armadura da busca atende. O que mais eliminou opções: {motivo}.
+        Aumente a seção ou reveja os critérios."
+        Pilarete baixo com H ou T: "O programa não escolhe armaduras para este pilarete: a
+        altura é menor que 3 vezes o maior lado e há força horizontal ou torção. A Norma não
+        traz a conta para esse caso."
+
+      RESULTADO, uma linha por verificação, sem verde de peça inteira
+        "Torção": "Atende" / "Não atende" / "Não informada: não verificada" / "Não verificada:
+          a altura é menor que 3 vezes o maior lado."
+        "Cortante com torção": "{V/VRd2} + {T/TRd2} = {soma} (limite 1,00)".
+        "Compressão com torção": na faixa do meio, "Depende de decisão do engenheiro: a
+          tensão é {σ1} MPa e a Norma não diz se o limite é {fcd2} ou {fcd1} MPa." Campo
+          "Aceito este valor porque", sem o qual não vira atendido.
+        "Emenda na base": se não cabe, "A emenda pede {l0} cm e o pilarete tem {altura} cm.
+          Use barras mais finas ou barras sem emenda."
+        "Fendilhamento no topo": "Atende aos valores informados. Fonte: {fonte}." / "Não atende
+          aos valores informados." / "Não verificado: falta informar a força, a altura ou a
+          fonte." / "Não se aplica: a carga entra pela seção inteira, conforme informado."
+        Placa: "Os chumbadores, a borda e a pressão sob a placa não são verificados aqui."
+        H nas duas direções: "O programa não verifica cortante nas duas direções ao mesmo
+          tempo: a Norma não traz essa conta."
+
+      DESENHO: elevação com até três trechos cotados ("Base", "Meio", "Topo"), estribo e
+      espaçamento de cada um, e o estribo que fica dentro da sapata; seção com barras,
+      grampos e ganchos a 135°. Nunca 45°. Na legenda do topo, "fendilhamento" só com os
+      dados informados.
+    criterio_de_aceite:
+      - "Os textos acima aparecem ao pé da letra, com os números do núcleo."
+      - "Topo com placa e sem força: a linha diz não verificado, e nenhum número aparece."
+      - "Mudar qualquer dado apaga o veredito e a tabela de opções (REQ-UI-PILARETE-11)."
+      - "Usar uma opção e verificar dá os mesmos números da tabela."
+      - "Projeto antigo abre com torção em branco, barras emendadas e topo não informado."
+
   - id: REQ-UI-BASTOS-01-seletor-e-persistencia
     prioridade: ALTA
     texto: >-
