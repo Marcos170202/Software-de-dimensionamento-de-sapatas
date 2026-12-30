@@ -1,4 +1,4 @@
-name: Build Sapata7.exe
+name: Build BasisMinimo.exe
 
 # Roda num runner Windows de verdade — um .exe não pode ser cross-compilado
 # de forma confiável a partir de Linux/macOS com PyInstaller.
@@ -53,13 +53,13 @@ jobs:
           python-version: "3.12"
       - name: Instala PyInstaller
         run: pip install -r requirements.txt
-      - name: Gera os .exe (Sapata7.exe e Sapata7Completo.exe)
+      - name: Gera os .exe (BasisMinimo.exe e Basis.exe)
         run: pyinstaller sapata7.spec
       - name: Publica o artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Sapata7-windows
+          name: Basis-windows
           path: |
-            dist/Sapata7.exe
-            dist/Sapata7Completo.exe
+            dist/BasisMinimo.exe
+            dist/Basis.exe
           if-no-files-found: error

@@ -1,4 +1,4 @@
-"""Interface desktop do SAPATA-7 — escopo mínimo: sapata isolada, carga
+"""Interface desktop do Basis — escopo mínimo: sapata isolada, carga
 centrada, solo homogêneo.
 
 Regra de a3-interface.md: esta tela NÃO calcula nada. Ela coleta entrada,
@@ -26,7 +26,7 @@ if __package__ in (None, ""):
 from calc_core.geotecnico.geometria import dimensionar_sapata_carga_centrada
 from calc_core.modelos import EntradaSapataCentrada, ResultadoGeometria
 
-TITULO = "SAPATA-7 — Dimensionamento geotécnico (escopo mínimo)"
+TITULO = "Basis — Dimensionamento geotécnico (escopo mínimo)"
 
 AVISO_ESCOPO = (
     "Escopo atual: apenas geometria (B×L) de sapata isolada sob carga "

@@ -20,6 +20,7 @@ button.plano{background:none;border-color:transparent}
 .marca img{height:78px;display:block;margin:0 auto 6px}
 .marca b{display:block;font-size:20px;letter-spacing:.12em;line-height:1.1}
 .marca span{font-size:8.5px;letter-spacing:.12em;color:#E8D5A6;white-space:nowrap}
+#programa{text-align:center;font-size:19px;font-weight:600;letter-spacing:.04em;color:var(--ouro);padding:7px 0 8px;border-bottom:1px solid #475648}
 #modulos{padding:8px 0;flex:1}
 #modulos button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;background:none;border:0;border-left:3px solid transparent;border-radius:0;color:inherit;text-align:left;padding:0 14px}
 #modulos button:hover{background:#24484f}
@@ -147,7 +148,7 @@ dialog::backdrop{background:#1b3c4299}
 }
 @media(max-width:600px){
  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
- #lateral{order:2;border:0;border-top:2px solid var(--ouro);overflow:hidden}.marca,#situacao{display:none}
+ #lateral{order:2;border:0;border-top:2px solid var(--ouro);overflow:hidden}.marca,#programa,#situacao{display:none}
  #modulos{display:grid;grid-template-columns:repeat(8,1fr);padding:0}
  #modulos button{font-size:0;gap:0;border-left:0;border-top:3px solid transparent;min-height:50px}#modulos button[aria-current]{border-top-color:var(--ouro)}
  #modulos button:last-child{margin:0}#modulos button:last-child::before{display:none}

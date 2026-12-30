@@ -440,7 +440,7 @@ def _escrever_pdf(paginas: Sequence[Folha], titulo: str, autor: str) -> bytes:
         indice = f" /Outlines {raiz} 0 R /PageMode /UseOutlines"
     objetos[0] = f"<< /Type /Catalog /Pages 2 0 R{indice} >>".encode()
     info = novo(f"<< /Title {_utf16(titulo)} /Author {_utf16(autor)} "
-                f"/Creator {_utf16('SAPATA-7')} >>")
+                f"/Creator {_utf16('Basis')} >>")
 
     saida = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     inicios = []

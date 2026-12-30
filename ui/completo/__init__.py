@@ -1,7 +1,7 @@
 """
 ui.completo
 ===========
-Interface desktop do escopo AMPLO do SAPATA-7 (`calc_core.sapata_isolada`):
+Interface desktop do escopo AMPLO do Basis (`calc_core.sapata_isolada`):
 carga excêntrica, punção, bielas e tirantes, rigidez/grelha, recalques e MEF
 do solo.
 

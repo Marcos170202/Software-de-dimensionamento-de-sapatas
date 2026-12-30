@@ -1,4 +1,4 @@
-# Software de dimensionamento de sapatas — SAPATA-7
+# Basis — dimensionamento de sapatas
 
 Dimensionamento geotécnico e estrutural de sapatas de fundação, seguindo as
 normas ABNT (NBR 6118, 6120, 6122, 6123, 8681), com todo cálculo em Python
@@ -60,16 +60,16 @@ ficam desabilitados, com um aviso explicando como instalar a dependência.
 Abre uma janela desktop (Tkinter) com o formulário de entrada e o memorial
 de saída.
 
-### Opção 2 — baixar o `Sapata7.exe` pronto (Windows)
+### Opção 2 — baixar o `Basis.exe` pronto (Windows)
 
 Todo push que altera `calc_core/`, `ui/` ou `sapata7.spec` dispara o workflow
-**Build Sapata7.exe** (`.github/workflows/build-exe.yml`) num runner Windows
+**Build BasisMinimo.exe** (`.github/workflows/build-exe.yml`) num runner Windows
 de verdade — não é um `.exe` cross-compilado. Para pegar o executável:
 
 1. Abra a aba **Actions** deste repositório no GitHub.
-2. Escolha a execução mais recente de **Build Sapata7.exe**.
-3. Baixe o artifact **Sapata7-windows** — dentro dele estão `Sapata7.exe`
-   (escopo mínimo) e `Sapata7Completo.exe` (escopo amplo, ver aviso acima).
+2. Escolha a execução mais recente de **Build BasisMinimo.exe**.
+3. Baixe o artifact **Basis-windows** — dentro dele estão `BasisMinimo.exe`
+   (escopo mínimo) e `Basis.exe` (escopo amplo, ver aviso acima).
 
 Não precisa de Python instalado na máquina que só vai *rodar* o `.exe`;
 Python só é necessário para desenvolver ou gerar o executável.
@@ -78,7 +78,7 @@ Python só é necessário para desenvolver ou gerar o executável.
 
 `instalar_sapata7.sh` empacota `CLAUDE.md`, os sete subagentes de projeto
 (`.claude/agents/`) e o decodificador de PDFs da ABNT para iniciar um projeto
-SAPATA-7 do zero em outro diretório:
+Basis do zero em outro diretório:
 
 ```bash
 bash instalar_sapata7.sh ~/projetos/sapata7

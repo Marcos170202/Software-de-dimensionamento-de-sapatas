@@ -1,4 +1,4 @@
-"""Núcleo de cálculo do SAPATA-7.
+"""Núcleo de cálculo do Basis.
 
 Python determinístico: sem I/O, sem estado global, sem aleatoriedade. Mesma
 entrada produz sempre a mesma saída. Nada aqui foi implementado fora de uma

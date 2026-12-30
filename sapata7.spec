@@ -1,12 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Spec do PyInstaller — gera dois .exe Windows, um por interface:
-#   Sapata7.exe          <- ui/app_desktop.py   (escopo mínimo, 100% auditado)
-#   Sapata7Completo.exe  <- ui/app_completo.py  (escopo amplo, ver ruleset.yaml)
+#   BasisMinimo.exe          <- ui/app_desktop.py   (escopo mínimo, 100% auditado)
+#   Basis.exe  <- ui/app_completo.py  (escopo amplo, ver ruleset.yaml)
 #
 # Rodar (em Windows, ou via .github/workflows/build-exe.yml):
 #   pyinstaller sapata7.spec
 #
-# Saída: dist/Sapata7.exe e dist/Sapata7Completo.exe
+# Saída: dist/BasisMinimo.exe e dist/Basis.exe
 
 a_minimo = Analysis(
     ["ui/app_desktop.py"],
@@ -28,7 +28,7 @@ exe_minimo = EXE(
     a_minimo.binaries,
     a_minimo.datas,
     [],
-    name="Sapata7",
+    name="BasisMinimo",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -72,7 +72,7 @@ exe_completo = EXE(
     a_completo.binaries,
     a_completo.datas,
     [],
-    name="Sapata7Completo",
+    name="Basis",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

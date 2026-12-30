@@ -1,5 +1,5 @@
 """
-Monta a versão web do SAPATA-7 numa pasta, pronta para publicar.
+Monta a versão web do Basis numa pasta, pronta para publicar.
 
     python tools/montar_web.py SAIDA --pyodide PASTA
 

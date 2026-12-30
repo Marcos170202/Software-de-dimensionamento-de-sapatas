@@ -203,7 +203,7 @@ def abrir(texto: str) -> str:
     try:
         dados = json.loads(texto)
         if not isinstance(dados, dict):
-            raise ValueError("o conteúdo não é um projeto do SAPATA-7.")  # noqa: TRY004
+            raise ValueError("o conteúdo não é um projeto do Basis.")  # noqa: TRY004
         lido = _ler(dados)
     except ValueError as erro:
         return _json({"erro": f"Não foi possível abrir: {erro}"})

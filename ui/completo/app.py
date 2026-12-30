@@ -1,7 +1,7 @@
 """
 app.py
 ------
-Janela principal do escopo AMPLO do SAPATA-7.
+Janela principal do escopo AMPLO do Basis.
 
 Restrição de a3-interface.md: esta tela não calcula nada. `_calcular` só
 instancia `Sapata` a partir do que o formulário devolve e chama
@@ -118,7 +118,7 @@ class AppSapataCompleto(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title(f"SAPATA-7 — {TITULO} (escopo amplo) · Veiga Projetos Estruturais")
+        self.title(f"Basis — {TITULO} (escopo amplo) · Veiga Projetos Estruturais")
         self.geometry("1360x860")
         self.minsize(1240, 700)
         tema.aplicar_tema(self)
@@ -222,7 +222,7 @@ class AppSapataCompleto(tk.Tk):
         ajuda = tk.Menu(barra, tearoff=0)
         ajuda.add_command(label="Sobre o escopo em conferência",
                           command=self._mostrar_escopo)
-        ajuda.add_command(label="Sobre o SAPATA-7", command=self._mostrar_sobre)
+        ajuda.add_command(label="Sobre o Basis", command=self._mostrar_sobre)
         barra.add_cascade(label="Ajuda", menu=ajuda)
         self.configure(menu=barra)
 
@@ -231,8 +231,8 @@ class AppSapataCompleto(tk.Tk):
 
     def _mostrar_sobre(self) -> None:
         messagebox.showinfo(
-            "Sobre o SAPATA-7",
-            "SAPATA-7 — dimensionamento estrutural e geotécnico de sapatas.\n"
+            "Sobre o Basis",
+            "Basis — dimensionamento estrutural e geotécnico de sapatas.\n"
             "Motor: calc_core.sapata_isolada (escopo amplo).\n"
             "Todo número vem do núcleo Python; esta tela só coleta entrada e "
             "formata a saída.")
@@ -557,7 +557,7 @@ class AppSapataCompleto(tk.Tk):
     def _salvar_projeto(self) -> None:
         caminho = filedialog.asksaveasfilename(
             title="Salvar projeto", defaultextension=".s7proj",
-            filetypes=[("Projeto SAPATA-7", "*.s7proj")])
+            filetypes=[("Projeto Basis", "*.s7proj")])
         if not caminho:
             return
         try:
@@ -585,7 +585,7 @@ class AppSapataCompleto(tk.Tk):
     def _abrir_projeto(self) -> None:
         caminho = filedialog.askopenfilename(
             title="Abrir projeto", filetypes=[
-                ("Projeto SAPATA-7", ("*.s7proj", "*.s7proj.json"))])
+                ("Projeto Basis", ("*.s7proj", "*.s7proj.json"))])
         if not caminho:
             return
         try:

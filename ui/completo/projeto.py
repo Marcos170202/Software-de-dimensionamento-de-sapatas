@@ -771,7 +771,7 @@ def carregar_projeto(caminho) -> dict:
     if versao != VERSAO:
         raise ValueError(
             f"Arquivo de projeto {caminho!r} está na versão {versao!r}, mas "
-            f"esta versão do SAPATA-7 só lê projetos na versão {VERSAO}. "
+            f"esta versão do Basis só lê projetos na versão {VERSAO}. "
             "Abra com uma versão compatível do software.")
 
     contexto_arquivo = f"projeto {caminho!r}"

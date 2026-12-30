@@ -1,4 +1,4 @@
-"""Interface desktop do SAPATA-7 — escopo AMPLO (carga excêntrica, punção,
+"""Interface desktop do Basis — escopo AMPLO (carga excêntrica, punção,
 bielas e tirantes, rigidez/grelha, recalques por substrato, MEF do solo).
 
 Implementação em `ui/completo/` (pacote com formulário, visualização 3D/2D

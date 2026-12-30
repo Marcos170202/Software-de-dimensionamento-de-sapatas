@@ -1,4 +1,4 @@
-# SAPATA-7 — Dimensionamento estrutural e geotécnico de sapatas
+# Basis — Dimensionamento estrutural e geotécnico de sapatas
 
 ## Trabalho em andamento: interface (ramo `claude/sapata7-setup-xff4sb`)
 

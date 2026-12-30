@@ -512,7 +512,7 @@ def gerar_modelo_importacao(caminho) -> None:
 
     ws_instr = livro.create_sheet(ABA_INSTRUCOES)
     linhas = [
-        "SAPATA-7 — modelo de importação de dados (escopo amplo).",
+        "Basis — modelo de importação de dados (escopo amplo).",
         "",
         f'Aba "{ABA_PILAR}":',
         "  Cabeçalho na linha 1, dados a partir da linha 2 — uma linha por caso de carga.",

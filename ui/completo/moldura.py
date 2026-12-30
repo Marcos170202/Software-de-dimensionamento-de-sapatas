@@ -24,6 +24,8 @@ SEPARADA = len(ETAPAS) - 1
 SITUACOES = {"neutro": "selo_neutro", "ok": "selo_ok", "erro": "selo_erro",
              "alerta": "selo_alerta"}
 
+NOME = "Basis"
+
 
 class BarraLateral(tk.Frame):
     """Emblema, navegação pelas etapas e situação do cálculo — esta
@@ -35,6 +37,9 @@ class BarraLateral(tk.Frame):
         tk.Frame(self, bg=tema.OURO, width=3).pack(side="right", fill="y")
         self._emblema = tk.Label(self, bg=tema.PETROLEO_ESCURO, bd=0)
         self._emblema.pack(side="top", pady=(14, 10))
+        tk.Frame(self, bg=tema.OURO_APAGADO, height=1).pack(side="top", fill="x")
+        tk.Label(self, text=NOME, bg=tema.PETROLEO_ESCURO, fg=tema.OURO,
+                 font=tema.FONTE_TITULO).pack(side="top", pady=(8, 6))
         tk.Frame(self, bg=tema.OURO_APAGADO, height=1).pack(side="top", fill="x")
 
         menu = tk.Frame(self, bg=tema.PETROLEO_ESCURO)

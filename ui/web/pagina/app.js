@@ -1,4 +1,4 @@
-// A tela do SAPATA-7 no navegador: monta os módulos, lê o que é digitado e
+// A tela do Basis no navegador: monta os módulos, lê o que é digitado e
 // mostra o que o programa devolve. Nenhuma conta é feita aqui.
 'use strict';
 const $ = s => document.querySelector(s);
