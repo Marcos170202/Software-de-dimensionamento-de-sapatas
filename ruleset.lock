@@ -5,6 +5,33 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 26 (2026-12-30) — teto N·c no momento da sapata rígida e acertos de
+# texto e de casos de aceite, antes do GATE 2.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v25: mesmos ids,
+# contagens e status.
+# Mudaram de texto: DER-NBR6122-7.6.2-esforcos-no-balanco, REQ-BASE-01, 02, 03,
+#   04, 06 e 07, REQ-BASTOS-08, REQ-RECALQUE-01, REQ-BLOCOS-01 e
+#   PC-BOUSSINESQ-pressao-linear-em-poligono (só o módulo de plano_sem_tracao).
+#
+# ALCANCE (CLAUDE.md, regra 5): o teto muda M_d com a base muito levantada. GATE 2
+# e GATE 3 seguem abertos no alcance da v25. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 25 (2026-12-30) — acertos da v24 durante a implementação e o botão
+# Processar.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v24: nenhum id retirado,
+# nenhum status mudou, nenhuma fórmula nova.
+#   requisitos_para_a3 ..... 46 (+1: REQ-UI-PROCESSAR-01)
+# Mudaram de texto: REQ-RECALQUE-01 e 02, REQ-BLOCOS-01 e 02, REQ-BASE-04,
+#   REQ-UI-REACAO-01 e REQ-UI-BASE-01.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v24,
+# mais a nota retirada de solo_blocos.py e os avisos de resultado desatualizado.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 24 (2026-12-30) — base que levanta, cortante com excentricidade, piso
 # nas molas e na grelha, recalque no centro; e o módulo "Geotecnia" da interface.
 #
@@ -692,4 +719,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-8310a4a5ab7818e68070797bb4a09ae3466af9f06ca76f1cfbacec98d9aea230  ruleset.yaml
+5c21ada8fdf565b49f2d315dca7c405646645a21897984d8aea87ab303cd23eb  ruleset.yaml
