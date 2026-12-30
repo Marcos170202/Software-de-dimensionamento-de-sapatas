@@ -409,8 +409,8 @@ def campos_momento(sapata: Sapata, res: ResultadoSapata
         campo = campo_momentos(sapata, res)
     except Exception:   # noqa: BLE001 — abas ficam vazias, não trava a UI
         campo = None
-    if campo is not None and len(campo.x) < 2:
-        campo = None        # carga que arranca a sapata: o núcleo não monta a malha
+    if campo is not None and (len(campo.x) < 2 or not res.armaduras):
+        campo = None        # nenhuma combinação última com pressão na base
 
     campo_grelha = None
     if res.grelha is not None:

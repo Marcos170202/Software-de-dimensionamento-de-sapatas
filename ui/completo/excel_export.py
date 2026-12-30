@@ -20,7 +20,7 @@ from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
 
 from .avisos import AVISO_ESCOPO_COMPLETO
 from .conferencia import aprovado
-from .leitura import GOVERNA, metodo_do_momento
+from .leitura import GOVERNA, metodo_do_momento, tensao
 from .simbolos import celula
 
 _CABECALHO = ("Seção", "Item", "Valor", "Unidade", "Situação")
@@ -32,7 +32,7 @@ def _situacao(ok: bool) -> str:
 
 
 def _fs(valor: float) -> object:
-    return "inf" if valor == _INF else round(valor, 2)
+    return "∞" if valor == _INF else round(valor, 2)
 
 
 def exportar_relatorio_excel(caminho, sapata: Sapata, resultado: ResultadoSapata,
@@ -115,7 +115,7 @@ def exportar_relatorio_excel(caminho, sapata: Sapata, resultado: ResultadoSapata
     for t in resultado.tensoes:
         linha("Tensões no solo (ELS-rara)",
              f"{t.combinacao} — σ_máx / limite",
-             f"{t.sigma_max:.1f} / {t.limite:.1f}", "kPa", _situacao(t.ok))
+             f"{tensao(t.sigma_max)} / {t.limite:.1f}", "kPa", _situacao(t.ok))
 
     # ---------------------------------------------------------- estabilidade
     for e in resultado.estabilidade:

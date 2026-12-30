@@ -209,6 +209,14 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
                  f"{_fmt(e.fs_tombamento_x):>12}{_fmt(e.fs_tombamento_y):>12}  "
                  f"{'OK' if e.ok else '*** NÃO OK'}")
 
+    arrancadas = [t.combinacao for t in res.tensoes if t.N_total <= 0.0]
+    if arrancadas:      # todas com fatores nulos: a pior é a de menor carga
+        pior_n = min(res.tensoes, key=lambda t: t.N_total)
+        L.append(f"\n  A combinação mais desfavorável é {pior_n.combinacao}. Nela a "
+                 "carga total arranca a")
+        L.append("  sapata: não há apoio que resista ao deslizamento nem ao "
+                 "tombamento.")
+
     # -------------------------------------------------------------------- punção
     L.append(_sec("5. VERIFICAÇÕES NO ELU - punção e cisalhamento (NBR 6118, 19.5)"))
     L.append(f"  {'Contorno':<48}{'Sd':>10}{'Rd':>10}{'Sd/Rd':>8}  status")
@@ -276,6 +284,12 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
                  f"| disponível = {ar.lb_disponivel*100:.0f} cm  "
                  f"{'OK' if ar.ancoragem_ok else '*** usar gancho/aumentar aba'}")
 
+    if res.pilar_sem_compressao:
+        quando = ("com o pilar tracionado" if res.tracao_do_pilar
+                  else "sem compressão do pilar")
+        L.append(f"  A armadura superior, para as combinações {quando}, não foi "
+                 "calculada.")
+
     if res.ancoragem_arranque:
         aa = res.ancoragem_arranque
         L.append(f"\n  Arranques do pilar (phi {aa['phi_mm']:.1f} mm):")
@@ -283,6 +297,8 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
         L.append(f"    l_b necessário ...... {aa['lb_necessario']*100:.0f} cm")
         L.append(f"    Altura disponível ... {aa['disponivel']*100:.0f} cm  "
                  f"{'OK' if aa['ok'] else '*** NÃO OK'}")
+        if res.tracao_do_pilar:
+            L.append("    Os arranques foram verificados só à compressão.")
 
     # ----------------------------------------------------------------- recalques
     if res.recalques:

@@ -278,7 +278,8 @@ def reprovacoes_da_tensao(sigma_adm, *esforcos):
     s._peso_proprio = lambda *_: 0.0
     res = s.dimensionar()
     assert all(t.ok == (t.pico_ok and t.media_ok and t.area_ok) for t in res.tensoes)
-    return [r for r in res.reprovacoes if "Estabilidade" not in r]
+    return [r for r in res.reprovacoes
+            if "Estabilidade" not in r and "Sapata flexível" not in r]
 
 
 @pytest.mark.parametrize("sigma_adm, esforcos, linhas", [
@@ -335,7 +336,9 @@ def test_nenhuma_combinacao_com_equilibrio(metodo):
     s = sapata(cargas(Esforcos(N=1000, My=1500), Esforcos(N=-10)), 3, 2, 0.6,
                metodo_momento=metodo, modelo_reacao="rigido")
     res = s.dimensionar()
-    assert res.reprovacoes[0] == SEM_EQUILIBRIO.format("ELU 1")
+    # antes dela, só a do pilar que traciona (REQ-BASE-08)
+    assert res.pilar_sem_compressao == ["ELU 2"]
+    assert res.reprovacoes[1] == SEM_EQUILIBRIO.format("ELU 1")
     assert res.armaduras == [] and res.bielas == {} and not res.aprovado
     assert res.combinacao_do_modelo == ""
     assert not any("Altura útil nula" in al for al in res.alertas)

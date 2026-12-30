@@ -33,6 +33,7 @@ from typing import NamedTuple, Sequence
 
 from .acoes import TipoCombinacao, filtrar
 from .pressoes import (
+    FOLGA_ESFORCO,
     SemEquilibrioError,
     esforcos_do_lado,
     esforcos_no_balanco,
@@ -197,7 +198,7 @@ def campo_momentos(sapata, res, nx: int = 61, ny: int = 61) -> CampoMomentos:
         e = c.esforcos
         return e.N, e.Mx + e.Hy * res.h, e.My + e.Hx * res.h
 
-    com_carga = [c for c in combs if c.esforcos.N > 0]
+    com_carga = [c for c in combs if c.esforcos.N > FOLGA_ESFORCO]
     if not com_carga:
         zeros = [[0.0] * nx for _ in range(ny)]
         return CampoMomentos(

@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import textwrap
 from datetime import date
+from functools import partial
 from typing import Optional, Sequence
 
 from .momentos import (CampoMomentos, campo_momentos, cor_isovalor,
@@ -444,7 +445,7 @@ def prancha_momentos(pdf: PDF, res, campo: CampoMomentos, obra: str,
     pdf.retangulo(215, 50, 172, 44, (0.97, 0.97, 0.96), PRETO, 0.35)
     pdf.texto(218, 87, "COMO LER", 7.5, PRETO, negrito=True)
     for i, linha in enumerate(_como_ler(res)):
-        pdf.texto(218, 80 - i * 4.1, linha, 6.2, CINZA)
+        pdf.texto(218, 82.5 - i * 3.8, linha, 6.2, CINZA)      # cabem 9 linhas
 
     if campo.alertas:
         for i, a in enumerate(campo.alertas):
@@ -459,15 +460,11 @@ def _como_ler(res) -> list[str]:
         "da combinação última governante. A seção de referência é a face do",
         "pilar (prática de engenharia, não item normativo): sob o pilar o",
         "valor é mantido no patamar da face, e não cresce. A armadura é",
-        "dimensionada pela faixa de borda mais solicitada, por isso o M_d",
-        "adotado corresponde ao pico do mapa integrado na largura da sapata."]
-    limitadas = [ar.direcao for ar in res.armaduras if ar.Md_linear < ar.Md_faixa]
-    if limitadas:
-        linhas.append(
-            f"{'Direções' if limitadas[1:] else 'Direção'} {' e '.join(limitadas)}: parte "
-            "da base levanta, e o momento da face foi limitado à carga toda na borda. "
-            "Fica abaixo do pico do mapa.")
+        "dimensionada pela faixa de borda mais solicitada. O mapa é de uma só",
+        "combinação, e o M_d adotado é o maior entre todas as últimas."]
     mb = res.momento_bastos
+    if mb is None or not mb.aplicado:
+        linhas += _excecoes_do_mapa(res.armaduras)
     if mb is None:
         return linhas
     if not mb.aplicado:
@@ -480,6 +477,20 @@ def _como_ler(res) -> list[str]:
     linhas[5] = f"{mb.nome}."
     return [*linhas, "Governa: " + "; ".join(
         f"direção {d}, {governa[m.governa]}" for d, m in mb.direcoes.items()) + "."]
+
+
+def _excecoes_do_mapa(armaduras) -> list[str]:
+    """Direções em que o M_d adotado não é o do mapa, e por quê. Cada direção cai
+    em no máximo um caso. [req: REQ-UI-BASE-01-textos-das-correcoes]"""
+    casos = (
+        ([ar.direcao for ar in armaduras if ar.modelo_do_momento == "rigido"
+          and ar.Md_linear < ar.Md_faixa],
+         ("parte da base levanta, e o momento da face foi limitado à carga toda na "
+          "borda. O M_d adotado não é o pico do mapa.")),
+        ([ar.direcao for ar in armaduras if ar.modelo_do_momento != "rigido"],
+         "o M_d adotado vem do modelo de reação do solo, e não do mapa."))
+    return [f"Exceção {'nas direções' if direcoes[1:] else 'na direção'} "
+            f"{' e '.join(direcoes)}: {motivo}" for direcoes, motivo in casos if direcoes]
 
 
 def _mapa(pdf: PDF, cx: float, cy: float, campo: CampoMomentos, direcao: str,
@@ -754,6 +765,7 @@ def gerar_memorial_pdf(caminho: str, sapata, res, modelo: dict,
     `proveniencia_sigma_adm` só repassa para `relatorio.memorial` — ver a
     docstring de `memorial` sobre o contrato do dicionário e sobre quem
     decide se ele ainda é válido (D-02 do GATE 2, rodada 3)."""
+    pdf = PDF(A3_PAISAGEM)
     texto = memorial(res, sapata, proveniencia_sigma_adm=proveniencia_sigma_adm)
     # conta as folhas antes de desenhar, para o carimbo trazer "n/total"
     n_memorial = max(1, math.ceil(len(linhas_do_memorial(texto)) / 62))
@@ -761,16 +773,16 @@ def gerar_memorial_pdf(caminho: str, sapata, res, modelo: dict,
         campo = campo_momentos(sapata, res, nx=45, ny=45)
     except Exception:
         campo = None
-    total = (4 if campo else 3) + n_memorial
-
-    pdf = PDF(A3_PAISAGEM)
-    prancha_formas(pdf, res, modelo, obra, projetista, f"1/{total}")
-    prancha_armacao(pdf, res, modelo, obra, projetista, f"2/{total}")
-    folha = 3
-    if campo:
-        prancha_momentos(pdf, res, campo, obra, projetista, f"{folha}/{total}")
-        folha += 1
-    prancha_perfil(pdf, res, modelo, obra, projetista, f"{folha}/{total}")
-    paginas_memorial(pdf, texto, obra, projetista, folha + 1, total)
+    # sem momento calculado não há armadura nem mapa a desenhar
+    desenhos = [partial(prancha_formas, pdf, res, modelo)]
+    if res.armaduras:
+        desenhos.append(partial(prancha_armacao, pdf, res, modelo))
+        if campo and len(campo.x) > 1:
+            desenhos.append(partial(prancha_momentos, pdf, res, campo))
+    desenhos.append(partial(prancha_perfil, pdf, res, modelo))
+    total = len(desenhos) + n_memorial
+    for folha, desenhar in enumerate(desenhos, start=1):
+        desenhar(obra, projetista, f"{folha}/{total}")
+    paginas_memorial(pdf, texto, obra, projetista, len(desenhos) + 1, total)
     pdf.salvar(caminho)
     return caminho

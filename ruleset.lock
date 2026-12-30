@@ -5,6 +5,21 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 26.1 (2026-12-30) — pilar que traciona a sapata reprova; estabilidade sem
+# compressão no solo; textos da prancha de momentos, do recalque e dos elementos
+# finitos.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v26: nenhum id retirado e
+# nenhum status mudou.
+#   requisitos_para_a5 ..... 40 (+2: REQ-BASE-08 e 09)
+# Mudaram de texto: REQ-BASE-01 e 04, REQ-UI-BASE-01, REQ-UI-MEF-01 e
+#   REQ-UI-REACAO-01.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v26,
+# mais _verificar_estabilidade, o texto da ancoragem do arranque e a prancha de
+# momentos. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 26 (2026-12-30) — teto N·c no momento da sapata rígida e acertos de
 # texto e de casos de aceite, antes do GATE 2.
 #
@@ -719,4 +734,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-5c21ada8fdf565b49f2d315dca7c405646645a21897984d8aea87ab303cd23eb  ruleset.yaml
+2c7852c04341dc3deeebfe7c49bb0864615aed85c6747e489f93df24bc15418f  ruleset.yaml

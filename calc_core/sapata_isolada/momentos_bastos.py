@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from .pressoes import (
+    FOLGA_ESFORCO,
     PlanoPressoes,
     _integrais,
     _recortar,
@@ -326,7 +327,7 @@ def avaliar_metodo(metodo: str, cargas: Sequence[CargaBase], a: float, b: float,
             direcao=direcao, c=c, M_padrao=M_padrao[direcao],
             M_d=M_padrao[direcao], d_flexao=d[direcao])
 
-    cargas = [q for q in cargas if q.N > 0.0]
+    cargas = [q for q in cargas if q.N > FOLGA_ESFORCO]
     if not cargas:
         return recusar_sem_calculo(metodo, res.direcoes)
     res.motivos = _motivos_de_recusa(metodo, cargas, a, b, h, ap, bp, rigida,

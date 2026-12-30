@@ -25,7 +25,7 @@ from .geotecnia import Solo
 from .materiais import (BITOLAS_COMERCIAIS, Aco, Concreto, area_barra,
                         comprimento_ancoragem_basico, massa_linear)
 from .momentos import MomentoDaDirecao, maior_momento, momento_da_direcao
-from .pressoes import (PlanoPressoes, esforcos_no_balanco, plano_sem_tracao,
+from .pressoes import (FOLGA_ESFORCO, PlanoPressoes, esforcos_no_balanco, plano_sem_tracao,
                        pressoes_do_lado)
 from .momentos_bastos import (METODO_PADRAO, NOMES_METODO, CargaBase,
                               ResultadoMomentoBastos, avaliar_metodo,
@@ -38,6 +38,10 @@ from .rigidez import (Classificacao, ReacaoDiscretizada, classificar,
 KPA = 1000.0  # MPa -> kPa
 #: 6e/L abaixo do qual a excentricidade na direção não conta no critério de área.
 EXC_DESPREZIVEL = 0.02
+
+
+def _virgula(valor: float, casas: int = 2) -> str:
+    return f"{valor:.{casas}f}".replace(".", ",")
 
 
 # --------------------------------------------------------------------------- #
@@ -287,6 +291,11 @@ class ResultadoSapata:
     combinacao_do_modelo: str = ""    # única em que molas e grelha são resolvidas
     # combinações últimas em que não há equilíbrio com o solo só comprimido
     sem_equilibrio: list[str] = field(default_factory=list)
+    # combinações últimas em que o pilar puxa a sapata, ou passa momento sem comprimir
+    pilar_sem_compressao: list[str] = field(default_factory=list)
+    tracao_do_pilar: float = 0.0      # a maior [kN]; zero se nenhuma traciona
+    combinacao_da_tracao: str = ""    # a dessa tração
+    lados_travados: bool = False      # a e b fixados: a base não pôde crescer
     bielas: dict = field(default_factory=dict)   # "X"/"Y" -> ResultadoBielas
     metodo_momento: str = METODO_PADRAO
     momento_bastos: Optional[ResultadoMomentoBastos] = None   # None no padrão
@@ -302,6 +311,7 @@ class ResultadoSapata:
                 and (self.recalques is None or self.recalques.aprovado)
                 and self.convergiu
                 and not self.sem_equilibrio
+                and not self.pilar_sem_compressao
                 and (self.momento_bastos is None or self.momento_bastos.aplicado))
 
     def para_dicionario(self) -> dict:
@@ -353,6 +363,7 @@ class Sapata:
         self.classificacao: Optional[Classificacao] = None
         self.alertas: list[str] = []
         self.sem_equilibrio: list[str] = []
+        self.pilar_sem_compressao: list[str] = []
         self.avisos_do_teto: list[str] = []
         self.combinacao_do_modelo = ""
 
@@ -380,6 +391,7 @@ class Sapata:
         POR LADO — critério de projeto, com nome próprio, e não a granularidade
         de desenho `modulo_dim` (com o padrão 0,05 m os dois coincidem, e a
         saída é idêntica à da versão anterior).
+        Com as duas travadas, a área necessária não muda nada.
         Dimensão TRAVADA pelo projetista não é corrigida em silêncio: se ela
         não couber, `rigidez.classificar` levanta ValueError com a mensagem
         explícita.
@@ -391,6 +403,8 @@ class Sapata:
             return max(self.op.dim_minima, self._arredondar(valor),
                        self._arredondar(dim_pilar + folga))
 
+        if self.op.travar_a and self.op.travar_b:
+            return self.op.travar_a, self.op.travar_b
         if self.op.travar_a:
             a = self.op.travar_a
             return a, livre(bp, area / a)
@@ -512,7 +526,7 @@ class Sapata:
 
         for _ in range(self.op.max_iteracoes):
             estados = [self._estado_tensao(c, a, b, h, h0) for c in self.combs_els]
-            if all(t.ok for t in estados):
+            if all(t.ok for t in estados) or self._lados_travados:
                 self.a, self.b = a, b
                 return
 
@@ -534,6 +548,12 @@ class Sapata:
         self.a, self.b = a, b
         self.alertas.append("Não houve convergência do dimensionamento em planta; "
                             "revise sigma_adm, esforços ou trave dimensões.")
+
+    @property
+    def _lados_travados(self) -> bool:
+        """Os dois lados fixados no dimensionamento automático."""
+        return bool(self.op.travar_a and self.op.travar_b
+                    and self.op.geometria_imposta is None)
 
     def _crescer_planta(self, a: float, b: float, ex_a: float, ey_b: float
                         ) -> tuple[float, float]:
@@ -603,7 +623,7 @@ class Sapata:
         tau_rd2 = 0.27 * c.alpha_v * c.fcd * KPA      # kPa
         for comb in self.combs_elu:
             Fsd = comb.esforcos.N
-            if Fsd <= 0:
+            if Fsd <= FOLGA_ESFORCO:
                 continue
             tau_sd = Fsd / (u0 * d)
             verificacoes.append(VerificacaoPuncao(
@@ -645,7 +665,7 @@ class Sapata:
         for comb in self.combs_elu:
             e = comb.esforcos
             Fsd = e.N
-            if Fsd <= 0:
+            if Fsd <= FOLGA_ESFORCO:
                 continue
             sigma_d = Fsd / (a * b)
             Fsd_ef = max(0.0, Fsd - sigma_d * area_int)
@@ -674,13 +694,36 @@ class Sapata:
                    ) -> Optional[PlanoPressoes]:
         """Pressão da combinação última, ou None sem compressão ou equilíbrio.
         [req: REQ-BASE-01-um-plano-so]"""
+        if comb.esforcos.N <= FOLGA_ESFORCO:
+            return None
         return plano_sem_tracao(*self._na_base(comb, h), a, b)
+
+    def _combs_sem_compressao(self, h: float) -> list[Combinacao]:
+        """
+        Combinações últimas em que o pilar puxa a sapata para cima, ou passa
+        momento sem comprimi-la. A armadura superior que elas pedem não é
+        calculada, e a sapata reprova.
+        Ref.: ABNT NBR 6122:2022, item 6.2.1, alíneas e) e g), p. 17; ABNT NBR
+        6118:2023, item 22.6.2.2-a), p. 192.
+        [req: REQ-BASE-08-pilar-sem-compressao]
+        """
+        def reprova(comb: Combinacao) -> bool:
+            N, Mx, My = self._na_base(comb, h)
+            return N < -FOLGA_ESFORCO or (
+                N <= FOLGA_ESFORCO and max(abs(Mx), abs(My)) > FOLGA_ESFORCO)
+        return [c for c in self.combs_elu if reprova(c)]
+
+    @property
+    def _nada_comprime(self) -> bool:
+        """Nenhuma combinação última comprime a sapata, e alguma a reprova."""
+        return bool(self.pilar_sem_compressao) and all(
+            c.esforcos.N <= FOLGA_ESFORCO for c in self.combs_elu)
 
     def _combs_sem_equilibrio(self, a: float, b: float, h: float
                               ) -> list[Combinacao]:
         """Combinações últimas com compressão em que a base não se equilibra.
         [req: REQ-BASE-01-um-plano-so]"""
-        return [c for c in self.combs_elu if c.esforcos.N > 0
+        return [c for c in self.combs_elu if c.esforcos.N > FOLGA_ESFORCO
                 and self._plano_elu(c, a, b, h) is None]
 
     def _verificar_cisalhamento(self, a: float, b: float, h: float, d: float,
@@ -893,10 +936,20 @@ class Sapata:
     #  [rule: NBR6122-6.2.1.1.2-tracao-deslizamento-tombamento — PENDENTE_HUMANO]
     # ===================================================================== #
     def _verificar_estabilidade(self) -> list[VerificacaoEstabilidade]:
+        """
+        Fatores de segurança a deslizamento e tombamento, por combinação de
+        serviço. Com a carga total, peso próprio incluído, sem comprimir o solo,
+        nada resiste: os três fatores são zero.
+        Ref.: ABNT NBR 6122:2022, item 7.6.3, p. 24.
+        [req: REQ-BASE-09-estabilidade-sem-compressao]
+        """
         out = []
         for comb in self.combs_els:
             e = comb.esforcos
             N = e.N + self._peso_proprio(self.a, self.b, self.h, self.h0)
+            if N <= 0.0:
+                out.append(VerificacaoEstabilidade(comb.nome, 0.0, 0.0, 0.0, False))
+                continue
             H = e.resultante_horizontal()
             # deslizamento: FS = (N*tan(delta) + c'*A) / H
             resist = N * math.tan(self.solo.atrito_base_rad) + self.solo.coesao * self.a * self.b
@@ -1066,13 +1119,16 @@ class Sapata:
         soltas = self._combs_sem_equilibrio(a, b, h)
         # combinações iguais em nome dariam a mesma frase
         self.sem_equilibrio = list(dict.fromkeys(c.nome for c in soltas))
+        self.pilar_sem_compressao = list(dict.fromkeys(
+            c.nome for c in self._combs_sem_compressao(h)))
         self.bielas = {}
         self.avisos_do_teto = []
         if d <= 0.05:
             if self.op.metodo_momento != METODO_PADRAO:
                 self.momento_bastos = recusar_sem_calculo(self.op.metodo_momento)
             return None, False, [], False, d
-        if soltas and len(soltas) == sum(c.esforcos.N > 0 for c in self.combs_elu):
+        if self._nada_comprime or (soltas and len(soltas) == sum(
+                c.esforcos.N > FOLGA_ESFORCO for c in self.combs_elu)):
             # nenhum momento a calcular: não há armadura, e não armadura mínima
             if self.op.metodo_momento != METODO_PADRAO:
                 self.momento_bastos = self._avaliar_momento_bastos(
@@ -1130,6 +1186,11 @@ class Sapata:
                 if armaduras is not None and ok_flexao and ok_puncao:
                     convergiu = True
                     break
+                if self._nada_comprime:
+                    convergiu = True        # nem base nem altura resolvem a tração
+                    break
+                if self.sem_equilibrio and self._lados_travados:
+                    break
                 if self.sem_equilibrio:
                     # mais altura não devolve o equilíbrio, só mais base
                     ex_a, ey_b = max(
@@ -1144,7 +1205,7 @@ class Sapata:
                     continue
                 self.h = self._arredondar(self.h + self.op.modulo_dim)
                 self.h, self.h0 = self._alturas(self.a, self.b, self.h)
-            if not convergiu:
+            if not convergiu and not (self.sem_equilibrio and self._lados_travados):
                 self.alertas.append(
                     "Altura não convergiu nas verificações de ELU; revise fck, "
                     "dimensões em planta ou o pilar.")
@@ -1190,6 +1251,10 @@ class Sapata:
         # (mesma geometria, mesma combinação), e agora fica exposta.
         q_servico = self._pressao_servico(a, b, h, h0)
 
+        # arredondar só desempata: 1,4·100 e 1,4·60 + 1,4·40 são a mesma força
+        pior = min(self.combs_elu, key=lambda c: round(c.esforcos.N, 6))
+        puxa = pior.esforcos.N < -FOLGA_ESFORCO
+
         resultado = ResultadoSapata(
             a=a, b=b, h=h, h0=h0, d=d,
             volume_concreto=geo["v_concreto"],
@@ -1205,6 +1270,10 @@ class Sapata:
             grelha=self.grelha, modelo_reacao=self.op.modelo_reacao,
             combinacao_do_modelo=self.combinacao_do_modelo,
             sem_equilibrio=self.sem_equilibrio,
+            pilar_sem_compressao=self.pilar_sem_compressao,
+            tracao_do_pilar=max(0.0, -pior.esforcos.N) if puxa else 0.0,
+            combinacao_da_tracao=pior.nome if puxa else "",
+            lados_travados=self._lados_travados,
             bielas=self.bielas, metodo_momento=self.op.metodo_momento,
             momento_bastos=self.momento_bastos)
         resultado.reprovacoes = self._listar_reprovacoes(resultado)
@@ -1270,20 +1339,38 @@ class Sapata:
             "toda ela levanta. Momento, bielas e cortante não foram calculados nesta "
             "combinação." for comb in res.sem_equilibrio]
         falhas.extend(Sapata._reprovacoes_da_tensao(res))
+        if res.lados_travados and falhas:
+            falhas.append(
+                f"Os dois lados estão travados, em {_virgula(res.a)} m e "
+                f"{_virgula(res.b)} m: a base não pode crescer para atender ao solo.")
+        if res.pilar_sem_compressao:
+            falhas.insert(0, (
+                f"{res.combinacao_da_tracao}: o pilar traciona a sapata com "
+                f"{_virgula(res.tracao_do_pilar, 1)} kN. Flexão, cortante e punção "
+                "para cima não foram calculados: faltam a armadura superior e a "
+                "ancoragem do pilar à tração." if res.tracao_do_pilar else
+                f"{res.pilar_sem_compressao[0]}: o pilar passa momento à sapata sem "
+                "comprimi-la. Flexão e cortante para cima não foram calculados: falta "
+                "a armadura superior."))
+        arrancadas = {t.combinacao for t in res.tensoes if t.N_total <= 0.0}
         for e in res.estabilidade:
-            if not e.ok:
-                falhas.append(
-                    f"Estabilidade em {e.combinacao}: FS deslizamento "
-                    f"{e.fs_deslizamento:.2f}, tombamento "
-                    f"{min(e.fs_tombamento_x, e.fs_tombamento_y):.2f}.")
+            if not e.ok and e.combinacao not in arrancadas:     # já escritas acima
+                fatores = [f"{nome} {_virgula(fs)}" for nome, fs in (
+                    ("deslizamento", e.fs_deslizamento),
+                    ("tombamento", min(e.fs_tombamento_x, e.fs_tombamento_y)))
+                    if math.isfinite(fs)]
+                falhas.append(f"Estabilidade em {e.combinacao}: FS "
+                              f"{' e '.join(fatores)}.")
                 break
         for p in res.puncao:
             if not p.ok:
                 falhas.append(
                     f"{p.contorno}: solicitante {p.tau_sd:.1f} contra resistente "
                     f"{p.tau_rd:.1f} (aproveitamento {p.aproveitamento:.2f}).")
-        # sapata flexível não é reprovação: é outro caminho de verificação
-        # (NBR 6118, 22.6.2.3-b), que exige punção — já coberta acima.
+        if not res.rigida and res.classificacao:
+            falhas.append(
+                f"Sapata flexível: a altura de {_virgula(res.h)} m é menor que os "
+                f"{_virgula(res.classificacao.h_necessario)} m da sapata rígida.")
         for ar in res.armaduras:
             if not ar.as_suficiente:
                 falhas.append(

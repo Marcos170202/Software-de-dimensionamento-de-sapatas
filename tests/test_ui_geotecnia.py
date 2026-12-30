@@ -14,6 +14,7 @@ from ui.completo import elementos_finitos as mef
 from ui.completo import geotecnia
 from ui.completo.cena_pressao import ULTIMA, CenaPressao
 from ui.completo.conferencia import aprovado, dimensionar
+from ui.completo.leitura import comparacao_de_momentos
 from ui.completo.memorial_opcoes import OpcoesMemorial, gerar
 from ui.completo.pagina import OCULTAR
 from ui.completo.texto_numeros import combinacao, n
@@ -94,6 +95,9 @@ def test_cada_pagina_diz_se_o_calculo_usa_o_modelo(app, reacao, winkler, grelha,
         assert (f"{combinacao(res.combinacao_do_modelo)}, {ULTIMA}"
                 in pagina.linha.cget("text"))
     assert "não comparar com a tensão admissível" in g.aba_rigida.linha.cget("text")
+    frases = comparacao_de_momentos(res)
+    assert any(f.endswith("Só comparação: a armadura vem das bielas.")
+               for f in frases) == (armadura == "bielas" and reacao != "rigido")
 
 
 def test_base_que_levanta_avisa_nos_tres_modelos(app):
@@ -110,6 +114,33 @@ def test_base_que_levanta_avisa_nos_tres_modelos(app):
             in p["rigida"].resultado)
     assert geotecnia.PUXAM in p["winkler"].resultado
     assert geotecnia.PUXAM in p["grelha"].resultado
+
+
+@pytest.mark.parametrize("w, reprova", [(-150.0, True), (-50.0, False)])
+def test_placa_rigida_diz_que_ha_combinacao_sem_pressao(app, w, reprova):
+    s = app._sapata
+    s.op.geometria_imposta = GeometriaImposta(2.0, 2.0, 0.6, 0.6)
+    s = Sapata(s.pilar, s.solo, s.concreto, s.aco, gerar_combinacoes([
+        CasoCarga("G", Esforcos(200.0, 0.0, 0.0, 0.0, 0.0)),
+        CasoCarga.vento("W", Esforcos(w, 0.0, 0.0, 0.0, 0.0))]),
+        cobrimento=s.cobrimento, opcoes=s.op)
+    p = geotecnia.pressoes(s, s.dimensionar())["rigida"]
+    assert p.grade is not None
+    assert (geotecnia.SEM_COMPRESSAO in p.resultado) is reprova
+    assert p.uso.startswith("Em uso no cálculo, nas combinações últimas que o solo "
+                            "equilibra." if reprova else
+                            "Em uso no cálculo, em todas as combinações últimas.")
+
+
+def test_sem_nenhuma_pressao_as_tres_paginas_ficam_sem_resultado(app):
+    s = app._sapata
+    s.op.geometria_imposta = GeometriaImposta(1.4, 1.4, 0.6, 0.6)
+    s = Sapata(s.pilar, s.solo, s.concreto, s.aco, gerar_combinacoes([
+        CasoCarga("G", Esforcos(-300.0, 0.0, 0.0, 0.0, 0.0))]),
+        cobrimento=s.cobrimento, opcoes=s.op)
+    p = geotecnia.pressoes(s, s.dimensionar())
+    assert [(x.resultado, x.grade) for x in p.values()] == [
+        (geotecnia.SEM_RESULTADO, None)] * 3
 
 
 def test_sem_grelha_a_pagina_diz_e_nao_mostra_outro_modelo(app):
@@ -129,6 +160,8 @@ def test_superficie_sobe_com_a_pressao_e_nao_passa_da_base(app):
     piso = cena._bloco()[2]
     assert cena._z(0.0) == piso
     assert piso < cena._z(cena.maximo / 2) < cena._z(cena.maximo) < cena.peca.z_base
+    # Pressão para cima (a base levanta) se desenha para o outro lado do plano.
+    assert cena._z(-cena.maximo / 2) < piso
     # As bordas da base estão na malha desenhada.
     xs = [cena.grade.x[i] for i in cena.indices[0]]
     assert xs[0] == pytest.approx(-app._resultado.a / 2)
@@ -346,6 +379,8 @@ def test_mais_opcoes_comeca_fechado_e_cabe_na_janela_pequena(app):
     app.update()
     p = app.geotecnia.aba_blocos
     assert not p.menu.winfo_ismapped()
+    # Grupo criado depois de "Mais opções" nasce lá dentro, e não à vista.
+    assert p.grupo("Outro").master is p._mais
     p.b_mais.invoke()
     app.update()
     assert p.menu.winfo_ismapped()
@@ -373,6 +408,8 @@ def test_carga_sem_apoio_nao_trava_nenhuma_tela(app, cargas):
             app._mostrar_desenho(nome)
             app.update()
     assert app.geotecnia.aba_rigida.linha.cget("text") == geotecnia.SEM_RESULTADO
-    memorial = gerar(OpcoesMemorial(), s, res, app._modelo, casos, None, ())
-    assert memorial.pdf() and memorial.docx()
+    for pranchas in (False, True):
+        memorial = gerar(OpcoesMemorial(com_pranchas=pranchas), s, res, app._modelo,
+                         casos, None, ())
+        assert memorial.pdf() and memorial.docx()
     assert not erros

@@ -10,9 +10,21 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 26
+versao: 26.1
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v26 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v26.1 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 26.1 (2026-12-30) — pilar que traciona a sapata passa a reprovar;
+#             estabilidade sem compressão no solo; textos da prancha, do recalque
+#             e dos elementos finitos.
+#
+# MUDA VEREDITO, não número: com o pilar tracionado em combinação última, a flexão
+# para cima não era calculada e a sapata saía APROVADA sem aviso.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v26, mais
+# _verificar_estabilidade, _ancoragem_pilar (só o texto) e a prancha de momentos.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 26 (2026-12-30) — teto N·c no momento da sapata rígida, com quase toda a
@@ -9731,7 +9743,7 @@ requisitos_para_a5:
   # v24 — base que levanta, cortante e molas (V37)
   # ---------------------------------------------------------------------------
   - id: REQ-BASE-01-um-plano-so
-    versao_do_texto: 26
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: |
       Uma única pressão plana, plano_sem_tracao, em momento_unitario,
@@ -9744,12 +9756,12 @@ requisitos_para_a5:
     sem_equilibrio: |
       plano_sem_tracao devolve None quando a resultante cai na borda ou fora da
       base, ou quando quase toda ela descola. Nunca devolver zero nem o plano
-      comum. Em combinação última com N > 0, a sapata fica reprovada:
+      comum. Em combinação última com N > 0 (folga em REQ-BASE-08), a sapata fica reprovada:
         "{comb}: sem contar o peso próprio, a carga cai fora da base ou quase toda
         ela levanta. Momento, bielas e cortante não foram calculados nesta
         combinação."
-      O dimensionamento automático trata isso como não atendido. N <= 0 continua
-      como hoje.
+      O dimensionamento automático trata isso como não atendido. N <= 0
+      (v26.1): REQ-BASE-08.
     peso_proprio: >-
       Continua fora do N dos esforços na sapata. Conferido: o momento sem o peso
       nunca ficou abaixo do líquido com ele, e a mediana é 0,3 % maior. É
@@ -9813,7 +9825,7 @@ requisitos_para_a5:
       aceita porque o valor de hoje vinha de reações que somam mais que N; não era
       margem escolhida.
   - id: REQ-BASE-04-tensao-maxima-no-solo
-    versao_do_texto: 26
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: >-
       _estado_tensao: fora do núcleo central, sigma_max é o pico do plano sem
@@ -9847,6 +9859,8 @@ requisitos_para_a5:
       que 1, teto de 99,9. Resultante fora da base: só "{comb}: a carga cai fora da
       base.", sem σ_máx. N total <= 0 (v26, texto do a5 ratificado): só "{comb}: a
       carga total arranca a sapata, sem compressão no solo."
+      É sobre a carga de serviço com o peso próprio; a tração do pilar, na
+      combinação última e sem o peso, é outra linha (v26.1, REQ-BASE-08).
       Aceite: 3 × 2 m, N total 1000 kN, Mx 300, My 600, σ_adm = 600 kPa: pico 583
       contra 720, não falha; média 167, não falha; área 42,0 % contra 66,7 %, com
       contato real de 77,1 %. Uma linha só, a da área.
@@ -9944,6 +9958,106 @@ requisitos_para_a5:
       Atualizar os que fixam os números errados, em especial o que mede o defeito
       em tests/test_conformidade_solo_blocos.py. O a5 lista cada um no relatório,
       com o valor antigo, o novo e a causa.
+
+  - id: REQ-BASE-08-pilar-sem-compressao
+    versao_do_texto: 26.1
+    prioridade: ALTA
+    norma: "NBR 6122:2022, 6.2.1, alíneas e) e g), p. 17, e 3.38, p. 8; NBR 6118:2023, 22.6.2.2-a), p. 192, 22.6.4.1.2, p. 193, e 9.4"
+    decisao: >-
+      REPROVAR. A tração e a flexão são estados-limites últimos (6122, 6.2.1), e a
+      sapata trabalha à flexão nas duas direções. Com o pilar puxando para cima, quem
+      equilibra é o peso próprio com a terra em cima: a tração passa para a face
+      superior. O programa só calcula a armadura de baixo, o cortante e a punção para
+      baixo e a ancoragem à compressão.
+      Não é proibição da norma, e sim cálculo que falta: 6122, 5.7, p. 15, manda
+      dimensionar a fundação tracionada para a tração total. Aprovar à mão continua
+      possível fora do programa.
+    texto: |
+      N, Mx e My da combinação última, na base e sem o peso próprio (_na_base).
+      Folga de 1e-6 em kN e em kN·m, para o resto de arredondamento de 1,4·100.
+        N < −folga ............ pilar tracionado: reprova.
+        |N| <= folga e |Mx| ou |My| > folga: reprova, com o segundo texto. Hoje esse
+                                momento some da conta.
+        |N| <= folga, sem momento: nada a calcular nesta combinação, e não reprova.
+        N > folga ............. REQ-BASE-01.
+      Publicar em ResultadoSapata.pilar_sem_compressao os nomes, uma vez cada, dos
+      dois casos que reprovam. `aprovado` exige a lista vazia. Não juntar com
+      sem_equilibrio: ali se aumenta a base, e aqui mais base não resolve (com N = 0
+      a conta |My|/N dividiria por zero).
+    reprovacao: |
+      Uma linha só, a primeira da lista, com a combinação de menor N; em empate, a
+      primeira. {T} = −N, com 1 casa e vírgula.
+        "{comb}: o pilar traciona a sapata com {T} kN. Flexão, cortante e punção
+        para cima não foram calculados: faltam a armadura superior e a ancoragem do
+        pilar à tração."
+      Se nenhuma é tracionada e há N = 0 com momento:
+        "{comb}: o pilar passa momento à sapata sem comprimi-la. Flexão e cortante
+        para cima não foram calculados: falta a armadura superior."
+    dimensionamento: |
+      As outras combinações dimensionam a sapata como sempre, e a armadura de baixo
+      aparece. A tração não faz crescer a base nem a altura e não conta para
+      `convergiu`. Se nenhuma combinação última tem N > folga e a lista não está
+      vazia: sem armadura (nem a mínima), sem punção, sem aumentar h, sem o alerta
+      "Altura não convergiu" e sem "O dimensionamento automático não convergiu".
+    memorial: |
+      Com a lista não vazia:
+        flexão:    "A armadura superior, para as combinações com o pilar tracionado,
+                   não foi calculada."
+        ancoragem: "Os arranques foram verificados só à compressão."
+      Se só há N = 0 com momento, a da flexão é "A armadura superior, para as
+      combinações sem compressão do pilar, não foi calculada." e a da ancoragem não
+      sai.
+    aceite: |
+      Dados do exemplo da interface: pilar 0,20 × 0,50 m, base a 1,50 m, σ_adm =
+      250 kPa. G permanente e W vento, só N e My.
+      1. G 200; W N −400, My 30; automático. Hoje 3,85 × 1,85 × 1,25 m APROVADA.
+         N último −280 (1.4G + 1.4*W) e −360 (ELU-est W). Reprova: "ELU-est W: o
+         pilar traciona a sapata com 360,0 kN. ..." As dimensões não mudam. A carga
+         total de serviço ainda é +30 kN: a linha de REQ-BASE-04 não sai.
+      2. 3 × 3 × 1 m, G 60; W N −150. N último −126 e −150: reprova com 150,0 kN.
+      3. 2 × 2 × 0,60 m, G 200; W N −150. N último −10 só em ELU-est W: reprova com
+         10,0 kN.
+      4. 2 × 2 × 0,60 m, G 140; W N −100. N último 0 em ELU-est W, sem momento:
+         continua aprovada.
+      5. O mesmo com W My 30: N 0 e My 42 em ELU-est W. Reprova com o segundo texto.
+      6. 1,40 × 1,40 × 0,60 m, só G −300: sem armadura; hoje saem 12,6 cm² por
+         direção com M_d = 0. Duas linhas: a do pilar, com 420,0 kN em ELU-G, e a de
+         REQ-BASE-04, em ELS-G.
+    aberto: >-
+      PENDENTE_HUMANO, junto com NBR6122-6.2.1.1.2. O arrancamento com os
+      coeficientes da norma, 1,4·tração <= (G + peso)/1,2, não é verificado. Quase
+      sempre a linha do pilar reprova antes (caso 1: 560 contra 358 kN). Escapa a
+      sapata com G >= 1,4·W e peso com terra menor que cerca de 0,28·W: G 200, W −140
+      e peso 30 dá 196 contra 192 kN e não reprova.
+
+  - id: REQ-BASE-09-estabilidade-sem-compressao
+    versao_do_texto: 26.1
+    prioridade: ALTA
+    texto: |
+      _verificar_estabilidade com N total de serviço, peso próprio incluído, <= 0:
+      fs_deslizamento = fs_tombamento_x = fs_tombamento_y = 0,0 e ok = False, haja ou
+      não força horizontal e momento. Sem contato não há atrito, coesão nem braço
+      estabilizante: o que resiste é zero. Não deixar infinito nem o valor da conta,
+      que sai negativo: a tela escolhe a pior combinação pelo menor fator, e o
+      infinito a esconde.
+      Com N total > 0 nada muda.
+    textos: |
+      Reprovação: só a linha de REQ-BASE-04 ("{comb}: a carga total arranca a sapata,
+      sem compressão no solo."), sem "Estabilidade em ...". Outra combinação, com
+      N total > 0, que falhe em estabilidade continua com a linha dela.
+      Memorial, se a pior combinação tem N total <= 0, no lugar das contas de FS:
+        "A combinação mais desfavorável é {comb}. Nela a carga total arranca a
+        sapata: não há apoio que resista ao deslizamento nem ao tombamento."
+      Tabelas: 0,00 nos três fatores e NÃO ATENDE. O fecho é o de hoje para
+      reprovação, "A sapata não atende ao fator de segurança exigido."; "A sapata é
+      estável ..." nunca sai com uma combinação assim.
+    aceite: |
+      1,40 × 1,40 × 0,60 m, dados do exemplo, peso próprio com terra 59,5 kN.
+      1. Só G −300: ELS-G com N total −240,5; fatores 0, 0 e 0; ok False.
+      2. G 60; W N −150: G + W com −30,5 kN, fatores 0, ok False; ELS-G e G + -W com
+         fatores infinitos, ok True.
+      3. O caso 2 com um segundo vento V, My 10: o resumo mostrava "FS -7.11
+         (tombamento X)"; passa a mostrar 0,00.
 
 requisitos_para_a3:
   - id: REQ-UI-SIGMA-01-rotulo-de-ELU
@@ -11748,6 +11862,7 @@ requisitos_para_a3:
       com ela aberta. Se algum dado mudou depois do último cálculo, nenhuma página
       mostra o resultado antigo como se fosse o atual.
   - id: REQ-UI-MEF-01-elementos-finitos
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: >-
       Só mostra solo_mef, que continua PENDENTE_HUMANO; nada em calc_core muda.
@@ -11770,6 +11885,10 @@ requisitos_para_a3:
         Rocha no domínio com modulo_deformabilidade_opcional() None. O núcleo a
         trataria como solo de 15 MPa, mole demais para uma rocha.
       vazio ........... "Os elementos finitos não puderam ser resolvidos: {motivo}"
+      sem_volume ...... v26.1, ratificado. {motivo} de vazio com ν = 0,50, que divide
+                        por zero em E/((1 + ν)(1 − 2ν)): "com coeficiente de Poisson de
+                        0,50 o solo não muda de volume, e este modelo não resolve esse
+                        caso."
     textos: |
       sempre à vista:
         "Informativo e em conferência: não verifica o solo nem entra no
@@ -11783,12 +11902,17 @@ requisitos_para_a3:
         toda a base: não mostra a excentricidade."
         "Cada camada entra só com o seu módulo E_s, sem adensamento. A diferença entre
         as curvas vem quase toda das camadas e do fundo fixo, a {z} m da base."
+      v26.1, ratificado: só com a cor em Δσz, e se algum elemento tem alívio:
+        "Cinza: menos tensão que antes da obra."
       Os outros `alertas` da malha, como vêm do núcleo.
     motivo_dos_textos: >-
       sem_modulo substitui o alerta do núcleo, que só cita a PRIMEIRA camada sem
       módulo. "Quase toda" porque, em solo homogêneo e fundo longe, as curvas ainda
       diferem até 1,3 % de q (ν <= 0,45), por causa da malha. Com ν = 0,49 chegam a
       6,5 %. O afundamento não inclui argila com Cc e não é o recalque do cálculo.
+      v26.1. O cinza é valor negativo: em Δσz, alívio; em afundamento, solo que sobe
+      ao lado da sapata (0,16 mm no maior caso medido), e a frase do alívio
+      seria falsa. A desviadora nunca é negativa.
     aceite: >-
       2 × 2 m, uma camada de 40 m, E_s = 30 MPa, ν = 0,30, base a 1,50 m, q = 100:
       raio 1,128 m; fundo a 9,03 m; afundamento 6,24 mm; Δσz a 1 m, 70,9 e 70,8 kPa;
@@ -11797,7 +11921,7 @@ requisitos_para_a3:
       "passa", "atende", "aprovado"; σ_adm; limite de recalque ao lado do
       afundamento; enviar ao memorial.
   - id: REQ-UI-REACAO-01-placa-molas-e-grelha
-    versao_do_texto: 25
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: >-
       Três páginas com a pressão na base por modelo, cada uma com o texto de uso
@@ -11811,6 +11935,10 @@ requisitos_para_a3:
       usam o mesmo critério, o maior momento na face, e devem dar o mesmo nome.
     texto_de_uso: |
       Placa rígida: "Em uso no cálculo, em todas as combinações últimas."
+        v26.1. Com pilar_sem_compressao ou sem_equilibrio não vazios: "Em uso no
+        cálculo, nas combinações últimas que o solo equilibra." E, com
+        pilar_sem_compressao, junto do resultado: "Em outras combinações o pilar não
+        comprime a sapata, e não há pressão para mostrar."
       Molas de Winkler, com modelo_reacao "elastico" ou "envoltoria", e Grelha, com
       "grelha" ou "envoltoria", se ArmaduraDirecao.modelo é "flexao" em alguma
       direção:
@@ -11823,9 +11951,13 @@ requisitos_para_a3:
       sapata, o que o solo não faz. Ali o modelo não vale."
       Placa rígida com a base levantada: o alerta de REQ-BASE-02.
       Modelo não resolvido: só o motivo.
+      v26.1. Nenhuma combinação última com pressão: as três páginas mostram "Sem
+      resultado nesta sapata. Veja os alertas em Resultados.", nunca um mapa de
+      zeros. Solo em blocos e Elementos finitos usam a carga de serviço com o peso
+      próprio e seguem as regras deles: o pilar tracionado não os apaga.
     ordem_de_entrega: "Os textos de uso valem depois de REQ-BASE-06. Antes disso, com \"elastico\" ou \"grelha\", o núcleo ainda troca o momento pelo do modelo."
   - id: REQ-UI-BASE-01-textos-das-correcoes
-    versao_do_texto: 25
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: |
       Junto com a implementação de REQ-BASE e REQ-RECALQUE, na tela e no memorial.
@@ -11843,13 +11975,42 @@ requisitos_para_a3:
       Molas, momento na face "pela linear": acrescentar "média na largura".
       Recalque, uma linha por parcela não nula, com os nomes: "Imediato, até 2B",
       "Complemento elástico", "Adensamento, até 2B", "Adensamento abaixo de 2B" e
-      "Secundário". A soma escrita tem de fechar com o total. Abaixo dela:
+      "Secundário". O total é a soma das parcelas sem arredondar,
+      e a soma escrita fecha a menos do arredondamento (v26.1, `arredondamento`).
+      Abaixo dela:
         "Recalque no centro da base, como carga flexível. A sapata rígida recalca
         cerca de 20 % menos em solo elástico."
         "Fórmula elástica não normativa; E_s é o módulo de Young do solo."
       v25. ResultadoRecalque.alertas aparece também na tela, nos alertas do
       resultado, com as palavras do núcleo e uma vez cada. Hoje só o memorial os
       mostra, e um recalque subestimado pode aparecer aprovado sem aviso.
+    arredondamento: >-
+      v26.1. Aceitar 5,45 + 0,34 = 5,80. Com n parcelas em 2 casas, a diferença não
+      passa de 0,005·(n + 1) mm: 0,01 com duas e, no pior caso, 0,03 com cinco. Não
+      acertar a maior parcela: o memorial passaria a trazer um número que o núcleo não
+      calculou e que não bate com a tela nem com a tabela por camada. Sem nota na
+      folha. O teste compara com essa folga.
+    prancha_de_momentos: |
+      v26.1. Quadro "COMO LER". O texto de hoje diz que o M_d adotado corresponde ao
+      pico do mapa. É falso também sem teto: o mapa é de uma só combinação, e o M_d de
+      cada direção, da pior dela. As duas últimas linhas passam a ser:
+        "dimensionada pela faixa de borda mais solicitada. O mapa é de uma só"
+        "combinação, e o M_d adotado é o maior entre todas as últimas."
+      Depois, só se nenhum método de Bastos foi aplicado (momento_bastos None ou
+      `aplicado` False), cada direção cai em no máximo um caso:
+        teto: modelo_do_momento "rigido" e Md_linear < Md_faixa
+          "Exceção na direção {d}: parte da base levanta, e o momento da face foi
+          limitado à carga toda na borda. O M_d adotado não é o pico do mapa."
+        modelo: modelo_do_momento "elastico" ou "grelha", com ou sem teto
+          "Exceção na direção {d}: o M_d adotado vem do modelo de reação do solo, e
+          não do mapa."
+      As duas direções no mesmo caso: uma frase, "Exceção nas direções X e Y: ...".
+      Com método aplicado, o texto de hoje, sem exceção. O quadro tem de caber 9
+      linhas (duas exceções e o aviso de método recusado); hoje cabem 8.
+      Aceite: 3 × 2 × 0,90 m, pilar 0,20 × 0,50, N 1000, WX com My 250 e WY com
+      Mx 150: mapa 322,4 e M_d em Y 335,2 kN·m, sem exceção. 3 × 1 × 1,10 m, pilar
+      0,40 × 0,30, G 1000 com Mx 428,7 e My 939,1, "grelha" e armadura por flexão:
+      em X M_d 1.915,5 contra teto de 1.820; sai a do modelo, não a do teto.
 
   - id: REQ-UI-PROCESSAR-01-calculo-so-pelo-botao
     prioridade: ALTA

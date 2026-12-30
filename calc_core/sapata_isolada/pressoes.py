@@ -14,6 +14,9 @@ from functools import lru_cache
 from typing import NamedTuple
 
 _TOL = 1e-9
+#: Força [kN] ou momento [kN·m] que é só resto de arredondamento.
+#: [req: REQ-BASE-08-pilar-sem-compressao]
+FOLGA_ESFORCO = 1e-6
 
 Poligono = list[tuple[float, float]]
 

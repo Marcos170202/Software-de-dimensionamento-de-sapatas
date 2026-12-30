@@ -131,7 +131,9 @@ def _br(valor: Any) -> Any:
 
 
 def _json(valor: Any) -> str:
-    return json.dumps(valor, ensure_ascii=False, separators=(",", ":"))
+    # O navegador recusa `Infinity` e `NaN`: melhor falhar aqui, onde o teste vê.
+    return json.dumps(valor, ensure_ascii=False, separators=(",", ":"),
+                      allow_nan=False)
 
 
 # --------------------------------------------------------------------------- #

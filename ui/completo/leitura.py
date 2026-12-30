@@ -7,6 +7,7 @@ Python sobre o que o núcleo já trouxe pronto; nada é calculado.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from calc_core.sapata_isolada.recalques import ResultadoRecalque
@@ -31,6 +32,15 @@ def _status(ok: bool) -> str:
     return "OK" if ok else "NÃO OK"
 
 
+SEM_EQUILIBRIO = "sem equilíbrio"
+
+
+def tensao(valor: float, formato: str = ".1f", unidade: str = "") -> str:
+    """A tensão pronta para a tela; sem equilíbrio o núcleo devolve infinito."""
+    return (f"{valor:{formato}}{unidade}" if math.isfinite(valor)
+            else SEM_EQUILIBRIO)
+
+
 def _pior_tensao(res: ResultadoSapata):
     if not res.tensoes:
         return None
@@ -40,9 +50,11 @@ def _pior_tensao(res: ResultadoSapata):
 def _pior_estabilidade(res: ResultadoSapata):
     if not res.estabilidade:
         return None
-    return min(res.estabilidade,
-               key=lambda e: min(e.fs_deslizamento, e.fs_tombamento_x,
-                                  e.fs_tombamento_y))
+    total = {t.combinacao: t.N_total for t in res.tensoes}
+    # Cargas que arrancam a sapata empatam em zero: vale a de menor força total.
+    return min(res.estabilidade, key=lambda e: (
+        min(e.fs_deslizamento, e.fs_tombamento_x, e.fs_tombamento_y),
+        total.get(e.combinacao, 0.0)))
 
 
 def _pior_puncao(res: ResultadoSapata):
@@ -106,8 +118,9 @@ def linhas_do_resumo(res: ResultadoSapata, todas: bool) -> list[Linha]:
     for grupo, nome, valor, limite, unidade, ok in _utilizacao(res, todas):
         # Só escala de desenho: os números e o veredito são os do núcleo.
         uso.setdefault(grupo, []).append(Linha(
-            grupo, nome, f"{valor:.4g} {unidade}", f"{limite:.4g} {unidade}",
-            valor / limite if limite > 0 else None, ok))
+            grupo, nome, tensao(valor, ".4g", f" {unidade}"),
+            f"{limite:.4g} {unidade}",
+            valor / limite if limite > 0 and math.isfinite(valor) else None, ok))
     estabilidade = []
     for e in _escolher(res.estabilidade, _pior_estabilidade(res), todas):
         fs = {"deslizamento": e.fs_deslizamento,
@@ -118,7 +131,8 @@ def linhas_do_resumo(res: ResultadoSapata, todas: bool) -> list[Linha]:
                                   else "Pior combinação", f"FS {texto} ({qual})",
                                   ok=e.ok))
     rigidez = [] if res.classificacao is None else [Linha(
-        "Rigidez", "Classificação", "rígida" if res.rigida else "flexível")]
+        "Rigidez", "Classificação", "rígida" if res.rigida else "flexível",
+        ok=None if res.rigida else False)]
     flexao = [Linha("Flexão", f"Barras na direção {a.direcao}",
                     f"{a.n_barras} Ø {a.phi_mm:g} c/ {a.espacamento * 100:.0f} cm",
                     ok=a.dominio_ok and a.as_suficiente and a.espacamento_ok)
@@ -126,9 +140,24 @@ def linhas_do_resumo(res: ResultadoSapata, todas: bool) -> list[Linha]:
     recalque = uso.get("Recalque") or [Linha(
         "Recalque", "Total estimado", "não avaliado: sem perfil de camadas ou "
         "verificação desligada")]
-    return [*uso.get("Tensão no solo", []), *estabilidade, *rigidez,
-            *uso.get("Punção e cisalhamento", []), *flexao,
+    return [*_carga_sem_calculo(res), *uso.get("Tensão no solo", []), *estabilidade,
+            *rigidez, *uso.get("Punção e cisalhamento", []), *flexao,
             *uso.get("Ancoragem das barras", []), *recalque]
+
+
+def _carga_sem_calculo(res: ResultadoSapata) -> list[Linha]:
+    """As combinações últimas que o núcleo não calcula: sem estas linhas, o quadro
+    sairia todo verde numa sapata reprovada."""
+    linhas = []
+    if res.tracao_do_pilar:
+        linhas.append(Linha("Carga do pilar", res.combinacao_da_tracao,
+                            f"traciona a sapata com {res.tracao_do_pilar:.1f} kN",
+                            ok=False))
+    elif res.pilar_sem_compressao:
+        linhas.append(Linha("Carga do pilar", res.pilar_sem_compressao[0],
+                            "momento sem compressão", ok=False))
+    return linhas + [Linha("Carga do pilar", comb, "cai fora da base", ok=False)
+                     for comb in res.sem_equilibrio]
 
 
 def _contorno_curto(nome: str) -> str:
@@ -178,7 +207,7 @@ SEM_RECALQUE = ("Recalque não avaliado: nenhum perfil geotécnico foi informado
 
 
 def tabela_de_tensoes(res: ResultadoSapata, todas: bool) -> list[tuple[str, ...]]:
-    return [(t.combinacao, f"{t.sigma_max:.1f}", f"{t.sigma_min:.1f}",
+    return [(t.combinacao, tensao(t.sigma_max), tensao(t.sigma_min),
              f"{t.limite:.0f}", _status(t.ok))
             for t in _escolher(res.tensoes, _pior_tensao(res), todas)]
 

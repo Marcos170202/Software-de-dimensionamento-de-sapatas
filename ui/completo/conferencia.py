@@ -50,11 +50,7 @@ def avisos(sapata: Sapata, res: ResultadoSapata) -> list[str]:
     momento = any(c.esforcos.Mx or c.esforcos.My or c.esforcos.Hx or c.esforcos.Hy
                   for c in sapata.combs_elu)
     corte = any(p.contorno.startswith("cisalhamento") for p in res.puncao)
-    if not res.rigida:
-        textos.append(
-            "A sapata é flexível, e o programa só dá como aprovada a sapata "
-            "rígida (NBR 6118:2023, 22.6.1). Use os números para conferência.")
-    if momento:
+    if momento and any(p.contorno.startswith("C (") for p in res.puncao):
         textos.append(
             "Confira à parte: a tensão τ_Sd no contorno C foi calculada sem o efeito "
             "do momento (NBR 6118:2023, 19.5.2.2 e 19.5.3.1). O valor real é maior.")
