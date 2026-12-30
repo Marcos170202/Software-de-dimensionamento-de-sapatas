@@ -140,12 +140,12 @@ def linhas_do_resumo(res: ResultadoSapata, todas: bool) -> list[Linha]:
     recalque = uso.get("Recalque") or [Linha(
         "Recalque", "Total estimado", "não avaliado: sem perfil de camadas ou "
         "verificação desligada")]
-    return [*_carga_sem_calculo(res), *uso.get("Tensão no solo", []), *estabilidade,
+    return [*cargas_sem_calculo(res), *uso.get("Tensão no solo", []), *estabilidade,
             *rigidez, *uso.get("Punção e cisalhamento", []), *flexao,
             *uso.get("Ancoragem das barras", []), *recalque]
 
 
-def _carga_sem_calculo(res: ResultadoSapata) -> list[Linha]:
+def cargas_sem_calculo(res: ResultadoSapata) -> list[Linha]:
     """As combinações últimas que o núcleo não calcula: sem estas linhas, o quadro
     sairia todo verde numa sapata reprovada."""
     linhas = []
