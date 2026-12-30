@@ -92,6 +92,16 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     # Botões das barras de desenho: largura do próprio texto (o 'clam' impõe um
     # mínimo de 11 caracteres), para a barra caber na janela mínima.
     style.configure("Barra.TButton", width=-5, padding=(8, 4))
+    style.configure("Recolher.TButton", width=2, padding=(0, 4), font=FONTE_TITULO,
+                    background=FUNDO_PAINEL, foreground=DESTAQUE,
+                    bordercolor=FUNDO_PAINEL, lightcolor=FUNDO_PAINEL,
+                    darkcolor=FUNDO_PAINEL, relief="flat")
+    style.map("Recolher.TButton", background=[("active", PETROLEO_FUNDO)])
+    style.configure("Mais.TButton", padding=(0, 4), anchor="w",
+                    background=FUNDO_PAINEL, foreground=DESTAQUE,
+                    bordercolor=FUNDO_PAINEL, lightcolor=FUNDO_PAINEL,
+                    darkcolor=FUNDO_PAINEL, relief="flat")
+    style.map("Mais.TButton", background=[("active", PETROLEO_FUNDO)])
     style.configure("TMenubutton", background=FUNDO_CAMPO, foreground=TEXTO,
                     bordercolor=BORDA, arrowcolor=DESTAQUE, padding=(8, 4))
     style.map("TMenubutton", background=[("active", PETROLEO_FUNDO)])
@@ -111,7 +121,7 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     for nome, fundo, cor in (("Nav", PETROLEO_ESCURO, CREME),
                              ("NavAtiva", NAV_ATIVA, OURO)):
         for sufixo, opcoes in (("", {"anchor": "w", "padding": (12, 8)}),
-                               ("Compacta", {"padding": (2, 6),
+                               ("Compacta", {"padding": (2, 1),
                                              "font": FONTE_PEQUENA})):
             estilo = f"{nome}{sufixo}.TButton"
             style.configure(estilo, background=fundo, foreground=cor,

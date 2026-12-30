@@ -16,7 +16,8 @@ from .imagens import imagem
 
 ETAPAS = (("geometria", "Geometria"), ("cargas", "Cargas"), ("solo", "Solo"),
           ("armaduras", "Armaduras"), ("resultados", "Resultados"),
-          ("modelo3d", "Desenhos"), ("memorial", "Memorial"),
+          ("geotecnia", "Geotecnia"), ("modelo3d", "Desenhos"),
+          ("memorial", "Memorial"),
           ("criterios", "Critérios"))
 SEPARADA = len(ETAPAS) - 1
 """Critérios não é um passo: fica abaixo de uma linha e sem número."""
@@ -36,20 +37,20 @@ class BarraLateral(tk.Frame):
         super().__init__(master, bg=tema.PETROLEO_ESCURO)
         tk.Frame(self, bg=tema.OURO, width=3).pack(side="right", fill="y")
         self._emblema = tk.Label(self, bg=tema.PETROLEO_ESCURO, bd=0)
-        self._emblema.pack(side="top", pady=(14, 10))
+        self._emblema.pack(side="top", pady=(10, 8))
         tk.Frame(self, bg=tema.OURO_APAGADO, height=1).pack(side="top", fill="x")
         tk.Label(self, text=NOME, bg=tema.PETROLEO_ESCURO, fg=tema.OURO,
                  font=tema.FONTE_TITULO).pack(side="top", pady=(8, 6))
         tk.Frame(self, bg=tema.OURO_APAGADO, height=1).pack(side="top", fill="x")
 
         menu = tk.Frame(self, bg=tema.PETROLEO_ESCURO)
-        menu.pack(side="top", fill="x", pady=(10, 0))
+        menu.pack(side="top", fill="x", pady=(6, 0))
         self.botoes: list[ttk.Button] = []
         self._filetes: list[tk.Frame] = []
         for i, _ in enumerate(ETAPAS):
             if i == SEPARADA:
                 tk.Frame(menu, bg=tema.OURO_APAGADO, height=1).pack(
-                    fill="x", padx=14, pady=8)
+                    fill="x", padx=14, pady=5)
             linha = tk.Frame(menu, bg=tema.PETROLEO_ESCURO)
             linha.pack(fill="x", pady=1)
             filete = tk.Frame(linha, bg=tema.PETROLEO_ESCURO, width=3)
@@ -61,9 +62,9 @@ class BarraLateral(tk.Frame):
             self.botoes.append(botao)
 
         self._quadro = tk.Frame(self, bg=tema.PETROLEO_ESCURO)
-        self._quadro.pack(side="bottom", fill="x", pady=(0, 12))
+        self._quadro.pack(side="bottom", fill="x", pady=(0, 8))
         tk.Frame(self._quadro, bg=tema.OURO_APAGADO, height=1).pack(
-            fill="x", pady=(0, 10))
+            fill="x", pady=(0, 8))
         self._titulo = tk.Label(self._quadro, bg=tema.PETROLEO_ESCURO,
                                 fg=tema.CREME, compound="left",
                                 font=tema.FONTE_SECAO)
@@ -144,13 +145,10 @@ class FaixaFerramentas(ttk.Frame):
 class BarraDeEstado(ttk.Frame):
     """Se o resultado corresponde aos dados, e o botão que confere."""
 
-    def __init__(self, master: tk.Misc, ao_verificar: Callable[[], None],
-                 automatico: tk.BooleanVar) -> None:
+    def __init__(self, master: tk.Misc, ao_verificar: Callable[[], None]) -> None:
         super().__init__(master, style="Faixa.TFrame")
         ttk.Button(self, text="Verificar valores", style="Barra.TButton",
                    command=ao_verificar).pack(side="left", padx=(0, 10))
-        ttk.Checkbutton(self, text="Atualizar sozinho", variable=automatico,
-                        style="Faixa.TCheckbutton").pack(side="left")
         # Por último: o texto muda de tamanho e não pode empurrar os botões.
         self._selo = ttk.Label(self, style="TLabel")
         self._selo.pack(side="left", padx=(16, 0))

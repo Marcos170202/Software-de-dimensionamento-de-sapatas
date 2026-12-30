@@ -23,7 +23,7 @@ compartilhar com quem está começando.
   Resultados. `PainelEntrada` passou a ser o `ttk.Notebook` principal; `app.py`
   acrescenta a aba 5.
 - "Exemplo" na faixa de ferramentas (`ui/completo/exemplo.py`, dados
-  ilustrativos) e "Dimensionar (F5)".
+  ilustrativos) e "Processar (F5)".
 - Tabela única de cargas, perfil do solo com todas as colunas, croqui em planta.
 - Aba "Utilização": solicitante e limite que o núcleo devolve, em barras. A
   divisão feita ali é só escala de desenho.
@@ -103,10 +103,10 @@ Em 2026-12-29:
   núcleo.
 - **Cortes X e Y** (`ui/completo/cortes.py`) ao lado do 3D e em aba própria. O
   plano é um só (`Planos`): mover num lugar move em todos.
-- **Atualização automática**: 0,7 s depois de um dado mudar, tudo é recalculado
-  sem trocar de tela. O primeiro cálculo de um projeto continua pedindo F5.
-  "Verificar valores" refaz a conta e lista o que mudou. PDF e Excel nunca saem
-  de resultado vencido.
+- **Botão Processar (F5)**, pedido em 2026-12-30: só ele troca os resultados.
+  Mudar um dado marca "Os dados mudaram"; ao processar, todos os módulos recebem
+  o mesmo resultado. "Verificar valores" refaz a conta e só diz o que mudaria.
+  Exportar com dado mudado pergunta antes. Não voltar com o cálculo automático.
 - **Enviar para o memorial**: cada etapa tem um botão; o quadro dela entra num
   anexo (`ui/completo/envio_memorial.py`), acompanha os dados e fica salvo no
   `.s7proj` (chave opcional `memorial`).
@@ -120,7 +120,7 @@ O Marcos achou bagunçadas as abas dentro de abas. O que vale agora, no lugar do
 que os itens acima dizem sobre abas e faixa:
 
 - **Uma estrutura só.** Barra lateral = módulo (Geometria, Cargas, Solo,
-  Armaduras, Resultados, Desenhos, Memorial, Critérios). `Cabecalho`, em
+  Armaduras, Resultados, Geotecnia, Desenhos, Memorial, Critérios). `Cabecalho`, em
   `moldura.py`, mostra o nome do módulo e as páginas dele, sempre no mesmo lugar.
   Uma página trata de um assunto. Não criar `ttk.Notebook` com cabeçalho próprio:
   usar o estilo `Principal.TNotebook` e registrar em `app._cadernos`.
@@ -195,18 +195,23 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
   para sapata rígida, é decisão dele e pede ciclo novo.
 - A apostila tem sinais trocados nas cortantes (eqs. 1.56, 1.57 e 1.60), como o
   Marcos avisou. Nenhuma delas foi usada.
-- **Página "Tensões no solo"**, em Desenhos, com dois desenhos à escolha: blocos
-  em 3D e perfil em corte. Nos blocos, `calc_core/.../solo_blocos.py` faz a
-  conta (Boussinesq), `ui/completo/solo_em_blocos.py` prepara textos e
-  animação, `cena_blocos.py` desenha, `pagina_blocos.py` é a tela de mesa e a
-  classe `_Blocos` de `ponte.py` serve a web. Regras de tela: sem veredito, uma
-  cor só, escala igual para todas as combinações e nenhum número durante a
-  passagem entre combinações.
+- **Módulo Geotecnia** (`ui/completo/geotecnia.py`, pedido em 2026-12-30): uma
+  página por modelo, sem escolha de desenho dentro da página. Placa rígida e
+  grelha usam `cena_pressao.py`; molas, `molas.py`; elementos finitos,
+  `elementos_finitos.py` (só calcula ao abrir a página); perfil, o desenho do
+  núcleo. Desenhos ficou só com a sapata.
+- **Solo em blocos**: `calc_core/.../solo_blocos.py` faz a conta (Boussinesq),
+  `solo_em_blocos.py` prepara textos e animação, `cena_blocos.py` desenha,
+  `pagina_blocos.py` é a tela de mesa e a classe `_Blocos` de `ponte.py` serve a
+  web. Regras de tela: sem veredito, uma cor só, escala igual para todas as
+  combinações e nenhum número durante a passagem entre combinações.
+- **Menos coisa à vista**: a coluna de opções recolhe (vale para todas as
+  páginas) e o que se usa pouco fica em "Mais opções". Aviso não se esconde.
 - Trocar sapata ou malha sempre por `CenaBlocos.definir`, que apaga as tensões da
   malha anterior; sem isso o desenho falhava ao mudar a profundidade.
 - À vista fica só o essencial: título, uma linha de números, a leitura do bloco
-  tocado e os avisos daquele desenho. Tabela e explicações abrem em "Tabela por
-  camada" e "Sobre o cálculo". Um só botão reproduz e pausa, na barra sob o
+  tocado e os avisos daquele desenho. Tabela e explicações abrem juntas em "Tabela
+  e explicação". Um só botão reproduz e pausa, na barra sob o
   desenho. Textos exatos: `TEXTOS`, iguais aos de REQ-UI-BLOCOS no ruleset.
 - **Espalhamento da carga** (ruleset v22): bulbo de Boussinesq e tronco 2V:1H,
   parados ou em animação que desce da base. São dois métodos, e a tela diz isso.
@@ -217,9 +222,12 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
   `relatorios/` a rodada da v22.
 - Miudeza aberta: na mesa, o perfil em corte usa ponto decimal, porque o desenho
   vem do núcleo (`pranchas`/`perfil`); na web a vírgula já sai certa.
-- Defeitos antigos do núcleo, à espera de autorização do usuário: V37 e V38 em
-  `kb/pendencias.md`, e a flexão por molas, que usa momento menor que o da
-  pressão linear (a tela avisa).
+- Correções do núcleo em andamento (ruleset v24: REQ-BASE e REQ-RECALQUE): base
+  que levanta, cortante como laje, piso do momento das molas e recalque no centro.
+  Depois delas trocam-se os textos de uso de cada modelo (REQ-UI-REACAO-01) e os
+  de REQ-UI-BASE-01.
+- Sapata excêntrica (divisa e canto): levantamento em `kb/pendencias.md`, V43 a
+  V54. Falta o Marcos decidir quem resiste ao momento N·e.
 
 ## O que falta
 
@@ -248,20 +256,21 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
    - O aviso fixo da tela e o ruleset dizem que punção e cisalhamento foram
      auditados; rever quando isto for corrigido.
 5. Feito: método de Bastos (acima).
-6. Feito: "Reação do solo" mostra a sapata apoiada nas molas de Winkler
+6. Feito: Geotecnia, "Molas de Winkler", mostra a sapata apoiada nas molas de Winkler
    (`ui/completo/molas.py`), ao lado da distribuição linear.
 7. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 
 ## Testes
 
-`xvfb-run -a pytest tests/`: todos passam em 2026-12-29. A falha antiga de
+`xvfb-run -a pytest tests/`: todos passam em 2026-12-30. A falha antiga de
 `tests/test_propagacao_tensoes.py` era do teste (o pytest recusa
 `pytest.approx` com tuplas aninhadas) e foi corrigida nele. Os testes das abas
 estão em `tests/test_ui_abas_numeradas.py`; os de índices, aço por elemento e
 punção, em `tests/test_ui_simbolos.py`; os do 3D e dos cortes, em
 `tests/test_ui_desenhos.py`; os de atualização e envio, em
-`tests/test_ui_atualizacao.py`; os da versão web, em `tests/test_ui_web.py`.
+`tests/test_ui_atualizacao.py`; os de Geotecnia, em
+`tests/test_ui_geotecnia.py`; os da versão web, em `tests/test_ui_web.py`.
 
 ## Cuidados
 

@@ -67,12 +67,15 @@ from ui.completo import (
     envio_memorial,
     exemplo,
     formulario,
+    geotecnia,
     leitura,
     memorial_opcoes,
     projeto,
     visualizacao,
 )
+from ui.completo import elementos_finitos as mef
 from ui.completo.cena_blocos import CenaBlocos
+from ui.completo.cena_pressao import ULTIMA, CenaPressao, resumo
 from ui.completo.esquemas import (
     desenhar_esforcos,
     desenhar_geometria,
@@ -82,6 +85,7 @@ from ui.completo.folhas import Area, Circulo, Imagem, Linha, Texto, png
 from ui.completo.indices import partes
 from ui.completo.memorial_conteudo import CAPITULOS, TITULO_CAMADAS
 from ui.completo.modelo import construir_modelo_visual
+from ui.completo.molas import em_uso
 from ui.completo.peca import Peca
 from ui.completo.solo_em_blocos import (
     ANIMAR,
@@ -204,8 +208,11 @@ def iniciar() -> str:
         "espalhar_blocos": ESPALHAR,
         "animar_blocos": ANIMAR,
         "textos_blocos": {k: TEXTOS_BLOCOS[k] for k in (
-            "desenho_blocos", "desenho_perfil", "abre_tabela", "abre_sobre", "topo",
-            "linha_fixa", "perfil_em_corte")},
+            "abre_gaveta", "topo", "linha_fixa", "perfil_em_corte")},
+        "modelos_de_pressao": _html(geotecnia.DESCRICAO),
+        "pressao_ultima": ULTIMA.capitalize(),
+        "grandezas_mef": [[_html(t), v] for t, v in mef.GRANDEZAS],
+        "fixos_mef": mef.fixos(None),
         "fontes_espraiamento": [["Boussinesq", FONTE_BOUSSINESQ],
                                 ["2V:1H", FONTE_2V1H]],
         "imagens": {nome: base64.b64encode(png(nome)).decode()
@@ -445,7 +452,7 @@ class _Corte(_Desenho):
 
 
 class _DoNucleo(_Desenho):
-    """Mapas, superfícies e perfil, que o núcleo já traz desenhados."""
+    """Mapas, molas e perfil, que o núcleo já traz desenhados."""
 
     def __init__(self, nome: str) -> None:
         super().__init__()
@@ -453,9 +460,8 @@ class _DoNucleo(_Desenho):
         self.cena = visualizacao.suavizar({
             "momentos2d": visualizacao.MapaMomentos,
             "momentos3d": visualizacao.SuperficieMomentos3D,
-            "reacao2d": visualizacao.DesenhoMolas,
-            "reacao3d": visualizacao.SuperficieTensoes3D,
-            "perfil": visualizacao.PerfilCortes}[nome](self.canvas))
+            "winkler": geotecnia.DesenhoMolas,
+            "perfil": geotecnia.PerfilCortes}[nome](self.canvas))
         if nome == "perfil":
             del self.cena.pool
 
@@ -464,21 +470,15 @@ class _DoNucleo(_Desenho):
         if self.nome == "perfil":
             cena.definir_modelo(modelo)
             return
-        if self.nome == "reacao2d":
+        if self.nome == "winkler":
             cena.definir(res.reacoes, res.classificacao, modelo)
             return
-        campo, da_grelha = visualizacao._campos_momento(_Atual.sapata, res)
+        campo, da_grelha = visualizacao.campos_momento(_Atual.sapata, res)
         if self.nome == "momentos2d":
             if campo is not None:
                 cena.definir(campo, da_grelha, res.rigida)
-        elif self.nome == "momentos3d":
-            cena.definir(campo, da_grelha, modelo, res.rigida)
         else:
-            cena.definir(
-                None if campo is None
-                else visualizacao.grade_de_campo_momentos(campo),
-                None if res.grelha is None else visualizacao.grade_de_grelha(
-                    res.grelha, res.grelha.ap, res.grelha.bp), modelo, res.rigida)
+            cena.definir(campo, da_grelha, modelo, res.rigida)
         # Com dado novo, o núcleo escolhe a fonte; a página pede a dela depois.
         self.opcoes.pop("fonte", None)
 
@@ -493,6 +493,49 @@ class _DoNucleo(_Desenho):
             self.cena.definir_fonte(valor)
         else:
             super().opcao(chave, valor)
+
+    def mostrar(self, pedido: dict) -> Any:
+        formas = super().mostrar(pedido)
+        if self.nome != "winkler":
+            return formas
+        return {"formas": formas, "estado": {"em_uso": em_uso(_Atual.modelo)}}
+
+
+class _Pressao(_Cena):
+    """A pressão na base pela placa rígida ou pela grelha."""
+
+    def __init__(self, qual: int) -> None:
+        super().__init__(CenaPressao)
+        self.qual = qual
+
+    def atualizar(self) -> None:
+        self.cena.definir(_Atual.modelo,
+                          geotecnia.grades(_Atual.sapata, _Atual.res)[self.qual])
+
+    def mostrar(self, pedido: dict) -> dict:
+        formas, grade = super().mostrar(pedido), self.cena.grade
+        return {"formas": formas, "estado": {
+            "resultado": _html(geotecnia.SEM_RESULTADO if grade is None
+                               else resumo(grade)),
+            "em_uso": em_uso(_Atual.modelo)}}
+
+
+class _Mef(_Desenho):
+    """O solo em elementos finitos. Só calcula quando a página o pede."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cena = mef.CenaMef(self.canvas)
+
+    def atualizar(self) -> None:
+        self.cena.definir(mef.resolver(_Atual.sapata, _Atual.res))
+
+    def mostrar(self, pedido: dict) -> dict:
+        formas, dados = super().mostrar(pedido), self.cena.dados
+        primeiro, *outros = mef.textos(dados)
+        return {"formas": formas, "estado": {
+            "resultado": "" if dados.malha is None else _html(primeiro),
+            "fixos": _html(mef.fixos(dados)), "sobre": _html("\n\n".join(outros))}}
 
 
 class _Blocos(_Desenho):
@@ -612,9 +655,10 @@ _CRIAR = {
     "armacao": lambda: _Cena(cena3d.CenaArmacao),
     "modelo3d": lambda: _Cena(cena3d.Cena3D),
     "corteX": lambda: _Corte("X"), "corteY": lambda: _Corte("Y"),
-    "posicoes": _Posicoes, "blocos": _Blocos,
+    "posicoes": _Posicoes, "blocos": _Blocos, "mef": _Mef,
+    "rigida": lambda: _Pressao(0), "grelha": lambda: _Pressao(1),
     **{n: (lambda n=n: _DoNucleo(n)) for n in (
-        "momentos2d", "momentos3d", "reacao2d", "reacao3d", "perfil")},
+        "momentos2d", "momentos3d", "winkler", "perfil")},
     **{n: (lambda n=n: _Entrada(n)) for n in ("croqui", "esforcos", "terreno")}}
 _desenhos: dict[str, _Desenho] = {}
 

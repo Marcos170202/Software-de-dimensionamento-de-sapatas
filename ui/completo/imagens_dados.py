@@ -257,6 +257,37 @@ DADOS: dict[str, str] = {
         "xopru35hz+vzBkUXUuEYLm9emfAXAAAA///0IX3gAAAABklEQVQDACjvki138s/PAAAAAElF"
         "TkSuQmCC"
     ),
+    "nav_geotecnia": (
+        "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAAChUlEQVR4AcRTS08TURQ+d4oP"
+        "wIRHlCY+wG7cIMVXa9AaNS5caUxMiZQ1bGQNloVlI6D+BB8r60KIkvgLTNuIK6KtbHTBTJvS"
+        "KdZAk5JI6RzP6ePatFOHLoyT+e45851zv7n3fjMK/KPr/wljMtmWUr/ouhbFItRoCuPxVquN"
+        "Wq74p7HRLYToIaG3hHcgwP4Dc12U//VuKIyIiq7GLhcKYogVEMQiibI4GGJ3iGvUI7hmhobC"
+        "6UR0BASGUYg35Yk5igwARHoJhvXE6ghxpndDYQSljWcoCLdAwUv2E/3ve46fXuIcUdzmGr2h"
+        "vRTrRym8ocXu6Wp0hpH8tjybVSP3uR0BPVAQN9NaLMDgXIDhIVHIrkUmkt8/PeI5jLQaHeY5"
+        "DClsAPrpDAOM/Lbu39JCg/ntDKCAKeZqMJnPZWArHnJS73SlRouYYlGGFLb3DgwSBCOzuuji"
+        "4vrK8+v2XmeRY/4PnEJfeXmDe9JfX5+TfJ/zPHMMKcwPFewUjFQpx8OlWD/SDu3Moq2wzrEW"
+        "psKH9u+ki40I7mI0HZBqiC7vgm5WlsLV5h25+HDadqBTU2wHx9mUenyeAWXfWEtr91paiwYq"
+        "dUvz2IxOx9Veo/CrI5tYLhrKXAXZxMcAGLvtXSevOSocR0vz2AzHWa8CCC821Q+ghR7PaqG5"
+        "O1pk3hsPz89tqmEq4bO+M3cV7pWwMg/oEgLwgu/VGAA+pZVMgFCWAMWCgUDfNz5x+4Ljgnqo"
+        "1fRWTNkyyRNdvuCkezTYYTOwvwWNU5wTJ7/XcmtdkMLV5lXMqI7HrjwYPurxj1ZztfmezGMz"
+        "mgUdmdyJXDEZIP88yk3+tgFrbi/m1R1ak4RccZPzLNt/AwAA///hKkp/AAAABklEQVQDACpo"
+        "cDw/ebvdAAAAAElFTkSuQmCC"
+    ),
+    "nav_geotecnia_ativo": (
+        "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACRklEQVR4AcRSz2sTURCemS3+"
+        "aMWiiL0JHvQiWKhNoNqLePBU8ZKS7ObaXuy5pb0kFyvonyDedoO0pRb6L4iHJP4HHsSLrTcP"
+        "ItTsfs68bpa02ZpEEJf9duZ9M/Px9n1P6B89/0+4vb8w3oyqh61GFYZmIzj4sFW6OOhHB+64"
+        "8/3yVWa6DmAXhHdMPHUh9q78tTDqdWmFwYMxxpyJMPOOxl0FxRibsxpAbOs8nLnj1q1PFRJ+"
+        "D5YtN8j0w1O4nGjHah/fBpV03RfOFCbBuHVLgoWE4vuz5XB/phztWa4bfWK1hGjCYh4y4Vbk"
+        "l1tRtW5oNyqbAnpmA2DMC7zH7Ua1ZrCcqTNPpPIJr2j/c4WbazaqizZjyISJZV1PrGYAZF3H"
+        "pgmJjsuacScAb5V0u8rdJcaGRjfHoDUTNWTCBT+cVrDBEylYkUQeFoLQccZnUE5EHrkejmd6"
+        "+HuO008mrHn2HsXJwfEC145j/1f/ZcpYePFXi6eRK3zp3NE31wgqupj7gdaAQmn7MK+cCfea"
+        "9/PX+Q29o190YLlrzMno1wFaAvizGdqtDTQvNeMGEU8SkTMm5dKca8w8wYybvTwPMs+ZUQmF"
+        "QG90kDRu6g15SowSE16QkiC8nq1E4nr91OAg/LN5pA+rwqwfLqnqKxVZIZY9Am8n7n7jZdGP"
+        "lll7tDX3lVw2JW2w4EerxSCa9BLcGUNy23LlsvuatvaFTLjXvK4ZvTFmXuyQBL3c6XxY82p6"
+        "lCNhOPO6howShzGv79BGJLIzHnFuYPtvAAAA//9nN0vYAAAABklEQVQDAFFcPTzl8uBEAAAA"
+        "AElFTkSuQmCC"
+    ),
     "nav_modelo3d": (
         "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAADKUlEQVR4AcSU30uTURjHn+ed"
         "c2o5TZ0boe/I36ZbVtO8yUSomyi6qMimhEnSpUnQRRmWFhSE3Wo/6EKn5EVJf4AoIsKmmO9u"

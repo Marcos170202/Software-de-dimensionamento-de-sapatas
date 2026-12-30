@@ -2,7 +2,8 @@
 pagina.py
 ---------
 Peças comuns às páginas dos módulos: `Pagina` tem o conteúdo e, sempre à
-direita e com a mesma largura, a coluna de opções.
+direita e com a mesma largura, a coluna de opções, que se recolhe num clique.
+O que se usa pouco fica em "Mais opções", fechado ao abrir.
 """
 from __future__ import annotations
 
@@ -14,6 +15,16 @@ from . import tema
 from .simbolos import rotular
 
 LARGURA_OPCOES = 248
+MOSTRAR, OCULTAR = "‹", "›"
+MAIS = "Mais opções"
+
+
+def _recolhidas(widget: tk.Misc) -> tk.BooleanVar:
+    """A mesma escolha para todas as páginas da janela."""
+    raiz = widget._root()
+    if not hasattr(raiz, "_opcoes_recolhidas"):
+        raiz._opcoes_recolhidas = tk.BooleanVar(raiz, False)
+    return raiz._opcoes_recolhidas
 
 
 class Pagina(ttk.Frame):
@@ -26,13 +37,53 @@ class Pagina(ttk.Frame):
                                 padding=(14, 4, 6, 4))
         self.opcoes.pack(side="right", fill="y")
         self.opcoes.pack_propagate(False)
+        # A tira do botão não sai do lugar: só a coluna abre e fecha.
+        self._tira = ttk.Frame(self, style="Painel.TFrame")
+        self._tira.pack(side="right", fill="y")
+        self.b_recolher = ttk.Button(self._tira, text=OCULTAR, width=2,
+                                     style="Recolher.TButton",
+                                     command=self._trocar_recolhidas)
+        self.b_recolher.pack(side="top", fill="y", expand=True)
+        self._recolhidas = _recolhidas(self)
+        self._recolhidas.trace_add("write", lambda *_: self._recolher())
+        self._recolher()
+        self._mais: ttk.Frame | None = None
         tk.Frame(self, bg=tema.BORDA_CARTAO, width=1).pack(side="right", fill="y")
         self.area = ttk.Frame(self, style="Painel.TFrame")
         self.area.pack(side="left", fill="both", expand=True)
 
+    # -------------------------------------------------------------- recolher
+    def _trocar_recolhidas(self) -> None:
+        self._recolhidas.set(not self._recolhidas.get())
+
+    def _recolher(self) -> None:
+        """Vale para todas as páginas: quem quer só o desenho não precisa
+        fechar a coluna uma por uma."""
+        fechada = self._recolhidas.get()
+        self.b_recolher.configure(text=MOSTRAR if fechada else OCULTAR)
+        if fechada:
+            self.opcoes.pack_forget()
+        else:
+            self.opcoes.pack(side="right", fill="y", before=self._tira)
+
+    def mais_opcoes(self) -> None:
+        """Daqui em diante, os grupos novos ficam atrás de "Mais opções"."""
+        self.b_mais = ttk.Button(self.opcoes, text=f"▸ {MAIS}",
+                                 style="Mais.TButton", command=self.abrir_mais)
+        self.b_mais.pack(fill="x", pady=(8, 2))
+        self._mais = ttk.Frame(self.opcoes, style="Painel.TFrame")
+
+    def abrir_mais(self) -> None:
+        if self._mais.winfo_manager():
+            self._mais.pack_forget()
+        else:
+            self._mais.pack(fill="x")
+        aberta = bool(self._mais.winfo_manager())
+        self.b_mais.configure(text=f"{'▾' if aberta else '▸'} {MAIS}")
+
     def grupo(self, titulo: str) -> ttk.Frame:
         """Um bloco da coluna de opções."""
-        f = ttk.Frame(self.opcoes, style="Painel.TFrame")
+        f = ttk.Frame(self._mais or self.opcoes, style="Painel.TFrame")
         f.pack(fill="x", pady=self.FOLGA)
         ttk.Label(f, text=titulo, style="Secao.TLabel").pack(anchor="w",
                                                              pady=(0, 3))
@@ -52,6 +103,24 @@ class Pagina(ttk.Frame):
                 b.pack(side="left", padx=(0, 6))
             else:
                 b.pack(anchor="w", pady=2)
+            botoes.append(b)
+        return botoes
+
+    def escolha_com_indices(self, titulo: str, var: tk.StringVar,
+                            itens: Sequence[tuple[str, str]],
+                            ao_mudar: Callable[[], None]) -> list[ttk.Radiobutton]:
+        """Como `escolha`, para nomes com subscrito."""
+        f = self.grupo(titulo)
+        botoes = []
+        for texto, valor in itens:
+            linha = ttk.Frame(f, style="Painel.TFrame")
+            linha.pack(anchor="w", pady=1)
+            b = ttk.Radiobutton(linha, value=valor, variable=var, command=ao_mudar)
+            b.pack(side="left")
+            nome = rotular(linha, text=texto, style="Painel.TLabel",
+                           font=tema.FONTE_PEQUENA)
+            nome.pack(side="left")
+            nome.bind("<Button-1>", lambda _e, b=b: b.invoke())
             botoes.append(b)
         return botoes
 

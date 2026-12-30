@@ -1,63 +1,49 @@
 """
 visualizacao.py
 ----------------
-Módulo Desenhos. O modelo 3D e os cortes são de `cena3d.py` e
-`cortes.py`; momentos, reação e perfil vêm prontos do núcleo
-(`calc_core.sapata_isolada.visual2d`/`visual3d_momentos`/`visual3d_tensoes`).
+Módulo Desenhos: só a sapata. O que é do solo está em `geotecnia.py`. O modelo 3D
+e os cortes são de `cena3d.py` e `cortes.py`; os momentos vêm prontos do núcleo
+(`calc_core.sapata_isolada.visual2d`/`visual3d_momentos`).
 Este módulo instancia os widgets, alimenta com `definir_modelo`/`definir` e
 liga os botões aos métodos que eles já expõem. Nada é calculado aqui.
 """
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable
 from tkinter import ttk
 
-from calc_core.sapata_isolada.geotecnia import FONTE_2V1H, FONTE_BOUSSINESQ
 from calc_core.sapata_isolada.momentos import (
     CampoMomentos,
     campo_de_grelha,
     campo_momentos,
 )
 from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
-from calc_core.sapata_isolada.visual2d import MapaMomentos, PerfilCortes
+from calc_core.sapata_isolada.visual2d import MapaMomentos
 from calc_core.sapata_isolada.visual3d_momentos import SuperficieMomentos3D
-from calc_core.sapata_isolada.visual3d_tensoes import (
-    GradeTensoes,
-    SuperficieTensoes3D,
-    grade_de_campo_momentos,
-    grade_de_grelha,
-)
 
 from . import tema
 from .cena3d import Cena3D, CenaArmacao
 from .cortes import ControlePlanos, PainelCortes, Planos
 from .leitura import nota_do_mapa
-from .molas import DesenhoMolas
 from .pagina import Legenda, Pagina
-from .pagina_blocos import PaginaBlocos
 from .papel import fundo_branco
 from .peca import CORES_ARMADURA, Peca
 from .pintura_suave import suavizar, suavizar_canvas
 from .simbolos import com_simbolos, rotular
-from .solo_em_blocos import TEXTOS as TEXTOS_BLOCOS
-from .solo_em_blocos import TITULO as TITULO_BLOCOS
 
 
-def _canvas(pai: ttk.Frame) -> tk.Canvas:
+def novo_canvas(pai: ttk.Frame) -> tk.Canvas:
     c = fundo_branco(com_simbolos(tk.Canvas(pai, bg=tema.FUNDO_DESENHO,
                                             highlightthickness=0)))
     c.pack(side="top", fill="both", expand=True, padx=4, pady=(0, 4))
     return c
 
 
-# Alturas em que os desenhos 2D do núcleo cabem sem cortar nem sobrepor texto.
+# Altura em que o mapa do núcleo cabe sem cortar nem sobrepor texto.
 ALTURA_MOMENTOS = 340
-ALTURA_REACAO = 430
-ALTURA_PERFIL = 380
 
 
-def _canvas_rolavel(pai: ttk.Frame, altura_minima: int) -> tk.Canvas:
+def canvas_rolavel(pai: ttk.Frame, altura_minima: int) -> tk.Canvas:
     """Canvas de desenho que nunca fica mais baixo que `altura_minima`: se a
     janela for menor, aparece rolagem em vez de o desenho sair cortado."""
     moldura = ttk.Frame(pai, style="Painel.TFrame")
@@ -92,7 +78,7 @@ def _canvas_rolavel(pai: ttk.Frame, altura_minima: int) -> tk.Canvas:
     return desenho
 
 
-def _centrado(canvas: tk.Canvas, cena) -> None:
+def centrado(canvas: tk.Canvas, cena) -> None:
     """O visualizador do núcleo só redesenha no `<Configure>`; o enquadramento
     tem de acompanhar o tamanho da tela."""
     def ajustar(_evento: tk.Event) -> None:
@@ -107,9 +93,9 @@ class PaginaArmacao(Pagina):
 
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master)
-        canvas = _canvas(self.area)
+        canvas = novo_canvas(self.area)
         self.cena = CenaArmacao(canvas)
-        _centrado(canvas, self.cena)
+        centrado(canvas, self.cena)
         self.camera(self.cena.vista)
         self.opcoes_cena = {k: tk.BooleanVar(self, True) for k in
                             ("X", "Y", "arranque", "concreto", "chamadas")}
@@ -212,9 +198,9 @@ class PaginaModelo3D(Pagina):
 
     def __init__(self, master: tk.Misc, planos: Planos) -> None:
         super().__init__(master)
-        canvas = _canvas(self.area)
+        canvas = novo_canvas(self.area)
         self.visualizador = Cena3D(canvas)
-        _centrado(canvas, self.visualizador)
+        centrado(canvas, self.visualizador)
         self.camera(self.visualizador.vista, (
             ("Perspectiva", "iso"), ("Planta", "topo"), ("Corte X", "frente"),
             ("Corte Y", "lado")))
@@ -253,8 +239,8 @@ class _PaginaDuasVistas(Pagina):
         self.escolha("Desenho", self.v_vista,
                      ((self.PLANA, "2d"), (self.SOLIDA, "3d")), self.trocar_vista)
         self._da_vista: dict[str, list[ttk.Widget]] = {"2d": [], "3d": []}
-        return (_canvas_rolavel(self._quadros["2d"], altura),
-                _canvas(self._quadros["3d"]))
+        return (canvas_rolavel(self._quadros["2d"], altura),
+                novo_canvas(self._quadros["3d"]))
 
     def trocar_vista(self) -> None:
         atual = self.v_vista.get()
@@ -315,162 +301,34 @@ class AbaMomentos(_PaginaDuasVistas):
         self.nota.configure(text=nota_do_mapa(res))
 
 
-class AbaReacaoSolo(_PaginaDuasVistas):
-    PLANA, SOLIDA = "Corte", "Superfície 3D"
+class PainelDeDesenhos(ttk.Notebook):
+    """Módulo com uma página por desenho. As filhas dizem quais são e como se
+    alimentam; aqui está o que se faz quando o resultado deixa de valer."""
 
-    def __init__(self, master: tk.Misc) -> None:
-        super().__init__(master)
-        canvas2d, canvas3d = self._montar_vistas(ALTURA_REACAO)
-        self.painel = suavizar(DesenhoMolas(canvas2d))
-        self.superficie3d = suavizar(SuperficieTensoes3D(canvas3d))
-        self._da_vista["2d"] = self.escolha(
-            "Corte na direção", self.v_direcao, (("X", "X"), ("Y", "Y")),
-            lambda: self.painel.definir_direcao(self.v_direcao.get()))
-        self.v_fonte = tk.StringVar(self, "analitico")
-        self._da_vista["3d"] = [
-            *self.escolha("Cálculo da superfície", self.v_fonte,
-                          (("Placa rígida", "analitico"), ("Grelha", "grelha")),
-                          lambda: self.superficie3d.definir_fonte(
-                              self.v_fonte.get())),
-            *self.camera(self.superficie3d.vista)]
-        self.trocar_vista()
-
-    def atualizar(self, res: ResultadoSapata, modelo: dict,
-                  campo: CampoMomentos | None) -> None:
-        self.painel.definir(res.reacoes, res.classificacao, modelo)
-        analitica: GradeTensoes | None = None
-        if campo is not None:
-            analitica = grade_de_campo_momentos(campo)
-        grelha: GradeTensoes | None = None
-        if res.grelha is not None:
-            grelha = grade_de_grelha(res.grelha, res.grelha.ap, res.grelha.bp)
-        self.superficie3d.definir(analitica, grelha, modelo, res.rigida)
-        self.v_fonte.set(self.superficie3d.fonte)
-
-
-class AbaPerfilGeologico(Pagina):
-    """Desenho "Perfil em corte": camadas, sapata e bulbo de tensões."""
-
-    def __init__(self, master: tk.Misc,
-                 antes: Callable[[Pagina], None] = lambda _p: None) -> None:
-        super().__init__(master)
-        ttk.Label(self.area, text=TEXTOS_BLOCOS["perfil_em_corte"],
-                  style="PainelFraco.TLabel", font=tema.FONTE_PEQUENA).pack(
-            side="bottom", anchor="w", padx=12, pady=(2, 8))
-        self.painel = PerfilCortes(suavizar_canvas(
-            _canvas_rolavel(self.area, ALTURA_PERFIL)))
-        antes(self)
-        self.v_direcao = tk.StringVar(self, "X")
-        self.escolha("Corte na direção", self.v_direcao, (("X", "X"), ("Y", "Y")),
-                     lambda: self.painel.definir_direcao(self.v_direcao.get()))
-        self.v_bulbo = tk.BooleanVar(self, True)
-        # Espraiamento por camada (REQ-UI-07): alternativa ao bulbo sobre o mesmo
-        # perfil natural. Não influencia recalque nem verificação (REQ-UI-04).
-        self.v_espraiamento = tk.BooleanVar(self, False)
-        self.marcas("Mostrar", (
-            ("Bulbo de tensões", self.v_bulbo, lambda: self.painel.alternar(
-                "mostrar_bulbo", self.v_bulbo.get())),
-            ("Espraiamento por camada", self.v_espraiamento,
-             self._alternar_espraiamento)))
-        self.v_fonte_espraiamento = tk.StringVar(self, FONTE_BOUSSINESQ)
-        self._radios_espraiamento = self.escolha(
-            "Método do espraiamento", self.v_fonte_espraiamento,
-            (("Boussinesq", FONTE_BOUSSINESQ), ("2V:1H", FONTE_2V1H)),
-            lambda: self.painel.definir_fonte_espraiamento(
-                self.v_fonte_espraiamento.get()))
-        self._alternar_espraiamento()
-
-    def _alternar_espraiamento(self) -> None:
-        ativo = self.v_espraiamento.get()
-        self.painel.alternar("mostrar_espraiamento", ativo)
-        for rb in self._radios_espraiamento:
-            rb.configure(state="normal" if ativo else "disabled")
-
-    def atualizar(self, modelo: dict) -> None:
-        self.painel.definir_modelo(modelo)
-
-
-class AbaTensoesNoSolo(ttk.Frame):
-    """Os dois desenhos das tensões no solo, um por vez e cada um com as suas
-    opções; a escolha entre eles é a primeira dos dois."""
-
-    def __init__(self, master: tk.Misc, planos: Planos) -> None:
-        super().__init__(master, style="Painel.TFrame")
-        self.rowconfigure(0, weight=1)
-        self.columnconfigure(0, weight=1)
-        self.v_desenho = tk.StringVar(self, "blocos")
-        self.blocos = PaginaBlocos(self, planos, self._escolha)
-        self.perfil = AbaPerfilGeologico(self, self._escolha)
-        self.trocar()
-
-    def _escolha(self, pagina: Pagina) -> None:
-        pagina.escolha("Desenho", self.v_desenho, (
-            (TEXTOS_BLOCOS["desenho_blocos"], "blocos"),
-            (TEXTOS_BLOCOS["desenho_perfil"], "perfil")), self.trocar,
-            em_linha=True)
-
-    def trocar(self) -> None:
-        for nome, pagina in (("blocos", self.blocos), ("perfil", self.perfil)):
-            if nome == self.v_desenho.get():
-                pagina.grid(row=0, column=0, sticky="nsew")
-            else:
-                pagina.grid_remove()
-
-
-class PainelVisualizacao(ttk.Notebook):
-    """Módulo Desenhos: uma página por desenho."""
-
-    ORDEM = ("armacao", "modelo3d", "cortes", "momentos", "reacao", "solo")
+    ORDEM: tuple[str, ...] = ()
 
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master, width=650, style="Principal.TNotebook")
-        self.planos = Planos(self)
-        self.aba_armacao = PaginaArmacao(self)
-        self.aba_3d = PaginaModelo3D(self, self.planos)
-        self.aba_cortes = PainelCortes(self, self.planos)
-        self.aba_momentos = AbaMomentos(self)
-        self.aba_reacao = AbaReacaoSolo(self)
-        self.aba_solo = AbaTensoesNoSolo(self, self.planos)
-        self.aba_blocos, self.aba_perfil = self.aba_solo.blocos, self.aba_solo.perfil
-        for pagina, titulo in ((self.aba_armacao, "Armação 3D"),
-                               (self.aba_3d, "Modelo 3D"),
-                               (self.aba_cortes, "Cortes"),
-                               (self.aba_momentos, "Momentos"),
-                               (self.aba_reacao, "Reação do solo"),
-                               (self.aba_solo, TITULO_BLOCOS)):
-            self.add(pagina, text=titulo)
         self._coberturas: list[tk.Label] = []
 
-    def atualizar(self, sapata: Sapata, res: ResultadoSapata, modelo: dict) -> None:
+    def _pintores(self) -> list:
+        raise NotImplementedError
+
+    def _canvases(self) -> list[tk.Canvas]:
+        """Todos os `tk.Canvas` das páginas — usado só por `limpar()`."""
+        return [p.canvas for p in self._pintores()]
+
+    def _esvaziar(self) -> None:
+        """Solta os dados que cada página guarda."""
+
+    def descobrir(self) -> None:
         for cobertura in self._coberturas:
             cobertura.destroy()
         self._coberturas.clear()
         for canvas in self._canvases():
             canvas.delete("aviso")
-        peca = Peca(modelo)
-        self.planos.ajustar(peca.a, peca.b)
-        self.aba_armacao.atualizar(modelo)
-        self.aba_3d.atualizar(modelo, peca)
-        self.aba_cortes.atualizar(peca)
-        campo, campo_grelha = _campos_momento(sapata, res)
-        self.aba_momentos.atualizar(res, modelo, campo, campo_grelha)
-        self.aba_reacao.atualizar(res, modelo, campo)
-        self.aba_perfil.atualizar(modelo)
-        self.aba_blocos.atualizar(sapata, res, modelo)
 
-    # ---------------------------------------------------------------- limpar
-    def _pintores(self) -> list:
-        return [self.aba_armacao.cena, self.aba_3d.visualizador,
-                self.aba_momentos.mapa2d, self.aba_momentos.superficie3d,
-                self.aba_reacao.painel, self.aba_reacao.superficie3d,
-                self.aba_perfil.painel, self.aba_blocos.cena]
-
-    def _canvases(self) -> list[tk.Canvas]:
-        """Todos os `tk.Canvas` das páginas — usado só por `limpar()`."""
-        return [*(p.canvas for p in self._pintores()),
-                *self.aba_cortes.canvases()]
-
-    def limpar(self, mensagem: str = "Dados alterados — calcule (F5) para "
+    def limpar(self, mensagem: str = "Dados alterados — clique em Processar (F5) para "
                                        "atualizar o resultado.") -> None:
         """Tira os desenhos da sapata anterior (MEDIA #1 do GATE 2, rodada 2):
         sem isto eles ficavam ao lado dos dados novos de um projeto aberto.
@@ -478,15 +336,11 @@ class PainelVisualizacao(ttk.Notebook):
         Os widgets com `PoolCanvas` guardam os ids dos itens, então é o pool que
         tem de se limpar. E todo widget redesenha o último modelo no
         `<Configure>`; a cobertura impede que a sapata antiga reapareça."""
+        self._esvaziar()            # antes: há página que se redesenha vazia
         for pintor in self._pintores():
             pool = getattr(pintor, "pool", None)
             if pool is not None:
                 pool.limpar()
-        for cena in (self.aba_armacao.cena, self.aba_3d.visualizador):
-            cena.modelo = cena.peca = None
-        self.aba_armacao.posicoes.mostrar(None)
-        self.aba_cortes.limpar()
-        self.aba_blocos.limpar()
         for cobertura in self._coberturas:
             cobertura.destroy()
         self._coberturas.clear()
@@ -504,15 +358,52 @@ class PainelVisualizacao(ttk.Notebook):
                 width=max(largura - 40, 120), justify="center",
                 font=("Segoe UI", 10), tags="aviso")
 
+class PainelVisualizacao(PainelDeDesenhos):
+    """Módulo Desenhos: a sapata e as armaduras."""
 
-def _campos_momento(sapata: Sapata, res: ResultadoSapata
+    ORDEM = ("armacao", "modelo3d", "cortes", "momentos")
+
+    def __init__(self, master: tk.Misc, planos: Planos) -> None:
+        super().__init__(master)
+        self.planos = planos
+        self.aba_armacao = PaginaArmacao(self)
+        self.aba_3d = PaginaModelo3D(self, self.planos)
+        self.aba_cortes = PainelCortes(self, self.planos)
+        self.aba_momentos = AbaMomentos(self)
+        for pagina, titulo in ((self.aba_armacao, "Armação 3D"),
+                               (self.aba_3d, "Modelo 3D"),
+                               (self.aba_cortes, "Cortes"),
+                               (self.aba_momentos, "Momentos")):
+            self.add(pagina, text=titulo)
+
+    def atualizar(self, sapata: Sapata, res: ResultadoSapata, modelo: dict) -> None:
+        self.descobrir()
+        peca = Peca(modelo)
+        self.planos.ajustar(peca.a, peca.b)
+        self.aba_armacao.atualizar(modelo)
+        self.aba_3d.atualizar(modelo, peca)
+        self.aba_cortes.atualizar(peca)
+        self.aba_momentos.atualizar(res, modelo, *campos_momento(sapata, res))
+
+    def _pintores(self) -> list:
+        return [self.aba_armacao.cena, self.aba_3d.visualizador,
+                self.aba_momentos.mapa2d, self.aba_momentos.superficie3d]
+
+    def _canvases(self) -> list[tk.Canvas]:
+        return [*super()._canvases(), *self.aba_cortes.canvases()]
+
+    def _esvaziar(self) -> None:
+        for cena in (self.aba_armacao.cena, self.aba_3d.visualizador):
+            cena.modelo = cena.peca = None
+        self.aba_armacao.posicoes.mostrar(None)
+        self.aba_cortes.limpar()
+
+
+def campos_momento(sapata: Sapata, res: ResultadoSapata
                     ) -> tuple[CampoMomentos | None, CampoMomentos | None]:
     """
     Monta os dois campos de momento (analítico e grelha) uma única vez por
-    atualização. `AbaMomentos` os consome diretamente; `AbaReacaoSolo` deriva
-    a grade de tensões dos mesmos campos (`campo.sigma`/`res.grelha.pressao`,
-    via `grade_de_campo_momentos`/`grade_de_grelha`) — assim `campo_momentos()`
-    não é recalculado por aba.
+    atualização de `AbaMomentos`.
     """
     try:
         campo = campo_momentos(sapata, res)

@@ -18,7 +18,6 @@ from ui.completo.folhas import Texto
 
 @pytest.fixture
 def app(monkeypatch, tmp_path):
-    monkeypatch.setattr(modulo_app, "ESPERA_MS", 40)
     monkeypatch.setattr(memorial_opcoes, "ARQUIVO_DO_PROFISSIONAL",
                         tmp_path / "responsavel.json")
     try:
@@ -32,8 +31,9 @@ def app(monkeypatch, tmp_path):
     janela.destroy()
 
 
-def _esperar(app, segundos: float = 0.6) -> None:
-    fim = time.time() + segundos
+def _passar(app) -> None:
+    """Tempo de sobra para algo que disparasse sozinho."""
+    fim = time.time() + 0.9
     while time.time() < fim:
         app.update()
         time.sleep(0.01)
@@ -47,88 +47,74 @@ def _memorial(app) -> str:
         "\u00a0", " ")
 
 
-# ------------------------------------------------------------------ atualização
-def test_mudar_um_dado_atualiza_tudo_sem_trocar_de_tela(app):
-    app._calcular()
+# -------------------------------------------------------------------- processar
+def test_so_o_botao_processar_troca_os_resultados(app):
+    app.formulario.v_G["N"].set("900")
+    _passar(app)
+    assert app._resultado is None
+    app.faixa.botoes["calcular"].invoke()
+    velho = app._resultado
+    assert velho is not None and "Em dia" in app.estado.texto
     app.formulario.select(1)
-    antes = app._resultado.a
     app.formulario.v_G["N"].set("1500")
-    assert app._desatualizado and "Desatualizado" in app.estado.texto
-    _esperar(app)
-    assert not app._desatualizado
-    assert "Em dia" in app.estado.texto
-    assert app.formulario.index("current") == 1
+    _passar(app)
+    assert app._resultado is velho and app._desatualizado
+    assert "clique em Processar" in app.estado.texto
+
+    app.faixa.botoes["calcular"].invoke()
     novo = app._resultado
-    assert novo.a > antes
-    # Cabeçalho, memorial, 3D e cortes são todos do mesmo cálculo.
+    assert novo.a > velho.a and not app._desatualizado
+    assert app.formulario.index("current") == 1
+    # Cabeçalho, memorial, geotecnia, 3D e cortes são todos do mesmo cálculo.
     medida = f"{novo.a:.2f}"
     assert medida in app.resultado.dims.cget("text")
     assert medida.replace(".", ",") + " m" in _memorial(app)
     v = app.visualizacao
     assert v.aba_3d.visualizador.peca.a == novo.a
     assert v.aba_cortes.desenhos["X"].peca.a == novo.a
+    assert app.geotecnia.aba_rigida.cena.peca.a == novo.a
     app.caixas.showerror.assert_not_called()
 
 
-def test_dado_incompleto_nao_abre_caixa_e_diz_o_motivo(app):
+def test_abrir_outro_projeto_apaga_o_resultado(app):
     app._calcular()
-    velho = app._resultado
-    app.formulario.v_ap.set("")
-    _esperar(app)
-    assert app._desatualizado and app._resultado is velho
-    assert "a_p" in app.estado.texto or "ap" in app.estado.texto
-    app.caixas.showerror.assert_not_called()
-    app.formulario.v_ap.set("0.30")
-    _esperar(app)
-    assert not app._desatualizado
-
-
-def test_nao_calcula_sozinho_antes_do_primeiro_pedido_nem_desligado(app):
-    app.formulario.v_G["N"].set("900")
-    _esperar(app, 0.3)
-    assert app._resultado is None
-    app._calcular()
-    velho = app._resultado
-    app.v_automatico.set(False)
-    app.formulario.v_G["N"].set("1500")
-    _esperar(app, 0.3)
-    assert app._resultado is velho and app._desatualizado
-    app.v_automatico.set(True)      # religar põe em dia
-    _esperar(app)
-    assert not app._desatualizado
-
-
-def test_abrir_outro_projeto_cancela_a_atualizacao_pendente(app):
-    app._calcular()
-    app.formulario.v_G["N"].set("1500")
     app._invalidar_resultado("outro projeto")
-    _esperar(app, 0.3)
+    _passar(app)
     assert app._resultado is None
 
 
-def test_verificar_valores_diz_o_que_mudou(app):
+def test_verificar_valores_compara_sem_trocar_o_resultado(app):
+    app._verificar_valores()
+    assert "Ainda não há resultado" in app.caixas.showinfo.call_args.args[1]
     app._calcular()
+    velho = app._resultado
     app._verificar_valores()
     assert "Tudo em dia" in app.caixas.showinfo.call_args.args[1]
-    app.v_automatico.set(False)
     app.formulario.v_sigma_adm.set("120")
     app._verificar_valores()
     texto = app.caixas.showinfo.call_args.args[1]
     assert "desatualizados" in texto and "Dimensões: 2.10 × 2.05" in texto
+    assert "Clique em Processar" in texto
+    assert app._resultado is velho and app._desatualizado
     app.formulario.v_ap.set("")
     app._verificar_valores()
     app.caixas.showwarning.assert_called_once()
+    assert "a_p" in app.estado.texto or "ap" in app.estado.texto
 
 
 @pytest.mark.parametrize("metodo", ["_exportar_pdf", "_exportar_excel"])
 def test_nunca_exporta_resultado_vencido(app, metodo):
     app._calcular()
-    app.v_automatico.set(False)
+    velho = app._resultado
     app.formulario.v_sigma_adm.set("120")
     with mock.patch.object(modulo_app.filedialog, "asksaveasfilename",
                            return_value="") as salvar:
+        app.caixas.askyesno.return_value = False
         getattr(app, metodo)()
-        assert not app._desatualizado and salvar.called     # refez antes
+        assert not salvar.called and app._resultado is velho
+        app.caixas.askyesno.return_value = True
+        getattr(app, metodo)()
+        assert not app._desatualizado and salvar.called     # processou antes
         salvar.reset_mock()
         app.formulario.v_ap.set("")
         getattr(app, metodo)()
@@ -156,7 +142,7 @@ def test_cada_etapa_vai_para_o_memorial_e_acompanha_os_dados(app):
                       if getattr(b, "legenda", "").startswith("Combinações"))
     assert combinacoes == len(app._sapata.combinacoes)
     app.formulario.v_G["N"].set("987")
-    _esperar(app)
+    app._calcular()
     assert "987,0" in _memorial(app).split("ANEXO B  CARGAS")[1]
     app.formulario.select(1)
     app.update()
@@ -168,7 +154,7 @@ def test_cada_etapa_vai_para_o_memorial_e_acompanha_os_dados(app):
 
 
 def test_criterios_nao_tem_botao_de_envio(app):
-    app.formulario.select(7)
+    app.formulario.select(8)
     app.update()
     assert not app.cabecalho.botao_enviar.winfo_ismapped()
     app.formulario.select(0)

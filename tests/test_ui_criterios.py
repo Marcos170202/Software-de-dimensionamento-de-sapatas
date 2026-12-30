@@ -42,7 +42,7 @@ def _destravar(trava, resposta=True):
 
 def test_nasce_travado_e_so_abre_com_confirmacao(app):
     c = app.formulario.criterios
-    app.formulario.select(7)
+    app.formulario.select(8)
     app.update()
     assert c.trava.travado
     assert {str(w.cget("state")) for w, _ in c._controles} == {
@@ -58,7 +58,7 @@ def test_nasce_travado_e_so_abre_com_confirmacao(app):
 
 def test_teclado_nao_altera_criterio_travado(app):
     c = app.formulario.criterios
-    app.formulario.select(7)
+    app.formulario.select(8)
     app.update()
     entrada = next(w for w, _ in c._controles if str(w.cget("textvariable"))
                    == str(c.vars["concreto.gamma_c"]))
@@ -72,7 +72,7 @@ def test_teclado_nao_altera_criterio_travado(app):
 
 
 def test_trocar_de_etapa_trava_de_novo(app):
-    app.formulario.select(7)
+    app.formulario.select(8)
     app.update()
     _destravar(app.formulario.criterios.trava)
     app.formulario.select(0)

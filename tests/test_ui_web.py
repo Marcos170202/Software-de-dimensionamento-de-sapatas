@@ -53,7 +53,10 @@ for nome in p._CRIAR:
             {**pedido, "opcoes": {"deformar": False}})))["estado"]
         s["mais_fundo"] = [json.loads(p.desenho(json.dumps(
             {**pedido, "opcoes": {"vezes": v}})))["formas"] for v in (2, 4)]
-    if nome in ("armacao", "modelo3d"):
+    elif isinstance(s["desenhos"][nome], dict):
+        s.setdefault("estados", {})[nome] = s["desenhos"][nome]["estado"]
+        s["desenhos"][nome] = s["desenhos"][nome]["formas"]
+    if nome in ("armacao", "modelo3d", "rigida", "grelha"):
         giro = p.desenho(json.dumps({**pedido, "gesto": [40, 5, 1]}))
         s["girou_" + nome] = giro != antes
 s["reto"] = json.loads(p.calcular(json.dumps({**projeto, "pe_arranque": None})))
@@ -101,7 +104,7 @@ def test_numeros_sao_os_do_nucleo(web):
 
 def test_todo_desenho_sai_e_o_3d_gira(web):
     assert all(len(formas) > 5 for formas in web["desenhos"].values())
-    assert web["girou_armacao"] and web["girou_modelo3d"]
+    assert all(web["girou_" + n] for n in ("armacao", "modelo3d", "rigida", "grelha"))
     assert sum(f[0] == "b" for f in web["desenhos"]["armacao"]) > 30
 
 
@@ -119,6 +122,36 @@ def test_solo_em_blocos_na_pagina(web):
     assert [q["feito"] == 1 for q in web["filme"]] == [False, False, True]
     assert fim["titulo"] == fim["atual"] == b["validas"][1]
     assert "Δσ<sub>z</sub> = " in web["tocado"]["leitura"]
+
+
+def test_cada_modelo_de_geotecnia_escreve_os_seus_numeros(web):
+    e = web["estados"]
+    assert set(e) == {"rigida", "winkler", "grelha", "mef"}
+    assert e["rigida"]["resultado"] != e["grelha"]["resultado"]
+    for modelo in ("rigida", "grelha"):
+        assert "não comparar com a tensão admissível" in e[modelo]["resultado"]
+    for modelo in ("rigida", "grelha", "winkler"):
+        assert e[modelo]["em_uso"] == "Em uso no cálculo: distribuição linear."
+    assert "só neste modelo: 4,6 mm" in e["mef"]["resultado"]
+    assert "em conferência" in e["mef"]["fixos"] == web["inicio"]["fixos_mef"]
+    assert "E<sub>s</sub>" in e["mef"]["sobre"]
+
+
+def test_na_pagina_so_o_botao_calcula():
+    """Nenhum caminho além do botão Processar (e do "Processar e exportar",
+    que pergunta antes) chama o cálculo."""
+    fonte = (RAIZ / "ui/web/pagina/app.js").read_text(encoding="utf-8")
+    chamadas = [linha.strip() for linha in fonte.splitlines()
+                if re.search(r"\bcalcular\b", linha)
+                and not linha.lstrip().startswith("//")]
+    assert chamadas == [
+        "async function calcular() {",
+        ("try { r = JSON.parse(await chamar('calcular', texto)); } catch (e) "
+         "{ r = { erro: esc(e.message) }; }"),
+        "if (pendente) { pendente = false; return calcular(); }",
+        "processar() { calcular(); },",
+        "await calcular();",
+        "$('#b-calcular').onclick = calcular;"]
 
 
 def test_espalhamento_da_carga_na_pagina(web):

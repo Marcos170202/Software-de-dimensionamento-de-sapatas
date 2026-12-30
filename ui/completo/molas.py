@@ -20,6 +20,10 @@ NOMES = {"rigido": "distribuição linear", "elastico": "molas de Winkler",
 AZUL = CORES_ARMADURA["Y"]
 
 
+def em_uso(modelo: dict) -> str:
+    return f"Em uso no cálculo: {NOMES[modelo['modelo_reacao']]}."
+
+
 def _no(r, x: float) -> int:
     return min(range(len(r.x)), key=lambda i: abs(r.x[i] - x))
 
@@ -71,13 +75,11 @@ class DesenhoMolas(ReacaoSolo):
                       "#BFC4C1", "#5E6A68", 1.2)
         self._seta(meio, topo - 50, topo - 27, tema.VERMELHO, 2.4)
         self._pressoes(r, px, base + AFUNDA + 58, alt - (46 if larg >= 640 else 74))
-        adotado = NOMES[m["modelo_reacao"]]
         pelas_molas = f"Momento na face do pilar: {r.momento_face:.1f} pelas molas e"
         pela_linear = f"{r.momento_face_linear:.1f} kN·m/m pela linear."
-        em_uso = f"Em uso no cálculo: {adotado}."
-        frases = [pelas_molas, pela_linear, em_uso]
+        frases = [pelas_molas, pela_linear]
         if larg >= 640:
-            frases = ["  ".join(frases)]
+            frases = [" ".join(frases)]
         for i, frase in enumerate(reversed(frases)):
             pool.texto(meio, alt - 12 - 16 * i, frase, tema.TEXTO, MIUDO)
         pool.finalizar()

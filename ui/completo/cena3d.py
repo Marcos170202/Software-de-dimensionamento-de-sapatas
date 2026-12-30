@@ -108,7 +108,7 @@ class Cena3D(Visualizador3D):
         """Largura reservada para os textos, à esquerda e à direita."""
         return self._lados / 2, self._lados / 2
 
-    _lados = 190
+    _lados = 200
     _focal = 3.2        # quanto menor, mais a peça diminui com a distância
 
     def _cantos(self) -> list[Ponto]:
@@ -137,7 +137,7 @@ class Cena3D(Visualizador3D):
         zs = [p[2] for p in cantos]
         self.alvo = [0.0, 0.0, (min(zs) + max(zs)) / 2]
         self.dist = 6.0 * max(max(map(abs, p)) for p in cantos)
-        util = max(altura - 44, 60)
+        util = max(altura - (44 if altura > 200 else 66), 60)
         cy, sy, cp, _ = self._eixos()
         esq, dir_ = self._margens
         for _ in range(6):

@@ -9,23 +9,25 @@ const ICONES = {
   solo: '<path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path class="o" d="M3 12.5L12 17l9-4.5"/><path d="M3 16.5L12 21l9-4.5"/>',
   armaduras: '<path d="M4 4h16v16H4z"/><path class="o" d="M8.5 4v16M12 4v16M15.5 4v16M4 8.5h16M4 12h16M4 15.5h16"/>',
   resultados: '<path d="M4 20V4M4 20h16"/><path class="o" d="M8 20v-6M12 20V8M16 20v-9M20 20V6"/>',
+  geotecnia: '<path d="M3 9h18M3 14.5h18M3 20h18"/><path d="M8 9V6h2.5V3h3v3H16v3"/><path class="o" d="M7 9c0 5 2 8 5 8s5-3 5-8"/>',
   desenhos: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path class="o" d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   memorial: '<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5"/><path class="o" d="M9 12h7M9 15h7M9 18h4"/>',
   criterios: '<path d="M5 11h14v9.5H5z"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
 };
 const NOMES = {
   geometria: 'Geometria', cargas: 'Cargas', solo: 'Solo', armaduras: 'Armaduras', resultados: 'Resultados',
-  desenhos: 'Desenhos', memorial: 'Memorial', criterios: 'Critérios',
+  geotecnia: 'Geotecnia', desenhos: 'Desenhos', memorial: 'Memorial', criterios: 'Critérios',
 };
 const PAGINAS = {
   geometria: 'Pilar, medidas da sapata e croqui', cargas: 'Ações por caso de carga',
   solo: 'Solo na base e perfil em camadas', armaduras: 'Arranjo das barras e opções do modelo',
   resultados: ['Resumo', 'Solo e estabilidade', 'Punção e cisalhamento', 'Armaduras', 'Recalques', 'Alertas'],
-  desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos', 'Reação do solo', 'Tensões no solo'],
+  geotecnia: ['Placa rígida', 'Molas de Winkler', 'Grelha', 'Solo em blocos', 'Elementos finitos', 'Perfil do solo'],
+  desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos'],
   memorial: ['Folhas', 'Identificação', 'Conteúdo'],
   criterios: [],
 };
-const DE_RESULTADO = ['resultados', 'desenhos', 'memorial'];
+const DE_RESULTADO = ['resultados', 'geotecnia', 'desenhos', 'memorial'];
 
 let D = {};              // o que o programa informa ao abrir (listas, textos, padrões)
 let E = {};              // o que a pessoa digitou: { projeto, usar, enviados, arranjo, medidas }
@@ -34,17 +36,18 @@ let ruins = {};          // campos com texto que não é número, por caminho
 let modulo = 'geometria';
 let pagina = {};
 let atual = false;       // o resultado corresponde ao que está digitado
-let calculando = false, pendente = false, espera = 0;
+let calculando = false, pendente = false;
 let todas = false, travado = true;
 let vista = {            // opções dos desenhos
   armacao: { X: true, Y: true, arranque: true, concreto: true, chamadas: innerWidth > 600, separar: 0 },
   modelo3d: { solo: true, concreto: true, armaduras: true, cotas: true },
   momentos: { tipo: '2d', direcao: 'X', fonte: 'analitico', mostrar_isolinhas: true, mostrar_grade: false },
-  reacao: { tipo: '2d', direcao: 'X', fonte: 'analitico' },
+  winkler: { direcao: 'X' },
+  mef: { grandeza: 'dsigma', malha_a_vista: true },
   perfil: { direcao: 'X', mostrar_bulbo: true, mostrar_espraiamento: false, espraiamento: 'boussinesq' },
   planos: [0, 0], cortes: 'os dois',
-  solo: { desenho: 'blocos' },
-  blocos: { nome: null, grandeza: 'dsigma', vezes: 2, deformar: true, espalhar: '', cotas: true, animar: 'combinacoes', aberto: '' },
+  blocos: { nome: null, grandeza: 'dsigma', vezes: 2, deformar: true, espalhar: '', cotas: true, animar: 'combinacoes', aberto: false },
+  recolhidas: innerWidth <= 600, mais: false,      // coluna de opções e "Mais opções"
 };
 const PARADO = { ordem: [], descendo: false, segundos: 0, roda: false, acabou: false };
 let filme = { ...PARADO, desde: 0, fora: [] };   // animação do solo em blocos
@@ -134,11 +137,9 @@ function mudou({ soMemorial = false } = {}) {
   if (soMemorial) { memorial = null; return; }
   atual = false;
   situar();
-  clearTimeout(espera);
-  if ($('#auto').checked) espera = setTimeout(calcular, 450);
 }
+// O botão Processar: é ele, e só ele, que troca os resultados.
 async function calcular() {
-  clearTimeout(espera);
   const f = faltas();
   if (f.length) return avisar(`Falta corrigir ${f.length} campo${f.length > 1 ? 's' : ''} em vermelho: ${nomesDosModulos(f)}.`, 'erro');
   if (calculando) { pendente = true; return; }
@@ -157,7 +158,7 @@ async function calcular() {
   if (R.automatico) E.automatico = { geometria: r.geometria, armaduras: r.armaduras };
   memorial = null;
   atual = texto === JSON.stringify(montar());
-  avisar('Atualizado', 'ok');
+  avisar('Processado', 'ok');
   situar();
   if (DE_RESULTADO.includes(modulo)) mostrar(true);
   else if (modulo === 'armaduras' || modulo === 'geometria') ligarCopias();
@@ -173,9 +174,9 @@ function avisar(texto, classe = '', html = false) {
 }
 function situar() {
   const s = $('#situacao');
-  s.innerHTML = !R ? '<b>Sem cálculo</b>' : !atual ? '<b>Desatualizado</b><span>Dimensione de novo.</span>'
+  s.innerHTML = !R ? '<b>Sem cálculo</b>' : !atual ? '<b>Desatualizado</b><span>Processe de novo.</span>'
     : `<b style="color:${R.aprovada ? '#9ccc9e' : '#ff9e8f'}">${R.aprovada ? 'Aprovada' : 'Reprovada'}</b><span>${esc(R.medidas)}</span>`;
-  if (R && !atual && !calculando) avisar($('#auto').checked ? 'Atualizando…' : 'Desatualizado: toque em Dimensionar');
+  if (!atual && !calculando) avisar(R ? 'Os dados mudaram: toque em Processar' : 'Ainda não processado', 'alerta');
 }
 
 // -------------------------------------------------------------------- campos
@@ -337,9 +338,10 @@ const TELAS = {
       + lista('Armadura (sapata rígida)', 'projeto.opcoes.modelo_armadura_rigida', D.armadura)
       + lista('Momento fletor', 'projeto.opcoes.metodo_momento', D.momento)
       + `<p class="nota ajuda-momento" role="status">${ajudaMomento()}</p>`
-      + campo('Coeficiente das molas (vazio = σ<sub>adm</sub> ÷ 1 cm)', 'k<sub>v</sub>', 'projeto.opcoes.kv', 'kN/m³', { vazio: true, estrito: true }))}${cartao('Como funciona', '<p style="margin:0">Sem arranjo imposto, o programa escolhe bitola e espaçamento. Preencha o número de barras ou o espaçamento; se os dois estiverem preenchidos, vale o número de barras.</p><p>Nas molas de Winkler, o solo reage na proporção do quanto cada ponto afunda: pressão = k<sub>v</sub> × recalque. O resultado aparece em Desenhos, Reação do solo.</p>')}</div>`;
+      + campo('Coeficiente das molas (vazio = σ<sub>adm</sub> ÷ 1 cm)', 'k<sub>v</sub>', 'projeto.opcoes.kv', 'kN/m³', { vazio: true, estrito: true }))}${cartao('Como funciona', '<p style="margin:0">Sem arranjo imposto, o programa escolhe bitola e espaçamento. Preencha o número de barras ou o espaçamento; se os dois estiverem preenchidos, vale o número de barras.</p><p>Nas molas de Winkler, o solo reage na proporção do quanto cada ponto afunda: pressão = k<sub>v</sub> × recalque. O resultado aparece em Geotecnia, Molas de Winkler.</p>')}</div>`;
   },
   resultados() { return RESULTADO[pagina.resultados](); },
+  geotecnia() { return GEOTECNIA[pagina.geotecnia](); },
   desenhos() { return DESENHO[pagina.desenhos](); },
   memorial() { return MEMORIAL[pagina.memorial](); },
   criterios() { return `<div class="trava${travado ? '' : ' aberta'}"><b>${travado ? 'Travado: os valores não podem ser editados' : 'Destravado: edição liberada'}</b><button data-acao="padroes"${travado ? ' disabled' : ''}>Voltar aos padrões</button><button data-acao="trava" class="${travado ? '' : 'ouro'}">${travado ? 'Destravar para editar' : 'Travar'}</button></div><div class="grade">${CRITERIO[pagina.criterios]()}</div>`; },
@@ -381,32 +383,46 @@ const regua = (rotulo, k, valor, lim, sufixo) => `<div class="regua"><span>${rot
 const metros = v => `${(Math.round(v * 100) / 100 + 0).toFixed(2).replace('.', ',')} m`;
 const planos = () => grupoOp('Posição dos cortes', regua('Corte X, plano em y', 'plano.1', vista.planos[1], R.geometria.b / 2, metros(vista.planos[1]))
   + regua('Corte Y, plano em x', 'plano.0', vista.planos[0], R.geometria.a / 2, metros(vista.planos[0])) + '<button data-acao="centrar">Voltar ao centro</button>');
-const paginaDes = (telas, opcoes) => `<div class="pagina-des"><div class="telas"${/repeat/.test(telas) ? '' : ''}>${telas}</div><aside class="opcoes" aria-label="Opções do desenho">${opcoes}</aside></div>`;
+// `mais`: o que se usa pouco, fechado ao abrir.
+const paginaDes = (telas, opcoes, mais = '') => `<div class="pagina-des${vista.recolhidas ? ' recolhida' : ''}"><div class="telas">${telas}</div>
+  <button class="tira" data-acao="recolher" aria-expanded="${!vista.recolhidas}" aria-label="Opções do desenho"></button>
+  <aside class="opcoes" aria-label="Opções do desenho">${opcoes}${mais && `<details class="mais"${vista.mais ? ' open' : ''}><summary>Mais opções</summary>${mais}</details>`}</aside></div>`;
 const legenda = () => grupoOp('Legenda', `<ul class="legenda">${R.legenda.map(([cor, t]) => `<li><i style="background:${esc(cor)}"></i>${t}</li>`).join('')}</ul>`);
 const dica = '<p class="nota">Arraste para girar. Dois dedos, ou a roda do mouse, para aproximar.</p>';
 const tipos = (v, plana, solida) => grupoOp('Desenho', radios(v, 'tipo', [['2d', plana], ['3d', solida]]));
 const DIRECOES = [['X', 'Direção X'], ['Y', 'Direção Y']], FONTES_CALCULO = [['analitico', 'Placa rígida'], ['grelha', 'Grelha']];
-const desenhoDoSolo = () => grupoOp('Desenho', radios('solo', 'desenho', [['blocos', D.textos_blocos.desenho_blocos], ['perfil', D.textos_blocos.desenho_perfil]]));
-const soloEmPerfil = () => paginaDes(`<div class="com-nota">${tela('perfil')}<p class="nota">${D.textos_blocos.perfil_em_corte}</p></div>`,
-  desenhoDoSolo() + grupoOp('Corte na direção', radios('perfil', 'direcao', DIRECOES)) + grupoOp('Mostrar', caixa('perfil', 'mostrar_bulbo', 'Bulbo de tensões') + caixa('perfil', 'mostrar_espraiamento', 'Espraiamento por camada'))
-  + grupoOp('Método do espraiamento', radios('perfil', 'espraiamento', D.fontes_espraiamento.map(([t, v]) => [v, t]), !vista.perfil.mostrar_espraiamento)));
 const listaCurta = (id, k, itens, rotulo) => `<select id="${id}" data-vista="blocos.${k}" aria-label="${rotulo}">${itens.map(([t, v]) => `<option value="${v}"${vista.blocos[k] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+const comTextos = (nome, classe, fixos) => `<div class="com-textos"><p class="resultado" data-estado="resultado">&nbsp;</p>${tela(nome, classe)}${fixos ? `<p class="nota" data-estado="fixos">${fixos}</p>` : ''}</div>`;
+const sobreModelo = k => grupoOp('Sobre o modelo', `<p class="nota">${D.modelos_de_pressao[k]}</p><p class="em-uso" data-estado="em_uso">&nbsp;</p>`);
 function soloEmBlocos() {
   const v = vista.blocos, T = D.textos_blocos;
   const num = (valor, t) => `<label class="escolha"><input type="radio" name="blocos.vezes" value="${valor}" data-vista="blocos.vezes"${v.vezes === valor ? ' checked' : ''}>${t}</label>`;
-  const clique = k => `<button data-acao="abrirDosBlocos" data-valor="${k}" aria-expanded="${v.aberto === k}">${T[k]}</button>`;
   return paginaDes(`<div class="blocos"><p id="bl-titulo">&nbsp;</p><p id="bl-linha">&nbsp;</p>${tela('blocos', 'gira')}
     <div id="bl-anima"><button id="bl-roda" class="forte" data-acao="rodar">Reproduzir</button>${listaCurta('bl-animar', 'animar', D.animar_blocos, 'Animar')}
-      <details id="bl-menu"><summary>Combinações na animação</summary><div id="bl-entram"></div></details><progress id="bl-feito" max="1" value="0" aria-label="Andamento"></progress></div>
+      <progress id="bl-feito" max="1" value="0" aria-label="Andamento"></progress></div>
     <p id="bl-leitura">&nbsp;</p><div id="bl-avisos" tabindex="0" aria-label="Avisos"></div>
-    <div id="bl-pe"><span>${T.linha_fixa}</span>${clique('abre_tabela')}${clique('abre_sobre')}</div>
-    <div id="bl-abre"${v.aberto ? '' : ' hidden'}><div id="bl-tabela" data-parte="abre_tabela"></div><div id="bl-sobre" data-parte="abre_sobre" tabindex="0"></div></div></div>`,
-    desenhoDoSolo() + grupoOp('Combinação de serviço', '<select id="bl-nome" data-vista="blocos.nome" aria-label="Combinação de serviço"></select>')
+    <div id="bl-pe"><span>${T.linha_fixa}</span><button data-acao="abrirDosBlocos" aria-expanded="${v.aberto}">${T.abre_gaveta}</button></div>
+    <div id="bl-abre"${v.aberto ? '' : ' hidden'} tabindex="0"><div id="bl-tabela"></div><div id="bl-sobre"></div></div></div>`,
+    grupoOp('Combinação de serviço', '<select id="bl-nome" data-vista="blocos.nome" aria-label="Combinação de serviço"></select>')
     + grupoOp('Cor dos blocos', radios('blocos', 'grandeza', D.grandezas_blocos.map(([t, k]) => [k, `<span>${t}</span>`])))
-    + grupoOp('Profundidade', `<div class="em-linha">${D.profundidades_blocos.map(([t, k]) => num(k, t)).join('')}</div>`)
-    + grupoOp('Espalhamento da carga', listaCurta('bl-espalhar', 'espalhar', D.espalhar_blocos, 'Espalhamento da carga') + `<div class="em-linha">${caixa('blocos', 'cotas', 'Cotas')}${caixa('blocos', 'deformar', 'Deformação')}</div>`)
-    + camera(false, [['Perspectiva', 'iso'], ['Planta', 'topo'], ['Corte X', 'frente'], ['Corte Y', 'lado']]) + planos() + dica);
+    + grupoOp('Espalhamento da carga', listaCurta('bl-espalhar', 'espalhar', D.espalhar_blocos, 'Espalhamento da carga')),
+    grupoOp('Profundidade', `<div class="em-linha">${D.profundidades_blocos.map(([t, k]) => num(k, t)).join('')}</div>`)
+    + grupoOp('Mostrar', `<div class="em-linha">${caixa('blocos', 'cotas', 'Cotas')}${caixa('blocos', 'deformar', 'Deformação')}</div>`)
+    + camera(false, [['Perspectiva', 'iso'], ['Planta', 'topo'], ['Corte X', 'frente'], ['Corte Y', 'lado']]) + planos()
+    + `<div id="bl-menu">${grupoOp('Combinações na animação', '<div id="bl-entram"></div>')}</div>` + dica);
 }
+// Uma página por modelo, do mais simples ao mais detalhado.
+const GEOTECNIA = [
+  () => paginaDes(comTextos('rigida', 'gira'), sobreModelo('rigida') + camera() + dica),
+  () => paginaDes(`<div class="com-textos">${tela('winkler')}<p class="nota">${D.pressao_ultima}</p></div>`, grupoOp('Corte na direção', radios('winkler', 'direcao', DIRECOES)) + sobreModelo('winkler')),
+  () => paginaDes(comTextos('grelha', 'gira'), sobreModelo('grelha') + camera() + dica),
+  soloEmBlocos,
+  () => paginaDes(comTextos('mef', '', D.fixos_mef), grupoOp('Cor', radios('mef', 'grandeza', D.grandezas_mef.map(([t, k]) => [k, `<span>${t}</span>`]))) + grupoOp('Mostrar', caixa('mef', 'malha_a_vista', 'Malha'))
+    + grupoOp('Sobre o modelo', '<p class="nota linhas" data-estado="sobre"></p>')),
+  () => paginaDes(`<div class="com-textos">${tela('perfil')}<p class="nota">${D.textos_blocos.perfil_em_corte}</p></div>`, grupoOp('Corte na direção', radios('perfil', 'direcao', DIRECOES))
+    + grupoOp('Mostrar', caixa('perfil', 'mostrar_bulbo', 'Bulbo de tensões') + caixa('perfil', 'mostrar_espraiamento', 'Espraiamento por camada'))
+    + grupoOp('Método do espraiamento', radios('perfil', 'espraiamento', D.fontes_espraiamento.map(([t, v]) => [v, t]), !vista.perfil.mostrar_espraiamento))),
+];
 const DESENHO = [
   () => paginaDes(tela('armacao', 'gira'), camera() + grupoOp('Mostrar', [['X', 'N1, direção X'], ['Y', 'N2, direção Y'], ['arranque', 'Arranques do pilar'], ['concreto', 'Concreto'], ['chamadas', 'Chamadas']].map(([k, t]) => caixa('armacao', k, t)).join(''))
     + grupoOp('Separar as camadas', `<input type="range" data-faixa="armacao.separar" min="0" max="1" step="0.02" value="${vista.armacao.separar}" aria-label="Separar as camadas">`)
@@ -420,12 +436,6 @@ const DESENHO = [
     return paginaDes(tela(`momentos${v.tipo}`, plano ? '' : 'gira'), tipos('momentos', 'Mapa em planta', 'Superfície 3D') + grupoOp('Momento que arma', radios('momentos', 'direcao', DIRECOES))
       + grupoOp('Cálculo', radios('momentos', 'fonte', FONTES_CALCULO)) + grupoOp('No mapa', caixa('momentos', 'mostrar_isolinhas', 'Isolinhas', !plano) + caixa('momentos', 'mostrar_grade', 'Grade', !plano)) + camera(plano) + (R.nota_do_mapa ? `<p class="nota">${R.nota_do_mapa}</p>` : ''));
   },
-  () => {
-    const v = vista.reacao, plano = v.tipo === '2d';
-    return paginaDes(tela(`reacao${v.tipo}`, plano ? '' : 'gira'), tipos('reacao', 'Diagrama em corte', 'Superfície 3D') + grupoOp('Corte na direção', radios('reacao', 'direcao', DIRECOES, !plano))
-      + grupoOp('Cálculo da superfície', radios('reacao', 'fonte', FONTES_CALCULO, plano)) + camera(plano));
-  },
-  () => vista.solo.desenho === 'perfil' ? soloEmPerfil() : soloEmBlocos(),
 ];
 let oSolo = null;        // o que o programa disse do último quadro dos blocos
 function estadoDosBlocos(s) {
@@ -452,7 +462,10 @@ function estadoDosBlocos(s) {
   escreverBloco('#bl-avisos', p(s.avisos));
   escreverBloco('#bl-sobre', p(s.sobre));
   escreverBloco('#bl-tabela', tabela(D.colunas_blocos, s.camadas) + `<p>${D.textos_blocos.topo}</p>`);
-  document.querySelectorAll('[data-parte]').forEach(d => { d.hidden = d.dataset.parte !== vista.blocos.aberto; });
+}
+// Os textos que acompanham os outros desenhos, cada um no seu lugar.
+function escreverEstado(s) {
+  for (const [k, v] of Object.entries(s)) if ($(`[data-estado="${k}"]`)) escreverBloco(`[data-estado="${k}"]`, v || '&nbsp;');
 }
 // Só toca na página se o texto mudou: nada pisca nem perde a rolagem.
 function escreverBloco(alvo, html) {
@@ -466,7 +479,6 @@ function situarFilme() {
   b.textContent = filme.roda ? 'Pausar' : 'Reproduzir';
   b.disabled = descer ? !oSolo.pode_descer : !noFilme().length;
   $('#bl-menu').toggleAttribute('inert', descer);
-  if (descer || filme.roda) $('#bl-menu').open = false;
   $('#bl-espalhar').disabled = !oSolo.pode_espalhar;
   const d = $('[data-vista="blocos.deformar"]');
   d.disabled = !oSolo.cabe_deformar;
@@ -497,9 +509,7 @@ function opcoesDe(nome) {
     const { direcao, fonte, mostrar_isolinhas, mostrar_grade } = vista.momentos;
     return nome.endsWith('2d') ? { fonte, direcao, mostrar_isolinhas, mostrar_grade } : { fonte, direcao };
   }
-  if (nome === 'reacao2d') return { direcao: vista.reacao.direcao };
-  if (nome === 'reacao3d') return { fonte: vista.reacao.fonte };
-  if (nome === 'perfil') return vista.perfil;
+  if (['winkler', 'mef', 'perfil'].includes(nome)) return vista[nome];
   if (nome === 'blocos') return { ...vista.blocos, planos: vista.planos, ordem: filme.ordem, descendo: filme.descendo, segundos: filme.segundos };
   return {};
 }
@@ -536,14 +546,15 @@ async function proximo(div, f) {
   if (!div.isConnected || w < 40 || h < 40) { f.junto = null; return; }
   f.junto = null;
   f.ocupado = true;
-  const demora = nome === 'blocos' && setTimeout(() => { if ($('#bl-titulo')) escreverBloco('#bl-titulo', 'Calculando…'); }, 300);
+  const alvo = nome === 'blocos' ? '#bl-titulo' : '[data-estado="resultado"]', antes = $(alvo)?.dataset.texto;
+  const demora = setTimeout(() => { if ($(alvo) && div.isConnected) escreverBloco(alvo, 'Calculando…'); }, 300);
   try {
     const r = await pedir('desenho', { nome, w, h, opcoes: opcoesDe(nome), dados: dadosDe(nome), ...j });
     if (div.isConnected) pintar(div.firstElementChild, w, h, r.formas || r, D);
-    if (div.isConnected && r.estado) estadoDosBlocos(r.estado);
+    if (div.isConnected && r.estado) nome === 'blocos' ? estadoDosBlocos(r.estado) : escreverEstado(r.estado);
   } catch (e) {
     avisar(`O desenho falhou: ${e.message}`, 'erro');
-    if (nome === 'blocos' && $('#bl-titulo')) escreverBloco('#bl-titulo', (oSolo && esc(oSolo.titulo)) || '&nbsp;');
+    if ($(alvo)) escreverBloco(alvo, antes || '&nbsp;');
   }
   clearTimeout(demora);
   f.ocupado = false;
@@ -584,7 +595,7 @@ function mudarVista(k, v, e) {
   const [a, b] = k.split('.');
   if (a === 'blocos' && b !== 'cotas') encerrarFilme();     // mexer numa opção volta ao desenho parado
   vista[a][b] = k === 'blocos.vezes' ? +v : v;
-  if (b === 'tipo' || b === 'mostrar_espraiamento' || k === 'solo.desenho') mostrar(true); else redesenhar();
+  if (b === 'tipo' || b === 'mostrar_espraiamento') mostrar(true); else redesenhar();
   if (e.type !== 'range') document.querySelector(`[data-vista="${k}"]${e.type === 'radio' ? `[value="${v}"]` : ''}`)?.focus({ preventScroll: true });
 }
 
@@ -705,12 +716,17 @@ const ACOES = {
     situarFilme();
     rodarFilme();
   },
-  abrirDosBlocos(k) {
-    vista.blocos.aberto = vista.blocos.aberto === k ? '' : k;
+  abrirDosBlocos(_, b) {
+    vista.blocos.aberto = !vista.blocos.aberto;
     $('#bl-abre').hidden = !vista.blocos.aberto;
-    document.querySelectorAll('[data-parte]').forEach(d => { d.hidden = d.dataset.parte !== vista.blocos.aberto; });
-    document.querySelectorAll('[data-acao="abrirDosBlocos"]').forEach(b => b.setAttribute('aria-expanded', b.dataset.valor === vista.blocos.aberto));
+    b.setAttribute('aria-expanded', vista.blocos.aberto);
   },
+  recolher(_, b) {
+    vista.recolhidas = !vista.recolhidas;
+    $('.pagina-des').classList.toggle('recolhida', vista.recolhidas);
+    b.setAttribute('aria-expanded', !vista.recolhidas);
+  },
+  processar() { calcular(); },
   camera(v) { document.querySelectorAll('.tela.gira').forEach(d => desenhar(d, { vista: v })); },
   centrar() { vista.planos = [0, 0]; mostrar(true); },
   async trava() {
@@ -732,6 +748,12 @@ const ACOES = {
   },
   enviarModulo(m, e) { E.enviados = e.checked ? [...E.enviados, m] : E.enviados.filter(x => x !== m); memorial = null; },
   async exportar(tipo, b) {
+    if (!atual) {
+      if (!await perguntar('<h2>Resultado desatualizado</h2>Os dados mudaram depois do último cálculo. Processar agora e exportar?', 'Processar e exportar')) return;
+      await calcular();
+      if (!atual) return;
+      b = $(`[data-acao="exportar"][data-valor="${tipo}"]`);
+    }
     b.disabled = true;
     const rotulo = b.textContent;
     b.textContent = 'Gerando…';
@@ -802,7 +824,7 @@ function mostrar(mesma) {
   if (!mesma) $('#paginas [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   botaoEnviar();
   medidor.disconnect();
-  c.innerHTML = DE_RESULTADO.includes(modulo) && !R ? '<p class="falta">Ainda não há resultado. Confira os dados e toque em Dimensionar.</p>' : TELAS[modulo]();
+  c.innerHTML = DE_RESULTADO.includes(modulo) && !R ? '<div class="falta"><p>Ainda não há resultado. Confira os dados e toque em Processar.</p><button class="ouro" data-acao="processar">Processar</button></div>' : TELAS[modulo]();
   c.scrollTop = rolagem;
   if (lado) document.querySelector('.opcoes').scrollTop = lado;
   if (ativo) document.querySelector(`[data-marca="${ativo}"]`)?.focus({ preventScroll: true });
@@ -823,9 +845,9 @@ function botaoEnviar() {
 
 $('#b-enviar').onclick = () => { ACOES.enviarModulo(NOMES[modulo], { checked: !E.enviados.includes(NOMES[modulo]) }); botaoEnviar(); };
 $('#b-calcular').onclick = calcular;
-$('#auto').onchange = () => { if (!atual) mudou(); };
+document.addEventListener('toggle', ev => { if (ev.target.matches?.('.mais')) vista.mais = ev.target.open; }, true);
 $('#b-escopo').onclick = () => perguntar(`<h2>Escopo do programa</h2>${D.aviso_completo}\n\nO cálculo roda em Python dentro do navegador, com o Pyodide (licença MPL 2.0) e a biblioteca padrão do Python (licença PSF). Nada do que você digita sai deste aparelho.`);
-$('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Os dados digitados serão trocados pelos do exemplo.', 'Carregar')) { receber(structuredClone(D.exemplo)); mudou(); mostrar(); calcular(); } };
+$('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Os dados digitados serão trocados pelos do exemplo.', 'Carregar')) { receber(structuredClone(D.exemplo)); mudou(); mostrar(); } };
 $('#b-abrir').onclick = () => $('#arquivo').click();
 $('#arquivo').onchange = async ev => {
   const f = ev.target.files[0];
@@ -836,7 +858,6 @@ $('#arquivo').onchange = async ev => {
   receber(r.projeto);
   mudou();
   mostrar();
-  calcular();
 };
 $('#b-salvar').onclick = async () => {
   if (faltas().length) return avisar('Corrija os campos em vermelho antes de salvar.', 'erro');
@@ -849,16 +870,21 @@ async function comecar(guardado) {
   try { D = await abrirPrograma(); } catch (e) { return falhou(e.message); }
   $('#aviso').textContent = D.aviso;
   PAGINAS.criterios = D.paginas_criterios;
-  pagina = { resultados: 0, desenhos: 0, memorial: 0, criterios: 0 };
+  pagina = { resultados: 0, geotecnia: 0, desenhos: 0, memorial: 0, criterios: 0 };
   for (const [k, v] of Object.entries(D.imagens)) { imagens[k] = new Image(); imagens[k].src = `data:image/png;base64,${v}`; }
   await Promise.all(Object.values(imagens).map(i => i.decode()));
   $('#brasao').src = semFundo(imagens.brasao);
   receber(structuredClone(D.exemplo));
   E.especial = { expansivo: false, colapsivel: false };
-  if (guardado?.E) { E = guardado.E; ({ modulo, pagina, vista, ruins } = guardado); }
+  if (guardado?.E) {
+    ({ E, modulo, ruins } = guardado);
+    // O que foi guardado por uma versão anterior pode não ter todas as opções.
+    for (const k in vista) if (k in guardado.vista) vista[k] = vista[k]?.constructor === Object ? { ...vista[k], ...guardado.vista[k] } : guardado.vista[k];
+    for (const k in pagina) if (guardado.pagina[k] < PAGINAS[k].length) pagina[k] = guardado.pagina[k];
+  }
   $('#carga').hidden = true;
   mostrar();
-  calcular();
+  situar();
   window.claude?.hot?.snapshot?.(() => ({ E, modulo, pagina, vista, ruins }));
   baixar = await (window.claude?.use?.('downloads') ?? null);
   $('#b-salvar').hidden = !baixar;

@@ -1,4 +1,4 @@
-"""Página "Tensões no solo", desenho em blocos: mostra o que `solo_blocos` calculou, sem veredito."""
+"""Página "Solo em blocos": mostra o que `solo_blocos` calculou, sem veredito."""
 from __future__ import annotations
 
 import re
@@ -24,6 +24,7 @@ from ui.completo.solo_em_blocos import (
     PADRAO,
     PARADA,
     TEXTOS,
+    TOQUE,
     Descida,
     Escolhas,
     Instante,
@@ -74,7 +75,7 @@ def app():
     janela.geometry("1240x700")
     janela._carregar_exemplo()
     janela._calcular()
-    janela._mostrar_desenho("solo")
+    janela._mostrar_desenho("blocos")
     janela.update()
     yield janela
     janela.destroy()
@@ -305,8 +306,8 @@ def test_espalhamento_so_no_acrescimo_de_uma_combinacao(solo):
     assert not solo.pode_espalhar(ENVOLTORIA)
     assert not solo.pode_espalhar(0, "sigma_v")
     for e in (Escolhas("sigma_v", espalhar="bulbo"), Escolhas(espalhar="")):
-        assert solo.linha(0, e) == ""
-    assert solo.linha(ENVOLTORIA, Escolhas(espalhar="tronco")) == ""
+        assert solo.linha(0, e) == TOQUE
+    assert solo.linha(ENVOLTORIA, Escolhas(espalhar="tronco")) == TOQUE
 
 
 def test_dois_metodos_so_com_o_tronco(solo):
@@ -343,7 +344,7 @@ def test_sem_carga_liquida_nao_ha_descida():
     motivo = s.analise.motivo_sem_espalhamento(0)
     assert motivo and s.motivo_de_nao_descer(0) == motivo
     assert s.linha(0, Escolhas(animar="espalhamento")) == motivo
-    assert s.linha(0, Escolhas()) == ""
+    assert s.linha(0, Escolhas()) == TOQUE
     for espalhar in ("bulbo", "tronco"):
         assert s.linha(0, Escolhas(espalhar=espalhar)) == motivo
     assert s.motivo_de_nao_descer(1) == ""
@@ -361,7 +362,7 @@ def test_leitura_do_bloco_traz_cada_numero_no_seu_lugar(solo):
     assert len({round(b[c], 1) for c in ("dsigma", "sigma_v0", "sigma_v")}) == 3
     assert f"afundamento {n(b['afundamento'] * 1000, 1)}\u00a0mm" in texto
     assert f"x de {n(b['x0'])} a {n(b['x1'])}" in texto
-    assert solo.leitura(0, None).startswith("Toque")
+    assert solo.leitura(0, None) == ""       # a dica está na linha de cima
 
 
 def test_aviso_da_deformacao_so_com_ela_desenhada(solo):
@@ -526,7 +527,7 @@ def test_memorial_diz_onde_governa_uma_base_descolada(calculo):
 
 
 def test_escolher_outra_combinacao_com_a_animacao_rodando(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     p.alternar()
     p.lista.set(p.solo.nomes[1])
     p._escolher(None)
@@ -704,8 +705,8 @@ def _lugares(pagina):
 
 
 def test_pagina_mostra_tabela_leitura_e_nao_pula(app):
-    p = app.visualizacao.aba_blocos
-    p.abrir("abre_tabela")
+    p = app.geotecnia.aba_blocos
+    p.abrir()
     app.update()
     lugares = _lugares(p)
     assert len(p.tabela.get_children()) == 2
@@ -722,31 +723,28 @@ def test_pagina_mostra_tabela_leitura_e_nao_pula(app):
 
 
 def test_tabela_e_explicacao_comecam_fechadas(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     assert not p.tabela.winfo_ismapped() and not p.sobre.winfo_ismapped()
-    p.abrir("abre_sobre")
+    p.b_gaveta.invoke()
     app.update()
-    assert p.sobre.winfo_ismapped() and not p.tabela.winfo_ismapped()
-    p.abrir("abre_tabela")
-    app.update()
-    assert p.tabela.winfo_ismapped() and not p.sobre.winfo_ismapped()
-    p.abrir("abre_tabela")
+    assert p.sobre.winfo_ismapped() and p.tabela.winfo_ismapped()
+    p.b_gaveta.invoke()
     app.update()
     assert not p.tabela.winfo_ismapped() and not p._gaveta.winfo_ismapped()
 
 
 def test_opcoes_e_linha_fixa_cabem_na_janela_pequena(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     fim = p.opcoes.winfo_height()
     assert all(f.winfo_y() + f.winfo_height() <= fim
                for f in p.opcoes.winfo_children())
-    linha = next(w for w in p._cliques["abre_sobre"][0].master.winfo_children()
+    linha = next(w for w in p.b_gaveta.master.winfo_children()
                  if w.cget("text") == TEXTOS["linha_fixa"])
     assert linha.winfo_width() >= linha.winfo_reqwidth() and linha.winfo_viewable()
 
 
 def test_um_botao_reproduz_e_pausa(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
 
     def botao():
         return p.b_rodar.cget("text"), str(p.b_rodar.cget("state"))
@@ -777,7 +775,7 @@ def test_um_botao_reproduz_e_pausa(app):
 
 
 def test_descida_na_pagina(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     p.v_grandeza.set("sigma_v")
     p.v_animar.set("espalhamento")
     p._mudar_opcao()
@@ -800,23 +798,19 @@ def test_descida_na_pagina(app):
     assert str(p._escolha_espalhar.cget("state")) == "disabled"
 
 
-def test_um_desenho_por_vez_cada_um_com_suas_opcoes(app):
-    aba = app.visualizacao.aba_solo
+def test_sair_da_pagina_para_a_animacao(app):
+    p = app.geotecnia.aba_blocos
+    p.alternar()
+    app._mostrar_desenho("perfil")
     app.update()
-    assert aba.blocos.winfo_ismapped() and not aba.perfil.winfo_ismapped()
-    aba.blocos.alternar()
-    aba.v_desenho.set("perfil")
-    aba.trocar()
-    app.update()
-    assert aba.perfil.winfo_ismapped() and not aba.blocos.winfo_ismapped()
-    assert aba.blocos._relogio is None
-    textos = [w.cget("text") for w in aba.perfil.area.winfo_children()
+    assert p._relogio is None and not p.winfo_ismapped()
+    textos = [w.cget("text") for w in app.geotecnia.aba_perfil.area.winfo_children()
               if isinstance(w, tk.ttk.Label)]
     assert TEXTOS["perfil_em_corte"] in textos
 
 
 def test_animacao_termina_na_ultima_combinacao(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     p.alternar()
     p.after_cancel(p._relogio)
     p._inicio -= duracao(p._ordem)
@@ -829,7 +823,7 @@ def test_animacao_termina_na_ultima_combinacao(app):
 
 
 def test_mudar_profundidade_corte_e_dados_redesenha(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     p.lista.set(NOME_ENVOLTORIA)
     p._escolher(None)
     p._qual = 0
@@ -862,18 +856,18 @@ def test_mudar_profundidade_corte_e_dados_redesenha(app):
 
 
 def test_nao_calcula_com_a_pagina_fechada(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     app._mostrar_desenho("cortes")
     app.update()
     p.atualizar(*p._dados)
     assert p.solo is None
-    app._mostrar_desenho("solo")
+    app._mostrar_desenho("blocos")
     app.update()
     assert p.solo is not None
 
 
 def test_avisos_da_combinacao_cabem_na_area_visivel(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     app.geometry("1240x700")
     app.update()
     p.solo = _com_esforcos((1000, 300, 900))
@@ -885,7 +879,7 @@ def test_avisos_da_combinacao_cabem_na_area_visivel(app):
 
 
 def test_textos_seguem_a_caixa_e_a_cor(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
 
     def escrito():
         return p.avisos.get("1.0", "end") + p.sobre.get("1.0", "end")
@@ -906,7 +900,7 @@ def test_textos_seguem_a_caixa_e_a_cor(app):
 
 def test_andamento_so_em_calculo_demorado(app):
     from ui.completo import pagina_blocos
-    p, visto = app.visualizacao.aba_blocos, []
+    p, visto = app.geotecnia.aba_blocos, []
     guardar = p.titulo.configure
 
     def configure(**k):
@@ -923,7 +917,7 @@ def test_andamento_so_em_calculo_demorado(app):
 
 
 def test_sem_perfil_so_ha_o_acrescimo(app):
-    p = app.visualizacao.aba_blocos
+    p = app.geotecnia.aba_blocos
     sapata, res, modelo = p._dados
     p.v_grandeza.set("sigma_v")
     guardado, sapata.solo.perfil = sapata.solo.perfil, None

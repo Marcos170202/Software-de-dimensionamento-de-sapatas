@@ -69,6 +69,26 @@ def cor_da_tensao(valor: float, maximo: float) -> str:
     return misturar(RAMPA[i], RAMPA[i + 1], t - i)
 
 
+def barra_de_cores(pool, largura: float, altura: float, titulo: str,
+                   maximo: float) -> None:
+    """A escala de cores, em pé, à direita do desenho."""
+    alto = min(altura - 96, 260)
+    if alto < 60:
+        return
+    x, y0 = largura - 66, 46
+    passo = alto / PASSOS_DA_BARRA
+    for k in range(PASSOS_DA_BARRA):
+        y = y0 + alto - (k + 1) * passo
+        pool.poligono([x, y, x + 14, y, x + 14, y + passo + 0.5, x, y + passo + 0.5],
+                      cor_da_tensao((k + 0.5) / PASSOS_DA_BARRA, 1.0))
+    pool.polilinha([x, y0, x + 14, y0, x + 14, y0 + alto, x, y0 + alto, x, y0],
+                   tema.TEXTO_FRACO, 0.8)
+    pool.texto(largura - 12, 20, titulo, tema.TEXTO, tema.FONTE_PEQUENA, "e")
+    for k in range(5):
+        pool.texto(x + 20, y0 + alto * (1 - k / 4), f"{maximo * k / 4:.0f}",
+                   tema.TEXTO, tema.FONTE_PEQUENA, "w")
+
+
 class CenaBlocos(Cena3D):
     """`mostrar` recebe o quadro; `tocar` diz que bloco está sob um ponto."""
 
@@ -225,7 +245,9 @@ class CenaBlocos(Cena3D):
         self._escrever_niveis()
         if self.opcoes["cotas"] and self.cotas:
             self._cotar()
-        self._barra_de_cores()
+        if self.quadro.titulo_da_barra:         # vazio: combinação recusada
+            barra_de_cores(self.pool, *self._dim(), self.quadro.titulo_da_barra,
+                           self.quadro.maximo)
         self.pool.finalizar()
 
     def _quadrado(self, vertices, bloco: tuple[int, int, int]) -> None:
@@ -269,27 +291,6 @@ class CenaBlocos(Cena3D):
         for pontos, bloco in self._faces_da_tela:
             if bloco == self.tocado:
                 self.pool.polilinha([*pontos, *pontos[:2]], COR_TOCADO, 2.4)
-
-    def _barra_de_cores(self) -> None:
-        largura, altura = self._dim()
-        alto = min(altura - 96, 260)
-        if alto < 60 or not self.quadro.titulo_da_barra:      # combinação recusada
-            return
-        x, y0 = largura - 66, 46
-        passo = alto / PASSOS_DA_BARRA
-        for n in range(PASSOS_DA_BARRA):
-            y = y0 + alto - (n + 1) * passo
-            cor = cor_da_tensao((n + 0.5) / PASSOS_DA_BARRA, 1.0)
-            self.pool.poligono([x, y, x + 14, y, x + 14, y + passo + 0.5,
-                                x, y + passo + 0.5], cor)
-        self.pool.polilinha([x, y0, x + 14, y0, x + 14, y0 + alto, x, y0 + alto,
-                             x, y0], tema.TEXTO_FRACO, 0.8)
-        self.pool.texto(largura - 12, 20, self.quadro.titulo_da_barra, tema.TEXTO,
-                        tema.FONTE_PEQUENA, "e")
-        for n in range(5):
-            y = y0 + alto * (1 - n / 4)
-            self.pool.texto(x + 20, y, f"{self.quadro.maximo * n / 4:.0f}", tema.TEXTO,
-                            tema.FONTE_PEQUENA, "w")
 
     # ----------------------------------------------------------- espalhamento
     def _corte_aberto(self, eixo: int, plano: int, faixa: Sequence[int]) -> None:

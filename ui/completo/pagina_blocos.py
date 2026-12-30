@@ -1,11 +1,11 @@
 """
 pagina_blocos.py
 ----------------
-Desenho "Blocos em 3D" da página "Tensões no solo": o solo dividido em blocos
+Página "Solo em blocos" do módulo Geotecnia: o solo dividido em blocos
 coloridos pela tensão, o espalhamento da carga e as duas animações.
 
 À vista fica só o essencial; a tabela por camada e a explicação do cálculo abrem
-num clique. O que muda durante a animação tem lugar e tamanho fixos.
+juntas, num clique, e o que se usa pouco está em "Mais opções". O que muda durante a animação tem lugar e tamanho fixos.
 """
 from __future__ import annotations
 
@@ -45,15 +45,14 @@ QUADRO_MS = 60
 ESPERA = 0.3
 """Segundos de cálculo até mostrar o andamento."""
 LARGURAS = (120, 170, 80, 120, 80, 120, 170)
-ALTURA_DO_CLIQUE = 118
+ALTURA_DA_GAVETA = 170
 """Da área em que abrem a tabela e a explicação."""
 
 
 class PaginaBlocos(Pagina):
     FOLGA = (3, 6)
 
-    def __init__(self, master: tk.Misc, planos: Planos,
-                 antes: Callable[[Pagina], None] = lambda _p: None) -> None:
+    def __init__(self, master: tk.Misc, planos: Planos) -> None:
         super().__init__(master)
         self.planos = planos
         self.solo: SoloEmBlocos | None = None
@@ -63,7 +62,6 @@ class PaginaBlocos(Pagina):
         self._inicio = self._decorrido = 0.0
         self._ordem: list[int] = []
         self._montar_area()
-        antes(self)
         self._montar_opcoes()
         planos.ouvir(self._mover_corte)
         self.bind("<Map>", lambda _e: self._preparar())
@@ -96,29 +94,28 @@ class PaginaBlocos(Pagina):
         self.leitura = rotular(lugar, dinamico=True, text=" ", style="Painel.TLabel",
                                font=tema.FONTE_PEQUENA)
         self.leitura.pack(side="left", pady=4)
-        moldura = ttk.Frame(base, style="Painel.TFrame", height=50)
+        moldura = ttk.Frame(base, style="Painel.TFrame", height=38)
         moldura.pack(fill="x")
         moldura.pack_propagate(False)
         self.avisos = self._quadro_de_texto(moldura, tema.TEXTO)
 
-        # A linha fixa e, ao lado, o que abre num clique.
+        # A linha fixa e, ao lado, o botão da gaveta.
         faixa = ttk.Frame(base, style="Painel.TFrame")
         faixa.pack(fill="x", pady=(4, 0))
         ttk.Label(faixa, text=TEXTOS["linha_fixa"], style="PainelFraco.TLabel",
                   font=tema.FONTE_PEQUENA).pack(side="left", padx=(2, 0))
-        self._cliques: dict[str, tuple[ttk.Button, ttk.Frame]] = {}
-        self.aberto = ""
+        self.b_gaveta = ttk.Button(faixa, text=f"▸ {TEXTOS['abre_gaveta']}",
+                                   style="Barra.TButton", command=self.abrir)
+        self.b_gaveta.pack(side="right", padx=(6, 0))
         self._gaveta = ttk.Frame(base, style="Painel.TFrame",
-                                 height=ALTURA_DO_CLIQUE)
+                                 height=ALTURA_DA_GAVETA)
         self._gaveta.pack_propagate(False)
-        for chave in ("abre_sobre", "abre_tabela"):
-            b = ttk.Button(faixa, text=f"▸ {TEXTOS[chave]}", style="Barra.TButton",
-                           command=lambda c=chave: self.abrir(c))
-            b.pack(side="right", padx=(6, 0))
-            self._cliques[chave] = b, ttk.Frame(self._gaveta, style="Painel.TFrame")
-        self._montar_tabela(self._cliques["abre_tabela"][1])
-        self.sobre = self._quadro_de_texto(self._cliques["abre_sobre"][1],
-                                           tema.TEXTO_FRACO)
+        tabela = ttk.Frame(self._gaveta, style="Painel.TFrame")
+        tabela.pack(fill="x")
+        self._montar_tabela(tabela)
+        sobre = ttk.Frame(self._gaveta, style="Painel.TFrame")
+        sobre.pack(fill="both", expand=True, pady=(4, 0))
+        self.sobre = self._quadro_de_texto(sobre, tema.TEXTO_FRACO)
 
     def _montar_tabela(self, moldura: ttk.Frame) -> None:
         colunas = [c.replace("_", "") for c in COLUNAS]
@@ -135,20 +132,15 @@ class PaginaBlocos(Pagina):
         barra.pack(side="right", fill="y")
         self.tabela.pack(side="left", fill="both", expand=True)
 
-    def abrir(self, chave: str) -> None:
-        """Abre um dos dois, no mesmo lugar; o segundo clique fecha."""
-        self.aberto = "" if self.aberto == chave else chave
-        for k, (botao, f) in self._cliques.items():
-            aqui = k == self.aberto
-            botao.configure(text=f"{'▾' if aqui else '▸'} {TEXTOS[k]}")
-            if aqui:
-                f.pack(fill="both", expand=True)
-            else:
-                f.pack_forget()
-        if self.aberto:
-            self._gaveta.pack(fill="x", pady=(4, 0))
-        else:
+    def abrir(self) -> None:
+        """Abre a tabela e a explicação; o segundo clique fecha."""
+        if self._gaveta.winfo_manager():
             self._gaveta.pack_forget()
+        else:
+            self._gaveta.pack(fill="x", pady=(4, 0))
+        aberta = bool(self._gaveta.winfo_manager())
+        self.b_gaveta.configure(
+            text=f"{'▾' if aberta else '▸'} {TEXTOS['abre_gaveta']}")
 
     @staticmethod
     def _quadro_de_texto(moldura: ttk.Frame, cor: str) -> tk.Text:
@@ -174,18 +166,18 @@ class PaginaBlocos(Pagina):
         self.lista.bind("<<ComboboxSelected>>", self._escolher)
         self.v_grandeza = tk.StringVar(self, "dsigma")
         self._botoes_grandeza = dict(zip(
-            (v for _, v in GRANDEZAS), self._radios("Cor dos blocos", GRANDEZAS),
+            (v for _, v in GRANDEZAS), self.escolha_com_indices(
+                "Cor dos blocos", self.v_grandeza, GRANDEZAS, self._mudar_opcao),
             strict=True))
+        self.v_espalhar, self._escolha_espalhar = self._lista_curta(
+            self.grupo("Espalhamento da carga"), ESPALHAR, self._mudar_opcao)
+        self.mais_opcoes()
         self.v_vezes = tk.IntVar(self, 2)
         f = self.grupo("Profundidade")
         for texto, valor in PROFUNDIDADES:
             ttk.Radiobutton(f, text=texto, value=valor, variable=self.v_vezes,
                             command=self._recalcular).pack(side="left", padx=(0, 14))
-        self.v_espalhar, self._escolha_espalhar = self._lista_curta(
-            self.grupo("Espalhamento da carga"), ESPALHAR, self._mudar_opcao)
-
-        f = ttk.Frame(self.opcoes, style="Painel.TFrame")
-        f.pack(fill="x", pady=(0, 5))
+        f = self.grupo("Mostrar")
         self.v_cotas = tk.BooleanVar(self, True)
         self.v_deformar = tk.BooleanVar(self, True)
         ttk.Checkbutton(f, text="Cotas", variable=self.v_cotas,
@@ -197,6 +189,10 @@ class PaginaBlocos(Pagina):
         self.camera(self._mudar_vista, (
             ("Perspectiva", "iso"), ("Planta", "topo"), ("Corte X", "frente"),
             ("Corte Y", "lado")))
+        self.menu = ttk.Menubutton(self._mais, text="Combinações na animação")
+        self._itens = tk.Menu(self.menu, tearoff=0)
+        self.menu.configure(menu=self._itens)
+        self.menu.pack(fill="x", pady=(6, 0))
 
     def _montar_animacao(self, base: ttk.Frame) -> None:
         """Tudo da animação numa barra só, embaixo do desenho."""
@@ -209,11 +205,7 @@ class PaginaBlocos(Pagina):
                                                                 padx=(12, 6))
         self.v_animar, lista = self._lista_curta(f, ANIMAR, self._mudar_opcao)
         lista.configure(width=21)
-        lista.pack_configure(side="left", fill="none")
-        self.menu = ttk.Menubutton(f, text="Combinações na animação")
-        self._itens = tk.Menu(self.menu, tearoff=0)
-        self.menu.configure(menu=self._itens)
-        self.menu.pack(side="left", padx=(6, 12))
+        lista.pack_configure(side="left", fill="none", padx=(0, 12))
         self.v_entram: list[tk.BooleanVar] = []
         self.andamento = ttk.Progressbar(f, maximum=1.0, mode="determinate",
                                          length=60)
@@ -238,23 +230,6 @@ class PaginaBlocos(Pagina):
         var.trace_add("write", seguir)
         seguir()
         return var, lista
-
-    def _radios(self, titulo: str, itens) -> list[ttk.Radiobutton]:
-        """Como `escolha`, com índices no nome da grandeza."""
-        f = self.grupo(titulo)
-        botoes = []
-        for texto, valor in itens:
-            linha = ttk.Frame(f, style="Painel.TFrame")
-            linha.pack(anchor="w", pady=1)
-            b = ttk.Radiobutton(linha, value=valor, variable=self.v_grandeza,
-                                command=self._mudar_opcao)
-            b.pack(side="left")
-            nome = rotular(linha, text=texto, style="Painel.TLabel",
-                           font=tema.FONTE_PEQUENA)
-            nome.pack(side="left")
-            nome.bind("<Button-1>", lambda _e, b=b: b.invoke())
-            botoes.append(b)
-        return botoes
 
     # ----------------------------------------------------------------- dados
     def atualizar(self, sapata: Sapata, res: ResultadoSapata, modelo: dict) -> None:

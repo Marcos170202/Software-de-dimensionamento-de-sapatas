@@ -190,10 +190,11 @@ def test_nenhum_desenho_fica_com_area_escura(app):
         return sum(v / 65535 for v in app.winfo_rgb(cor)) / 3 > 0.35
 
     v = app.visualizacao
-    for nome in v.ORDEM:
+    g = app.geotecnia
+    for nome in (*v.ORDEM, *g.ORDEM):
         app._mostrar_desenho(nome)
         app.update()
-    for c in (v.aba_perfil.painel.canvas, v.aba_reacao.painel.canvas,
+    for c in (g.aba_perfil.painel.canvas, g.aba_winkler.painel.canvas,
               *v.aba_cortes.canvases()):
         assert c.cget("background") == "#ffffff"
         for i in c.find_all():
@@ -287,7 +288,7 @@ def test_recalcular_nao_tira_o_3d_do_lugar(app):
     cena.yaw, cena.dist = 0.4, cena.dist * 0.6
     zoom = cena.dist / cena._justo[0]
     app.formulario.v_G["N"].set("900")
-    assert app._atualizar_sozinho()
+    app._calcular()
     assert cena.yaw == 0.4
     assert cena.dist / cena._justo[0] == pytest.approx(zoom)
 
@@ -319,9 +320,9 @@ def test_sem_pillow_os_desenhos_continuam(app, monkeypatch):
 
 
 def test_reacao_do_solo_mostra_molas_e_os_numeros_do_nucleo(app):
-    app._mostrar_desenho("reacao")
+    app._mostrar_desenho("winkler")
     app.update()
-    painel = app.visualizacao.aba_reacao.painel
+    painel = app.geotecnia.aba_winkler.painel
     textos: list[str] = []
     original = painel.pool.texto
     with mock.patch.object(painel.pool, "texto",
@@ -333,4 +334,5 @@ def test_reacao_do_solo_mostra_molas_e_os_numeros_do_nucleo(app):
     for valor in (f"{r.pressao[0]:.0f} kPa", f"{r.pressao_linear[-1]:.0f} kPa",
                   f"{r.recalque[-1] * 1000:.1f} mm", f"{r.momento_face:.1f}"):
         assert valor in tudo
-    assert "Em uso no cálculo: distribuição linear" in tudo
+    assert "Em uso no cálculo: distribuição linear" in (
+        app.geotecnia.aba_winkler.em_uso.cget("text"))

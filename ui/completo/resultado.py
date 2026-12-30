@@ -264,7 +264,7 @@ class PainelResultado(ttk.Frame):
         self.frame_recalques.pack(fill="both", expand=True, padx=4, pady=4)
 
     # ---------------------------------------------------------------- limpar
-    def limpar(self, mensagem: str = "Dados alterados — calcule (F5) para "
+    def limpar(self, mensagem: str = "Dados alterados — clique em Processar (F5) para "
                                        "atualizar o resultado.") -> None:
         """Marca o painel como OBSOLETO em relação aos dados de entrada
         atuais — chamado por `app.py::_abrir_projeto`/`_importar_excel`

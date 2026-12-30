@@ -32,8 +32,10 @@ from calc_core.sapata_isolada.geotecnia import PerfilGeotecnico
 from calc_core.sapata_isolada.sapata import OpcoesProjeto, ResultadoSapata, Sapata
 
 from . import avisos, conferencia, exemplo, projeto, tema
+from .cortes import Planos
 from .envio_memorial import MODULOS
 from .formulario import PainelEntrada, _camada_e_abaixo_na, _hf_valido
+from .geotecnia import PainelGeotecnia
 from .imagens import aplicar_icone
 from .janela_pilarete import JanelaPilarete
 from .leitura import linhas_do_resumo
@@ -94,9 +96,6 @@ SUBTITULO = "NBR 6118:2023 · NBR 6122:2022 — escopo amplo"
 LARGURA_LATERAL_COMPLETA = 1360
 """Abaixo disto a barra lateral mostra só ícones, para sobrar tela."""
 
-ESPERA_MS = 700
-"""Pausa na digitação antes de recalcular sozinho."""
-
 # Texto movido para `avisos.py` (sem dependência de tkinter) para que
 # `excel_export.py` também possa gravá-lo na aba "Resumo" do relatório
 # Excel (defeito D10 do GATE 2, rodada 1) sem precisar importar `app.py`
@@ -135,15 +134,13 @@ class AppSapataCompleto(tk.Tk):
         self._casos: list = []
         self._desatualizado = False
         """O resultado na tela é de dados que já mudaram."""
-        self._espera: str | None = None
-        self.v_automatico = tk.BooleanVar(self, True)
 
-        self._montar_menu()
         self._montar_lateral()
         self._montar_topo()
         self._montar_status()
         self._montar_banner()
         self._montar_corpo()
+        self._montar_menu()
         self.cabecalho.pack(side="top", fill="x")
         self.formulario.pack(side="top", fill="both", expand=True)
 
@@ -185,7 +182,7 @@ class AppSapataCompleto(tk.Tk):
         self.option_add("*Menu.relief", "flat")
         barra = tk.Menu(self)
         arquivo = tk.Menu(barra, tearoff=0)
-        arquivo.add_command(label="Calcular\tF5", command=self._calcular)
+        arquivo.add_command(label="Processar\tF5", command=self._calcular)
         arquivo.add_command(label="Salvar projeto...", command=self._salvar_projeto)
         arquivo.add_command(label="Abrir projeto...", command=self._abrir_projeto)
         arquivo.add_separator()
@@ -204,12 +201,10 @@ class AppSapataCompleto(tk.Tk):
         barra.add_cascade(label="Arquivo", menu=arquivo)
 
         vista = tk.Menu(barra, tearoff=0)
-        for rotulo, nome in (("Armação 3D", "armacao"), ("Modelo 3D", "modelo3d"), ("Cortes", "cortes"),
-                             ("Momentos", "momentos"),
-                             ("Reação do solo", "reacao"),
-                             ("Tensões no solo", "solo")):
-            vista.add_command(label=rotulo,
-                              command=lambda n=nome: self._mostrar_desenho(n))
+        for painel in (self.geotecnia, self.visualizacao):
+            for i, nome in enumerate(painel.ORDEM):
+                vista.add_command(label=painel.tab(i, "text"),
+                                  command=lambda n=nome: self._mostrar_desenho(n))
         barra.add_cascade(label="Vista", menu=vista)
 
         ferramentas = tk.Menu(barra, tearoff=0)
@@ -252,11 +247,9 @@ class AppSapataCompleto(tk.Tk):
             (("abrir", "Abrir", self._abrir_projeto),
              ("salvar", "Salvar", self._salvar_projeto),
              ("exemplo", "Exemplo", self._carregar_exemplo)),
-            (("calcular", "Dimensionar (F5)", self._calcular),)))
-        self.estado = BarraDeEstado(self.faixa, self._verificar_valores,
-                                    self.v_automatico)
+            (("calcular", "Processar (F5)", self._calcular),)))
+        self.estado = BarraDeEstado(self.faixa, self._verificar_valores)
         self.estado.pack(side="left", fill="y")
-        self.v_automatico.trace_add("write", lambda *_: self._agendar())
         self.faixa.pack(side="top", fill="x")
         tk.Frame(self, bg=tema.BORDA_CARTAO, height=1).pack(side="top", fill="x")
 
@@ -275,22 +268,26 @@ class AppSapataCompleto(tk.Tk):
     # ------------------------------------------------------------------ corpo
     def _montar_corpo(self) -> None:
         """Um módulo por tela, na ordem de trabalho: 1 a 4 são o formulário;
-        depois resultados, desenhos e memorial. Critérios fica por último."""
+        depois resultados, geotecnia, desenhos e memorial. Critérios fica por
+        último."""
         self.formulario = PainelEntrada(self)
         self.resultado = PainelResultado(self.formulario)
         self.formulario.insert(4, self.resultado, text="5. Resultados")
-        self.visualizacao = PainelVisualizacao(self.formulario)
-        self.formulario.insert(5, self.visualizacao, text="6. Desenhos")
+        planos = Planos(self.formulario)
+        self.geotecnia = PainelGeotecnia(self.formulario, planos)
+        self.formulario.insert(5, self.geotecnia, text="6. Geotecnia")
+        self.visualizacao = PainelVisualizacao(self.formulario, planos)
+        self.formulario.insert(6, self.visualizacao, text="7. Desenhos")
         self.memorial = PainelMemorial(self.formulario)
-        self.formulario.insert(6, self.memorial, text="7. Memorial")
-        mensagem = ("Preencha as etapas 1 a 4 e clique em Dimensionar sapata "
-                    "(F5).")
+        self.formulario.insert(7, self.memorial, text="8. Memorial")
+        mensagem = "Preencha as etapas 1 a 4 e clique em Processar (F5)."
         self.resultado.limpar(mensagem)
         self.memorial.limpar(mensagem)
         self.formulario.ao_alterar(self._ao_alterar_entrada)
         self.cabecalho = Cabecalho(self, self._enviar_etapa)
-        self._cadernos = {4: self.resultado.abas, 5: self.visualizacao,
-                          6: self.memorial.abas, 7: self.formulario.criterios.abas}
+        self._cadernos = {4: self.resultado.abas, 5: self.geotecnia,
+                          6: self.visualizacao, 7: self.memorial.abas,
+                          8: self.formulario.criterios.abas}
         self.memorial.ao_mudar_envio = self._mostrar_envio
         self.memorial.ao_exportar = self._exportar_memorial
         self.memorial.ao_exportar_excel = self._exportar_excel
@@ -322,7 +319,7 @@ class AppSapataCompleto(tk.Tk):
         if not var.get():
             msg = f"{etapa}: retirado do memorial."
         elif self._resultado is None:
-            msg = f"{etapa}: entra no memorial quando a sapata for dimensionada."
+            msg = f"{etapa}: entra no memorial quando a sapata for processada."
         else:
             msg = (f"{etapa}: enviado. O quadro acompanha os dados a cada "
                    "atualização.")
@@ -335,39 +332,22 @@ class AppSapataCompleto(tk.Tk):
             self._desatualizado = True
             self.lateral.definir_situacao("alerta", "Desatualizado",
                                           "Os dados mudaram: F5")
-            self.estado.situacao("alerta", "Desatualizado: os dados mudaram")
-            self._agendar()
+            self.estado.situacao("alerta", "Os dados mudaram: clique em Processar")
 
-    def _agendar(self) -> None:
-        """Recalcula quando a digitação para. O primeiro cálculo de um projeto
-        continua sendo pedido por quem projeta."""
-        self._cancelar_espera()
-        if self._desatualizado and self.v_automatico.get():
-            self._espera = self.after(ESPERA_MS, self._atualizar_sozinho)
-
-    def _cancelar_espera(self) -> None:
-        if self._espera is not None:
-            self.after_cancel(self._espera)
-            self._espera = None
-
-    def _atualizar_sozinho(self) -> bool:
-        """Refaz o cálculo sem trocar de tela e sem caixas de mensagem."""
-        self._cancelar_espera()
+    def _refazer(self) -> tuple[Sapata, list, ResultadoSapata] | None:
+        """O cálculo com os dados de agora, sem trocar o que está na tela. O
+        motivo de não dar certo vai para a barra."""
         try:
             sapata, casos = self._ler_sapata()
-            resultado = self._dimensionar(sapata)
-        except Exception as erro:   # noqa: BLE001 — o motivo vai para a barra
+            return sapata, casos, self._dimensionar(sapata)
+        except Exception as erro:   # noqa: BLE001
             self.estado.situacao("erro", "Desatualizado: "
                                  + plano(str(erro)).split("\n")[0][:70])
-            return False
-        self._aplicar(sapata, casos, resultado)
-        return True
+            return None
 
-    def _valores(self) -> dict[str, str]:
+    @staticmethod
+    def _valores(res: ResultadoSapata) -> dict[str, str]:
         """Os valores principais do resultado, como aparecem na tela."""
-        res = self._resultado
-        if res is None:
-            return {}
         valores = {"Situação": "aprovada" if conferencia.aprovado(res)
                    else "reprovada",
                    "Dimensões": f"{res.a:.2f} × {res.b:.2f} × {res.h:.2f} m"}
@@ -379,33 +359,45 @@ class AppSapataCompleto(tk.Tk):
         return valores
 
     def _verificar_valores(self) -> None:
-        """Refaz o cálculo com os dados de agora e diz o que mudou."""
+        """Confere os resultados da tela com os dados de agora e diz o que
+        mudaria. Só o botão Processar troca os resultados."""
         if self._resultado is None:
-            self._calcular()
+            messagebox.showinfo("Verificar valores", (
+                "Ainda não há resultado para conferir. Clique em Processar (F5)."))
             return
-        antes, velho = self._valores(), self._desatualizado
-        if not self._atualizar_sozinho():
+        novo = self._refazer()
+        if novo is None:
             messagebox.showwarning("Verificar valores", (
                 "Os resultados da tela são de dados anteriores e não puderam ser "
                 f"refeitos.\n\n{self.estado.texto}"))
             return
-        depois = self._valores()
+        antes, depois = self._valores(self._resultado), self._valores(novo[2])
         mudou = [f"  • {k}: {plano(antes.get(k, '—'))}  →  {plano(v)}"
                  for k, v in depois.items() if antes.get(k) != v]
         if mudou:
-            texto = ("Os valores estavam desatualizados e foram refeitos:\n\n"
-                     + "\n".join(mudou))
-        elif velho:
-            texto = ("Os dados tinham mudado. O cálculo foi refeito e os valores "
-                     "principais continuaram iguais.")
+            texto = ("Os valores da tela estão desatualizados. Com os dados de "
+                     "agora:\n\n" + "\n".join(mudou)
+                     + "\n\nClique em Processar (F5) para atualizar.")
+        elif self._desatualizado:
+            texto = ("Os dados mudaram, mas os valores principais continuam iguais. "
+                     "Clique em Processar (F5) para atualizar.")
         else:
-            texto = ("Tudo em dia: o cálculo foi refeito com os dados das etapas "
-                     "e deu os mesmos valores que estavam na tela.")
+            texto = ("Tudo em dia: a conta refeita com os dados das etapas dá os "
+                     "mesmos valores que estão na tela.")
         messagebox.showinfo("Verificar valores", texto)
 
     def _pode_exportar(self) -> bool:
         """Nunca exporta resultado de dados que já mudaram."""
-        if not self._desatualizado or self._atualizar_sozinho():
+        if not self._desatualizado:
+            return True
+        if not messagebox.askyesno(
+                "Resultado desatualizado",
+                "Os dados mudaram depois do último cálculo. Processar agora e "
+                "exportar?"):
+            return False
+        novo = self._refazer()
+        if novo is not None:
+            self._aplicar(*novo)
             return True
         messagebox.showerror(
             "Resultado desatualizado",
@@ -414,8 +406,10 @@ class AppSapataCompleto(tk.Tk):
         return False
 
     def _mostrar_desenho(self, nome: str) -> None:
-        self.formulario.select(self.visualizacao)
-        self.visualizacao.select(self.visualizacao.ORDEM.index(nome))
+        painel = (self.geotecnia if nome in self.geotecnia.ORDEM
+                  else self.visualizacao)
+        self.formulario.select(painel)
+        painel.select(painel.ORDEM.index(nome))
 
     def _carregar_exemplo(self) -> None:
         if self._entrada_editada and not messagebox.askyesno(
@@ -432,7 +426,7 @@ class AppSapataCompleto(tk.Tk):
         self.formulario.solo_expansivo.set(False)
         self.formulario.solo_colapsivel.set(False)
         self._invalidar_resultado(
-            "Exemplo carregado — clique em Dimensionar sapata (F5).")
+            "Exemplo carregado — clique em Processar (F5).")
         self._entrada_editada = False
 
     # -------------------------------------------------- pilarete de concreto
@@ -457,7 +451,7 @@ class AppSapataCompleto(tk.Tk):
         barra = ttk.Frame(self, style="Painel.TFrame")
         barra.pack(side="bottom", fill="x")
         self.status_esquerda = ttk.Label(
-            barra, text="Preencha os dados e calcule (F5).",
+            barra, text="Preencha os dados e clique em Processar (F5).",
             style="Rodape.TLabel")
         self.status_esquerda.pack(side="left", padx=10, pady=4)
         self.status_direita = ttk.Label(barra, text="", style="Rodape.TLabel")
@@ -476,7 +470,7 @@ class AppSapataCompleto(tk.Tk):
                       opcoes=self.formulario.ler_opcoes()), casos
 
     def _calcular(self) -> None:
-        self._cancelar_espera()
+        """O botão Processar: é ele, e só ele, que troca os resultados."""
         try:
             sapata, casos = self._ler_sapata()
         except ValueError as erro:
@@ -520,6 +514,7 @@ class AppSapataCompleto(tk.Tk):
         if not resultado.modo_verificacao:
             self.formulario.registrar_resultado_automatico(resultado)
 
+        self.geotecnia.atualizar(sapata, resultado, self._modelo)
         self.visualizacao.atualizar(sapata, resultado, self._modelo)
         self.resultado.atualizar(resultado)
         self.memorial.atualizar(sapata, resultado, self._modelo, casos,
@@ -640,7 +635,7 @@ class AppSapataCompleto(tk.Tk):
                 "Critérios):\n" + "\n".join(f"  • {plano(a)}" for a in alterados))
 
         self._invalidar_resultado(
-            "Projeto carregado — calcule (F5) para atualizar o resultado.")
+            "Projeto carregado — clique em Processar (F5) para atualizar o resultado.")
         for modulo, var in self.memorial.enviados.items():
             var.set(modulo in dados["memorial"])
         self.memorial.repor_opcoes(dados["documento"])
@@ -676,10 +671,10 @@ class AppSapataCompleto(tk.Tk):
         self._proveniencia_sigma_adm = None
         self._casos = []
         self._desatualizado = False
-        self._cancelar_espera()
         self.estado.situacao("neutro", "Ainda não calculado")
         self.resultado.limpar(mensagem)
         self.memorial.limpar(mensagem)
+        self.geotecnia.limpar(mensagem)
         self.visualizacao.limpar(mensagem)
         self.status_esquerda.configure(text=mensagem)
         self.status_direita.configure(text="")
@@ -867,7 +862,7 @@ class AppSapataCompleto(tk.Tk):
                 "— confira/repreencha se o projeto tem ação horizontal).")
 
         self._invalidar_resultado(
-            "Excel importado — calcule (F5) para atualizar o resultado.")
+            "Excel importado — clique em Processar (F5) para atualizar o resultado.")
         messagebox.showinfo(
             "Excel importado",
             f"Pilar e {len(casos)} caso(s) de carga importados de:\n"

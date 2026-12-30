@@ -1,7 +1,7 @@
 """
 solo_em_blocos.py
 -----------------
-O que o desenho "Blocos em 3D" da página "Tensões no solo" mostra e em que ordem, igual na versão de mesa e
+O que a página "Solo em blocos" mostra e em que ordem, igual na versão de mesa e
 na do navegador. Não calcula: as tensões, o afundamento, a ampliação e os quadros
 da animação vêm de `calc_core.sapata_isolada.solo_blocos`.
 
@@ -26,12 +26,9 @@ from calc_core.sapata_isolada.solo_blocos import (
 from .cena_blocos import CenaBlocos, Cotas, Quadro3D
 from .texto_numeros import combinacao, decimais, n, u
 
-TITULO = "Tensões no solo"
+TITULO = "Solo em blocos"
 TEXTOS = {
-    "desenho_blocos": "Blocos em 3D",
-    "desenho_perfil": "Perfil em corte",
-    "abre_tabela": "Tabela por camada",
-    "abre_sobre": "Sobre o cálculo",
+    "abre_gaveta": "Tabela e explicação",
     "linha_fixa": "Informativo: não verifica a camada. Boussinesq, não normativo, "
                   "em solo homogêneo.",
     "deformacao_curta": "Deformação ampliada {F} vezes, só desenho.",
@@ -375,14 +372,17 @@ class SoloEmBlocos:
         return NOME_ENVOLTORIA if qual == ENVOLTORIA else self.nomes[qual]
 
     def linha(self, qual: Mostrado, e: Escolhas) -> str:
-        """O que o espalhamento desenhado significa, em números."""
+        """O que o espalhamento desenhado significa, em números; sem ele, como
+        ler um bloco."""
         qual = _parada(qual)
         if self.sem_malha or isinstance(qual, Instante):
             return ""
         modo = self._espalhado(qual, e)
         if not modo:
             pede = e.animar == "espalhamento" and self.motivo_de_nao_descer(qual)
-            return pede if pede and self.fonte(qual) is not None else ""
+            if self.fonte(qual) is None:
+                return ""
+            return pede or TOQUE
         i, a = qual.qual if isinstance(qual, Descida) else qual, self.analise
         motivo = a.motivo_sem_espalhamento(i)
         if modo == "bulbo":
@@ -496,9 +496,7 @@ class SoloEmBlocos:
         fonte = None if self.sem_malha else self.fonte(qual)
         if fonte is None:
             return ""
-        if bloco is None:
-            return TOQUE
-        if not self.numeros_a_vista(qual):
+        if bloco is None or not self.numeros_a_vista(qual):
             return ""
         b = self.analise.bloco(fonte, *bloco)
         partes = [b["camada"]] + [

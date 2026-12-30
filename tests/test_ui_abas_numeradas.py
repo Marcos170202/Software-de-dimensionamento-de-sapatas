@@ -38,10 +38,11 @@ def _visiveis(app) -> list[int]:
 def test_abas_na_ordem_de_trabalho(app):
     titulos = [app.formulario.tab(i, "text") for i in app.formulario.tabs()]
     assert titulos == ["1. Geometria", "2. Cargas", "3. Solo", "4. Armaduras",
-                       "5. Resultados", "6. Desenhos", "7. Memorial", "Critérios"]
+                       "5. Resultados", "6. Geotecnia", "7. Desenhos",
+                       "8. Memorial", "Critérios"]
 
 
-@pytest.mark.parametrize("etapa", range(8))
+@pytest.mark.parametrize("etapa", range(9))
 def test_calcular_nao_troca_de_tela(app, etapa):
     app.formulario.select(etapa)
     app._carregar_exemplo()
@@ -92,12 +93,11 @@ def _lugares(app) -> dict[str, tuple[int, int]]:
     return lugares
 
 
-@pytest.mark.parametrize("tela", range(4, 7))
+@pytest.mark.parametrize("tela", range(4, 8))
 @pytest.mark.parametrize("tamanho", ["1240x700", "1360x860"])
 def test_nada_muda_de_lugar_quando_os_dados_mudam(app, tela, tamanho):
     """Aviso, veredito, alertas: tudo aparece sem empurrar o que está na tela."""
     app.geometry(tamanho)
-    app.v_automatico.set(False)
     app._carregar_exemplo()
     app._calcular()
     app.formulario.select(tela)
@@ -106,10 +106,10 @@ def test_nada_muda_de_lugar_quando_os_dados_mudam(app, tela, tamanho):
     assert len(antes) > 10
     app.formulario.v_G["N"].set("900")
     app.update()
-    assert "Desatualizado" in app.estado.texto
+    assert "Os dados mudaram" in app.estado.texto
     assert _lugares(app) == antes
     app.formulario.v_sigma_adm.set("1.e")
-    assert not app._atualizar_sozinho()
+    assert app._refazer() is None
     app.update()
     assert _lugares(app) == antes
     app.formulario.v_sigma_adm.set("300")
@@ -209,10 +209,8 @@ def test_desenhos_2d_nao_perdem_a_parte_de_baixo(app):
     app._carregar_exemplo()
     app._calcular()
     v = app.visualizacao
-    v.aba_solo.v_desenho.set("perfil")
-    v.aba_solo.trocar()
-    for pintor in (v.aba_momentos.mapa2d, v.aba_reacao.painel,
-                   v.aba_perfil.painel):
+    g = app.geotecnia
+    for pintor in (v.aba_momentos.mapa2d, g.aba_winkler.painel, g.aba_perfil.painel):
         canvas = pintor.canvas
         _mostrar_abas_ate(canvas)
         app.update()
@@ -287,7 +285,7 @@ def test_nenhum_texto_cortado_em_nenhuma_etapa(app, tamanho):
     app.update()
     app._carregar_exemplo()
     app._calcular()
-    for i in range(8):
+    for i in range(9):
         app.formulario.select(i)
         app.update()
         assert _cortados(app) == [], app.formulario.tab(i, "text")
@@ -346,7 +344,7 @@ def test_situacao_na_barra_lateral_segue_o_calculo(app):
 def test_aviso_de_escopo_visivel_em_todas_as_etapas(app):
     for tamanho in ("1240x700", "1360x860"):
         app.geometry(tamanho)
-        for i in range(8):
+        for i in range(9):
             app.formulario.select(i)
             app.update()
             assert app._banner.winfo_viewable()
@@ -359,7 +357,7 @@ def test_cabecalho_mostra_as_paginas_do_modulo_no_mesmo_lugar(app):
     app._calcular()
     c = app.cabecalho
     alturas, inicios = set(), set()
-    for i in range(8):
+    for i in range(9):
         app.formulario.select(i)
         app.update()
         alturas.add((c.winfo_rooty(), c.winfo_height()))
@@ -405,12 +403,13 @@ def test_botoes_da_faixa_acionam_cada_funcao(app):
     botoes["exemplo"].invoke()
     botoes["calcular"].invoke()
     assert app._resultado is not None
-    for i, nome in enumerate(app.visualizacao.ORDEM):
-        app.formulario.select(0)
-        app._mostrar_desenho(nome)
-        app.update()
-        assert app.visualizacao.index("current") == i
-        assert app.formulario.index("current") == 5
+    for modulo, painel in ((5, app.geotecnia), (6, app.visualizacao)):
+        for i, nome in enumerate(painel.ORDEM):
+            app.formulario.select(0)
+            app._mostrar_desenho(nome)
+            app.update()
+            assert painel.index("current") == i
+            assert app.formulario.index("current") == modulo
     with mock.patch.object(app.formulario, "_abrir_calculadora_sigma_adm") as spt:
         app._abrir_sigma_adm()
     spt.assert_called_once()
