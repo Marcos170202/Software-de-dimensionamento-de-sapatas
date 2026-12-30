@@ -2291,3 +2291,17 @@ recalcular. S5, BAIXA: lacunas de teste.
 Barras em 3D: desenho conferido em 1.420 vistas e cerca de 263 mil cruzamentos,
 medidas e posição inalteradas, nota 4,6; **portão não vencido pelo E5 (3,5)**: 6
 de 19 mutantes detectados e `pintor.js` sem teste.
+
+## Adendo — GATE 2, ruleset v23 (caacce63), ciclo 2 (a6), 2026-12-30
+
+Tela "Tensões no solo" (REQ-UI-BLOCOS-01 a 06): **APROVADA, 4,8** (E1 4,9; E2
+5,0; E3 4,8; E4 4,5; E5 4,6). Barras em 3D: **APROVADAS, 4,8** (E1 5,0; E2 5,0;
+E3 4,7; E4 4,0; E5 4,5). O núcleo não mudou e mantém 4,9. S1 a S5, B1 e N1
+fechados. Ordem de pintura sem erro em 1.170 vistas novas; `pintor.js` igual a
+`formas`. Mutantes detectados: 36 de 38 na tela e 23 de 27 nas barras. A
+aprovação não muda o status PENDENTE_HUMANO dos itens em conferência.
+
+**Depois deste ciclo, sem nova nota do a6.** O título da web volta ao nome da
+combinação quando o desenho falha, com teste no node; testes da caixa
+"Deformação" e do andamento na versão de mesa. Abertos, BAIXA: três detalhes de
+aparência das barras sem teste.

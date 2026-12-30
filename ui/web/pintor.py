@@ -13,6 +13,7 @@ from tkinter.font import Font
 from typing import Any
 
 from calc_core.sapata_isolada.pintura import PoolCanvas
+from ui.completo.barras3d import Tubo
 from ui.completo.indices import partes
 
 _NUMERO = re.compile(r"(?<![\d.])(?<!Tabela )(\d+)\.(\d+)(?![\d.])")
@@ -98,6 +99,9 @@ class PoolWeb(PoolCanvas):
             cor = self._traduzir("line", {"fill": cor})["fill"]
             self._formas.append(["l", list(pontos), cor, largura,
                                  list(tracejado or ()), 0])
+
+    def tubo(self, t: Tubo) -> None:
+        self._formas.append(["b", *t])
 
     def texto(self, x: float, y: float, texto_: str, cor: str, fonte: Any,
               ancora: str = "center", angulo: float = 0.0) -> None:

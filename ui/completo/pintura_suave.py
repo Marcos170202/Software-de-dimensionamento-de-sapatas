@@ -17,6 +17,8 @@ from itertools import pairwise
 
 from calc_core.sapata_isolada.pintura import PoolCanvas
 
+from .barras3d import Tubo, formas
+
 try:
     from PIL import Image, ImageDraw
 except ImportError:             # sem Pillow: o desenho sai como antes
@@ -38,6 +40,14 @@ class PoolSimples(PoolCanvas):
             super().poligono(pontos, preenchimento, contorno, largura)
         elif contorno:
             self.polilinha([*pontos, *pontos[:2]], contorno, largura)
+
+    def tubo(self, t: Tubo) -> None:
+        c = self.canvas
+        for f in formas(t, c.winfo_width(), c.winfo_height()):
+            if f[0] == "p":
+                super().poligono(f[1], f[2])
+            else:
+                self.polilinha(*f[1:])
 
 
 class PoolSuave(PoolCanvas):
@@ -69,6 +79,9 @@ class PoolSuave(PoolCanvas):
             cor = self._traduzir("line", {"fill": cor})["fill"]
             self._formas.append(("l", list(pontos), cor, largura, tracejado))
 
+    def tubo(self, t: Tubo) -> None:
+        self._formas.append(("b", t))
+
     def finalizar(self) -> None:
         super().finalizar()
         # Enquanto se gira, qualidade menor; parou, a imagem fina.
@@ -91,12 +104,22 @@ class PoolSuave(PoolCanvas):
         self._item = self._foto = None
 
     # -------------------------------------------------------------- imagem
+    def _abertas(self, largura: int, altura: int, leve: bool):
+        """As formas, com cada tubo aberto nas faixas e nervuras dele."""
+        for forma in self._formas:
+            if forma[0] != "b":
+                yield forma
+                continue
+            for tipo, pontos, cor, *larg in formas(forma[1], largura, altura, leve):
+                yield (tipo, pontos, cor, "", 1, 1.0) if tipo == "p" else (
+                    tipo, pontos, cor, larg[0], None)
+
     def imagem(self, largura: int, altura: int, s: int):
         """As formas do quadro numa imagem do Pillow."""
         im = Image.new("RGB", (largura * s, altura * s),
                        _rgb(str(self.canvas.cget("background"))))
         d = ImageDraw.Draw(im, "RGBA")
-        for forma in self._formas:
+        for forma in self._abertas(largura, altura, s < FINO):
             pts = [(x * s, y * s) for x, y in zip(forma[1][::2], forma[1][1::2],
                                                   strict=False)]
             if forma[0] == "p":

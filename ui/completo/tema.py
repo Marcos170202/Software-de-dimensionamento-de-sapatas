@@ -99,6 +99,9 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
                      bordercolor=DESTAQUE, padding=(10, 5), font=FONTE_SECAO)
     style.map("Acento.TButton", background=[("active", PETROLEO_ESCURO)])
 
+    style.configure("Horizontal.TProgressbar", troughcolor=BORDA_CARTAO,
+                    background=DESTAQUE, bordercolor=FUNDO_PAINEL,
+                    lightcolor=DESTAQUE, darkcolor=DESTAQUE, thickness=6)
     style.configure("Horizontal.TScale", troughcolor=BORDA_CARTAO,
                     background=OURO, bordercolor=OURO_ESCURO, sliderthickness=14,
                     lightcolor=OURO, darkcolor=OURO, gripcount=0)

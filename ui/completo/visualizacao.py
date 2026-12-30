@@ -10,6 +10,7 @@ liga os botões aos métodos que eles já expõem. Nada é calculado aqui.
 from __future__ import annotations
 
 import tkinter as tk
+from collections.abc import Callable
 from tkinter import ttk
 
 from calc_core.sapata_isolada.geotecnia import FONTE_2V1H, FONTE_BOUSSINESQ
@@ -39,6 +40,7 @@ from .papel import fundo_branco
 from .peca import CORES_ARMADURA, Peca
 from .pintura_suave import suavizar, suavizar_canvas
 from .simbolos import com_simbolos, rotular
+from .solo_em_blocos import TEXTOS as TEXTOS_BLOCOS
 from .solo_em_blocos import TITULO as TITULO_BLOCOS
 
 
@@ -347,12 +349,17 @@ class AbaReacaoSolo(_PaginaDuasVistas):
 
 
 class AbaPerfilGeologico(Pagina):
-    """Perfil do solo: camadas, sapata e bulbo de tensões."""
+    """Desenho "Perfil em corte": camadas, sapata e bulbo de tensões."""
 
-    def __init__(self, master: tk.Misc) -> None:
+    def __init__(self, master: tk.Misc,
+                 antes: Callable[[Pagina], None] = lambda _p: None) -> None:
         super().__init__(master)
+        ttk.Label(self.area, text=TEXTOS_BLOCOS["perfil_em_corte"],
+                  style="PainelFraco.TLabel", font=tema.FONTE_PEQUENA).pack(
+            side="bottom", anchor="w", padx=12, pady=(2, 8))
         self.painel = PerfilCortes(suavizar_canvas(
             _canvas_rolavel(self.area, ALTURA_PERFIL)))
+        antes(self)
         self.v_direcao = tk.StringVar(self, "X")
         self.escolha("Corte na direção", self.v_direcao, (("X", "X"), ("Y", "Y")),
                      lambda: self.painel.definir_direcao(self.v_direcao.get()))
@@ -383,11 +390,37 @@ class AbaPerfilGeologico(Pagina):
         self.painel.definir_modelo(modelo)
 
 
+class AbaTensoesNoSolo(ttk.Frame):
+    """Os dois desenhos das tensões no solo, um por vez e cada um com as suas
+    opções; a escolha entre eles é a primeira dos dois."""
+
+    def __init__(self, master: tk.Misc, planos: Planos) -> None:
+        super().__init__(master, style="Painel.TFrame")
+        self.rowconfigure(0, weight=1)
+        self.columnconfigure(0, weight=1)
+        self.v_desenho = tk.StringVar(self, "blocos")
+        self.blocos = PaginaBlocos(self, planos, self._escolha)
+        self.perfil = AbaPerfilGeologico(self, self._escolha)
+        self.trocar()
+
+    def _escolha(self, pagina: Pagina) -> None:
+        pagina.escolha("Desenho", self.v_desenho, (
+            (TEXTOS_BLOCOS["desenho_blocos"], "blocos"),
+            (TEXTOS_BLOCOS["desenho_perfil"], "perfil")), self.trocar,
+            em_linha=True)
+
+    def trocar(self) -> None:
+        for nome, pagina in (("blocos", self.blocos), ("perfil", self.perfil)):
+            if nome == self.v_desenho.get():
+                pagina.grid(row=0, column=0, sticky="nsew")
+            else:
+                pagina.grid_remove()
+
+
 class PainelVisualizacao(ttk.Notebook):
     """Módulo Desenhos: uma página por desenho."""
 
-    ORDEM = ("armacao", "modelo3d", "cortes", "momentos", "reacao", "perfil",
-             "blocos")
+    ORDEM = ("armacao", "modelo3d", "cortes", "momentos", "reacao", "solo")
 
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master, width=650, style="Principal.TNotebook")
@@ -397,15 +430,14 @@ class PainelVisualizacao(ttk.Notebook):
         self.aba_cortes = PainelCortes(self, self.planos)
         self.aba_momentos = AbaMomentos(self)
         self.aba_reacao = AbaReacaoSolo(self)
-        self.aba_perfil = AbaPerfilGeologico(self)
-        self.aba_blocos = PaginaBlocos(self, self.planos)
+        self.aba_solo = AbaTensoesNoSolo(self, self.planos)
+        self.aba_blocos, self.aba_perfil = self.aba_solo.blocos, self.aba_solo.perfil
         for pagina, titulo in ((self.aba_armacao, "Armação 3D"),
                                (self.aba_3d, "Modelo 3D"),
                                (self.aba_cortes, "Cortes"),
                                (self.aba_momentos, "Momentos"),
                                (self.aba_reacao, "Reação do solo"),
-                               (self.aba_perfil, "Perfil do solo"),
-                               (self.aba_blocos, TITULO_BLOCOS)):
+                               (self.aba_solo, TITULO_BLOCOS)):
             self.add(pagina, text=titulo)
         self._coberturas: list[tk.Label] = []
 

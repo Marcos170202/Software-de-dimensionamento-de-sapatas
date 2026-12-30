@@ -17,7 +17,8 @@ from tkinter import font as tkfont
 
 from calc_core.sapata_isolada.visual3d import Visualizador3D
 
-from . import tema
+from . import barras3d, tema
+from .barras3d import LUZ
 from .peca import (
     COR_CONCRETO,
     COR_CONTORNO,
@@ -36,24 +37,16 @@ from .peca import (
 )
 from .pintura_suave import pool_de
 
-LUZ = (-0.45, -0.62, 0.64)
 FONTE_COTA = ("Segoe UI Semibold", 9)
 PITCH_PLANTA = 1.4
-LUZ_TELA = (-0.45, -0.89)
-# (largura e deslocamento em fração da bitola, cor misturada, quanto dela)
-FAIXAS_BARRA = ((None, 0.0, "#10191A", 0.62), (1.0, 0.0, "#10191A", 0.28),
-                (0.74, 0.11, "#10191A", 0.0), (0.42, 0.19, "#ffffff", 0.30),
-                (0.15, 0.25, "#ffffff", 0.74))
 ISO = (-0.72, 0.50)
 AFASTAMENTO = 0.12       # das cotas ao bloco, em fração do lado maior
-PASSO_BARRA = 0.14      # comprimento de cada trecho, para ordenar por distância
 
 
 class Cena3D(Visualizador3D):
     def __init__(self, canvas) -> None:
         self.peca: Peca | None = None
         self.corte = [0.0, 0.0]     # x do plano do corte Y, y do plano do corte X
-        self._em_ponta: list[Barra] = []
         self.vista_de_corte = ""    # "X" ou "Y": tira toda a metade da frente
         self._medidor_cota = tkfont.Font(root=canvas, font=FONTE_COTA)
         super().__init__(canvas)
@@ -110,7 +103,13 @@ class Cena3D(Visualizador3D):
         return (p.a / 2 + folga, p.b / 2 + folga,
                 p.z_base - 0.30 * min(p.a, p.b))
 
-    _lados = 190        # largura reservada para os textos dos dois lados
+    @property
+    def _margens(self) -> tuple[float, float]:
+        """Largura reservada para os textos, à esquerda e à direita."""
+        return self._lados / 2, self._lados / 2
+
+    _lados = 190
+    _focal = 3.2        # quanto menor, mais a peça diminui com a distância
 
     def _cantos(self) -> list[Ponto]:
         """Pontos que têm de caber na tela."""
@@ -132,24 +131,26 @@ class Cena3D(Visualizador3D):
         if not self.peca:
             return
         largura, altura = self._dim()
-        self.focal = min(largura, altura) * 3.2
+        de_frente = self.pitch == 0.0 or self.pitch > PITCH_PLANTA
+        self.focal = min(largura, altura) * (6.0 if de_frente else self._focal)
         cantos = self._cantos()
         zs = [p[2] for p in cantos]
         self.alvo = [0.0, 0.0, (min(zs) + max(zs)) / 2]
         self.dist = 6.0 * max(max(map(abs, p)) for p in cantos)
         util = max(altura - 44, 60)
         cy, sy, cp, _ = self._eixos()
+        esq, dir_ = self._margens
         for _ in range(6):
             pr = [self.projetar(c) for c in cantos]
             xs, ys = [p[0] for p in pr], [p[1] for p in pr]
             k = self.dist / self.focal
-            dx = ((min(xs) + max(xs)) - largura) / 2 * k
+            dx = ((min(xs) + max(xs)) - largura - esq + dir_) / 2 * k
             dy = (altura - (min(ys) + max(ys))) / 2 * k
             self.alvo[0] += dx * cy
             self.alvo[1] -= dx * sy
             if cp > 0.3:
                 self.alvo[2] += dy / cp
-            self.dist *= max((max(xs) - min(xs)) / max(largura - self._lados, 60),
+            self.dist *= max((max(xs) - min(xs)) / max(largura - esq - dir_, 60),
                              (max(ys) - min(ys)) / util)
         self._justo = self.dist, list(self.alvo)
 
@@ -316,47 +317,8 @@ class Cena3D(Visualizador3D):
 
     # --------------------------------------------------------------- barras
     def _barras(self, regiao) -> None:
-        trechos = []
-        planta = self.pitch > PITCH_PLANTA
-        for barra in self.peca.barras:
-            if planta and barra.grupo == "arranque":
-                self._em_ponta.append(barra)
-                continue
-            for linha in _dentro(barra, regiao):
-                passo = PASSO_BARRA if barra.grupo != "arranque" else 0.6
-                for t in _fatiar(linha, passo):
-                    pr = [self.projetar(p) for p in t]
-                    trechos.append((sum(p[2] for p in pr) / len(pr), pr, barra))
-        self._pintar_barras(trechos)
-        for barra in self._em_ponta:        # de topo, um círculo
-            x, y, d = self.projetar(barra.pontos[-1])
-            r = max(4.0, barra.phi * self.focal / d / 2)
-            self.pool.poligono(
-                [v for k in range(12) for v in (
-                    x + r * math.cos(k * math.pi / 6),
-                    y + r * math.sin(k * math.pi / 6))],
-                CORES_ARMADURA[barra.grupo], "#3B2C08")
-        self._em_ponta.clear()
-
-    def _pintar_barras(self, trechos) -> None:
-        """Do fundo para a frente, cada barra com sombra e brilho de cilindro:
-        faixas cada vez mais claras e estreitas, puxadas para o lado da luz."""
-        linha = self.pool.polilinha
-        for d, pr, barra in sorted(trechos, key=lambda t: -t[0]):
-            cor = CORES_ARMADURA[barra.grupo]
-            w = max(3.0, barra.phi * self.focal / max(d, 0.1))
-            pontos = [v for p in pr for v in p[:2]]
-            dx, dy = pontos[-2] - pontos[0], pontos[-1] - pontos[1]
-            m = math.hypot(dx, dy) or 1.0
-            nx, ny = -dy / m, dx / m
-            if nx * LUZ_TELA[0] + ny * LUZ_TELA[1] < 0:
-                nx, ny = -nx, -ny
-            for parte, puxa, outra, tom in FAIXAS_BARRA:
-                k = w * puxa
-                linha([v + k * (ny if i % 2 else nx) for i, v in enumerate(pontos)]
-                      if puxa else pontos,
-                      misturar(cor, outra, tom),
-                      w + 1.3 if parte is None else max(w * parte, 0.7))
+        barras3d.Pintor(self).pintar(
+            (b, linha) for b in self.peca.barras for linha in _dentro(b, regiao))
 
     # ---------------------------------------------------------------- cotas
     def _cotas_limpas(self, sx: int, sy: int) -> None:
@@ -432,29 +394,6 @@ def _dentro(barra: Barra, regiao) -> list[list[Ponto]]:
     return linhas
 
 
-def _fatiar(linha: list[Ponto], tamanho: float) -> list[list[Ponto]]:
-    """Divide a linha em trechos curtos sem separar as dobras."""
-    saida, atual = [], [linha[0]]
-    andado = 0.0
-    for p, q in pairwise(linha):
-        comp = sum((q[i] - p[i]) ** 2 for i in range(3)) ** 0.5
-        pos = 0.0
-        while comp - pos > 1e-9:
-            passo = min(tamanho - andado, comp - pos)
-            pos += passo
-            andado += passo
-            atual.append(tuple(p[i] + (q[i] - p[i]) * pos / comp
-                               for i in range(3)))
-            if andado >= tamanho - 1e-9 and comp - pos > 0.03:
-                saida.append(atual)
-                atual, andado = [atual[-1]], 0.0
-            elif andado >= tamanho - 1e-9:
-                andado = 0.0
-    if len(atual) > 1:
-        saida.append(atual)
-    return saida
-
-
 ALTURA_PILAR = 0.45         # do pilar mostrado na cena da armação, em metros
 CORPO, MIUDO = ("Segoe UI Semibold", 10), ("Segoe UI", 9)
 
@@ -465,13 +404,33 @@ def detalhe_do_arranque(p: Peca) -> str:
             + (f", pé de {pe * 100:g} cm" if pe else ", sem pé"))
 
 
+def _se_tocam(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _na_face(caixa, face) -> bool:
+    """Se a caixa (x0, y0, x1, y1) encosta no polígono convexo."""
+    x0, y0, x1, y1 = caixa
+    resto = [(*p, 0.0) for p in face]
+    for eixo, c, lado in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
+        resto = aparar(resto, eixo, c, lado)
+        if not resto:
+            return False
+    return True
+
+
 class CenaArmacao(Cena3D):
     """Só o aço, com o concreto em vidro. Cada posição tem a sua chamada e
     `separar` afasta as camadas para vê-las uma a uma."""
 
+    _focal = 1.9
+
     @property
     def _lados(self) -> int:
-        return 430 if self.opcoes["chamadas"] else 60
+        if not self.opcoes["chamadas"]:
+            return 60
+        # Em perspectiva os cantos da tela ficam livres para os textos.
+        return 430 if self.pitch in (0.0, 1.55) else 170
 
     def __init__(self, canvas) -> None:
         super().__init__(canvas)
@@ -529,18 +488,26 @@ class CenaArmacao(Cena3D):
         if self.opcoes["concreto"]:
             self._vidro(solidos, atras=True)
         barras = self._visiveis()
-        trechos = []
-        for b in barras:
-            passo = PASSO_BARRA if b.grupo != "arranque" else 0.3
-            for t in _fatiar(list(b.pontos), passo):
-                pr = [self.projetar(q) for q in t]
-                trechos.append((sum(q[2] for q in pr) / len(pr), pr, b))
-        self._pintar_barras(trechos)
+        if self.opcoes["concreto"]:
+            self._sombras(barras)
+        barras3d.Pintor(self).pintar((b, list(b.pontos)) for b in barras)
         if self.opcoes["concreto"]:
             self._vidro(solidos, atras=False)
         if self.opcoes["chamadas"]:
             self._chamadas(barras)
         self.pool.finalizar()
+
+    def _sombras(self, barras: list[Barra]) -> None:
+        """Da malha no fundo da sapata, logo abaixo de cada barra."""
+        z, cor = self.peca.z_base, misturar(COR_CONCRETO, "#5C6664", 0.38)
+        for b in barras:
+            if b.grupo == "arranque":
+                continue
+            p, q = max(pairwise(b.pontos), key=lambda t: abs(t[0][0] - t[1][0])
+                       + abs(t[0][1] - t[1][1]))
+            a, c = (self.projetar((*v[:2], z)) for v in (p, q))
+            self.pool.linha(a[0], a[1], c[0], c[1], cor,
+                            max(b.phi * self.focal / a[2], 1.5))
 
     def _vidro(self, solidos, atras: bool) -> None:
         """As faces de trás antes das barras; as da frente, por cima, quase
@@ -555,7 +522,7 @@ class CenaArmacao(Cena3D):
                 self.pool.poligono([v for q in f for v in self.projetar(q)[:2]],
                                    self._tom(COR_CONCRETO, n),
                                    "#B9C1BF" if atras else "#7F8B89", 1,
-                                   alfa=0.55 if atras else 0.13)
+                                   alfa=0.55 if atras else 0.07)
 
     # ------------------------------------------------------------- chamadas
     def _textos(self) -> dict[str, tuple[str, str]]:
@@ -574,26 +541,46 @@ class CenaArmacao(Cena3D):
         esquerda, arranques em cima."""
         largura, altura = self._dim()
         textos = self._textos()
+        ocupado: list[tuple[float, ...]] = []
+        vidro = [[self.projetar(q)[:2] for q in f]
+                 for s in (*self.peca.concreto, self.peca.pilar) for f in s.faces]
         for grupo, lado in (("X", 1), ("Y", -1), ("arranque", 1)):
             pontos = [self.projetar(q)[:2] for b in barras if b.grupo == grupo
                       for q in (b.pontos if grupo != "arranque" else b.pontos[-1:])]
+            pontos = [q for q in pontos     # de perto, só o que está na tela
+                      if 0 <= q[0] <= largura and 0 <= q[1] <= altura]
             if not pontos:
                 continue
             x, y = max(pontos, key=lambda q: lado * q[0])
             titulo, detalhe = textos[grupo]
             w = max(self._medidores[CORPO].measure(titulo),
-                    self._medidores[MIUDO].measure(detalhe))
-            # Fica junto do desenho, sem sair da tela.
+                    self._medidores[MIUDO].measure(detalhe)) + 12
+            # Junto do desenho, sem sair da tela, e o traço embaixo dos textos.
             x1 = x + lado * 34
             x1 = min(x1, largura - w - 14) if lado > 0 else max(x1, w + 14)
-            y1 = min(max(y - 20, 22), altura - 24)
+            esq, dir_ = min(x1, x1 + lado * w), max(x1, x1 + lado * w)
+            y1 = min(max(y - 6, 44), altura - 10)
+            # Sobe até sair de cima da peça e dos outros textos.
+            caixas = ((esq, t - 40, dir_, t + 2) for t in range(round(y1), 43, -8))
+            livre = next((c for c in caixas if not any(
+                _se_tocam(c, o) for o in ocupado) and not any(
+                _na_face(c, f) for f in vidro)), None)
+            if livre:
+                y1 = livre[3] - 2
             cor = CORES_ARMADURA[grupo]
-            self.pool.polilinha([x, y, x1, y1, x1 + lado * w, y1], cor, 1.2)
+            de = max(esq, min(dir_, x)) if y > y1 else x1
+            self.pool.linha(x, y, de, y1, cor, 1.2)
+            if not livre:       # sem lugar vago, o texto ganha um fundo claro
+                self.pool.poligono([esq - 4, y1 - 40, dir_ + 4, y1 - 40,
+                                    dir_ + 4, y1, esq - 4, y1],
+                                   "#ffffff", "", 1, alfa=0.84)
+            ocupado.append((esq, y1 - 40, dir_, y1 + 2))
+            self.pool.linha(esq, y1, dir_, y1, cor, 1.2)
             r = 3.2
             self.pool.poligono([v for k in range(12) for v in (
                 x + r * math.cos(k * math.pi / 6), y + r * math.sin(k * math.pi / 6))],
                 cor, "#ffffff")
             ancora = "w" if lado > 0 else "e"
-            self.pool.texto(x1, y1 - 9, titulo, misturar(cor, "#000000", 0.25),
+            self.pool.texto(x1 + 6 * lado, y1 - 28, titulo, misturar(cor, "#000000", 0.25),
                             CORPO, ancora)
-            self.pool.texto(x1, y1 + 9, detalhe, tema.TEXTO_FRACO, MIUDO, ancora)
+            self.pool.texto(x1 + 6 * lado, y1 - 10, detalhe, tema.TEXTO_FRACO, MIUDO, ancora)

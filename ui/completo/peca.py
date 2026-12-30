@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
 Ponto = tuple[float, float, float]
 Poligono = list[Ponto]
@@ -32,6 +33,7 @@ CORES_SOLO = {
 COR_AGUA = "#4E9CC9"
 
 
+@lru_cache(maxsize=8192)
 def misturar(cor: str, outra: str, parte: float) -> str:
     """`cor` com uma `parte` (0 a 1) de `outra`."""
     a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (cor, outra))

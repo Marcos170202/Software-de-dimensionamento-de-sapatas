@@ -10,12 +10,6 @@ const FONTES = {
 };
 const fonte = (letra, px) => FONTES[letra][0] + px + 'px ' + FONTES[letra][1];
 
-function misturar(cor, outra, parte) {
-  const c = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const a = c(cor), b = c(outra);
-  return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * parte))})`;
-}
-
 function caminho(g, p) {
   g.beginPath();
   g.moveTo(p[0], p[1]);
@@ -62,22 +56,52 @@ const PINTA = {
     if (cor) { g.fillStyle = cor; g.fill(); }
     if (contorno) { g.strokeStyle = contorno; g.lineWidth = larg; g.stroke(); }
   },
-  // Barra de aço: faixas de sombra e brilho, puxadas para o lado da luz.
-  b(g, [, p, w, cor], ini) {
-    const n = p.length;
-    let dx = p[n - 2] - p[0], dy = p[n - 1] - p[1];
-    const m = Math.hypot(dx, dy) || 1;
-    let nx = -dy / m, ny = dx / m;
-    if (nx * ini.luz[0] + ny * ini.luz[1] < 0) { nx = -nx; ny = -ny; }
+  // Barra de aço, igual a `formas` em ui/completo/barras3d.py: faixas de cor de
+  // um lado ao outro do tubo e, se ele é largo na tela, as nervuras.
+  b(g, [, p, raios, nor, cortes, tons, contorno, nervuras], larg, alt) {
+    const borda = (k, u, folga = 0) => {
+      const r = raios[k] * u + Math.sign(u) * folga;
+      return [p[2 * k] + nor[2 * k] * r, p[2 * k + 1] + nor[2 * k + 1] * r];
+    };
+    const quadro = (k, u, v, cor, folga) => {
+      caminho(g, [...borda(k, u, folga), ...borda(k + 1, u, folga), ...borda(k + 1, v, folga), ...borda(k, v, folga)]);
+      g.closePath();
+      g.fillStyle = cor;
+      g.fill();
+    };
+    const risco = (linhas, cor, w) => {
+      g.beginPath();
+      for (const l of linhas) { g.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) g.lineTo(l[i], l[i + 1]); }
+      g.strokeStyle = cor;
+      g.lineWidth = w;
+      g.stroke();
+    };
     g.setLineDash([]);
     g.lineCap = 'butt';
-    for (const [parte, puxa, outra, tom] of ini.faixas_barra) {
-      const k = w * puxa;
-      caminho(g, k ? p.map((v, i) => v + k * (i % 2 ? ny : nx)) : p);
-      g.strokeStyle = misturar(cor, outra, tom);
-      g.lineWidth = parte === null ? w + 1.3 : Math.max(w * parte, 0.7);
-      g.stroke();
-    }
+    tons.forEach((_, k) => quadro(k, -1, 1, contorno, 0.7));
+    tons.forEach((cores, k) => {
+      cores.forEach((cor, i) => quadro(k, cortes[i], 1, cor));
+      if (!nervuras[k]) return;
+      const [t0, dt, n, riscos, longo, escura, clara] = nervuras[k];
+      const r0 = raios[k], r1 = raios[k + 1], fino = Math.max(0.12 * (r0 + r1), 0.8);
+      const x0 = p[2 * k], y0 = p[2 * k + 1], dx = p[2 * k + 2] - x0, dy = p[2 * k + 3] - y0;
+      risco([[...borda(k, longo), ...borda(k + 1, longo)]], escura, 1.5 * fino);
+      risco([[...borda(k, longo - 0.1), ...borda(k + 1, longo - 0.1)]], clara, fino);
+      const escuras = [], claras = [];
+      for (let j = 0; j < n; j++) {
+        const t = t0 + j * dt, s = t * r0 / ((1 - t) * r1 + t * r0), x = x0 + dx * s, y = y0 + dy * s;
+        if (x < -9 || y < -9 || x > larg + 9 || y > alt + 9) continue;
+        const r = r0 + (r1 - r0) * s, f = r * r / (r0 * r1);
+        const nx = (nor[2 * k] + (nor[2 * k + 2] - nor[2 * k]) * s) * r, ny = (nor[2 * k + 1] + (nor[2 * k + 3] - nor[2 * k + 1]) * s) * r;
+        for (const l of riscos) {
+          const linha = l.flatMap(([v, a]) => [x + nx * v + dx * f * a, y + ny * v + dy * f * a]);
+          escuras.push(linha);
+          claras.push(linha.map((v, i) => v + (i % 2 ? dy : dx) * f * dt * 0.24));
+        }
+      }
+      risco(escuras, escura, 1.3 * fino);
+      risco(claras, clara, fino);
+    });
   },
   t(g, [, x, y, partes, px, estilo, cor, ax, giro]) {
     const larg = partes.map(([texto, nivel]) => { g.font = fonte(estilo, nivel ? px * 0.74 : px); return g.measureText(texto).width; });
@@ -112,9 +136,9 @@ function pontas(g, p, cor, [onde, a, b, asa]) {
   return q;
 }
 
-function pintar(tela, w, h, formas, ini) {
+function pintar(tela, w, h, formas) {
   const g = preparar(tela, w, h);
-  for (const f of formas) PINTA[f[0]](g, f, ini);
+  for (const f of formas) PINTA[f[0]](g, f, w, h);
 }
 
 // Uma folha do memorial: medidas em milímetros, texto em pontos.

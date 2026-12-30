@@ -209,6 +209,8 @@ def test_desenhos_2d_nao_perdem_a_parte_de_baixo(app):
     app._carregar_exemplo()
     app._calcular()
     v = app.visualizacao
+    v.aba_solo.v_desenho.set("perfil")
+    v.aba_solo.trocar()
     for pintor in (v.aba_momentos.mapa2d, v.aba_reacao.painel,
                    v.aba_perfil.painel):
         canvas = pintor.canvas

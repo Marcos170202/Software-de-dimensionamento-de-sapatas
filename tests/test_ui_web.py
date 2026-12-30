@@ -5,6 +5,8 @@ A ponte troca o `tkinter` por um que só anota, então roda num processo à part
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -38,6 +40,13 @@ for nome in p._CRIAR:
         s["filme"] = [json.loads(p.desenho(json.dumps({**pedido, "opcoes": {
             "ordem": s["blocos"]["validas"][:2], "segundos": t}})))["estado"]
             for t in (0.5, 2.0, 99)]
+        s["descida"] = [json.loads(p.desenho(json.dumps({**pedido, "opcoes": {
+            "descendo": True, "animar": "espalhamento", "segundos": t}})))["estado"]
+            for t in (0, 3, 99)]
+        s["espalhado"] = [json.loads(p.desenho(json.dumps({**pedido, "opcoes": {
+            "espalhar": e}})))["estado"] for e in ("bulbo", "tronco")]
+        s["envoltoria"] = json.loads(p.desenho(json.dumps({**pedido, "opcoes": {
+            "nome": s["blocos"]["envoltoria"], "descendo": True}})))["estado"]
         s["tocado"] = json.loads(p.desenho(json.dumps(
             {**pedido, "toque": [380, 330]})))["estado"]
         s["sem_deformar"] = json.loads(p.desenho(json.dumps(
@@ -98,16 +107,31 @@ def test_todo_desenho_sai_e_o_3d_gira(web):
 
 def test_solo_em_blocos_na_pagina(web):
     b, (indo, parado, fim) = web["blocos"], web["filme"]
-    assert b["titulo"] in b["validas"] and len(b["camadas"]) == 2
-    assert indo["titulo"] == "Transição, só desenho" and not indo["camadas"]
-    assert indo["avisos"] == [] and "kPa" not in str(indo["notas"]) + indo["leitura"]
-    assert "ampliada" in str(b["notas"])
-    assert "ampliada" not in str(web["sem_deformar"]["notas"])
+    assert b["titulo"] == b["atual"] in b["validas"] and len(b["camadas"]) == 2
+    assert indo["titulo"] == "Indo para " + b["validas"][0]
+    assert not re.search("kPa|kN|mm", str(indo["avisos"]) + indo["leitura"]
+                         + indo["linha"] + str(indo["camadas"]))
+    assert "ampliada" in str(b["avisos"]) and "ampliada" in str(b["sobre"])
+    sem = web["sem_deformar"]
+    assert "ampliada" not in str(sem["avisos"]) + str(sem["sobre"])
     assert web["mais_fundo"][0] != web["mais_fundo"][1]
-    assert parado["titulo"] == b["validas"][0] and parado["camadas"]
-    assert [q["fim"] for q in web["filme"]] == [False, False, True]
-    assert fim["titulo"] == b["validas"][1]
+    assert parado["titulo"] == b["validas"][0] and parado["camadas"][0][2]
+    assert [q["feito"] == 1 for q in web["filme"]] == [False, False, True]
+    assert fim["titulo"] == fim["atual"] == b["validas"][1]
     assert "Δσ<sub>z</sub> = " in web["tocado"]["leitura"]
+
+
+def test_espalhamento_da_carga_na_pagina(web):
+    base, meio, fim = web["descida"]
+    assert base["linha"].startswith("Na base: ") and base["feito"] == 0
+    assert re.match(r"A \d,\d m da base: ", meio["linha"]) and meio["feito"] == 0.5
+    assert fim["feito"] == 1 and fim["titulo"].startswith("Espalhamento da carga: ")
+    bulbo, tronco = web["espalhado"]
+    assert bulbo["linha"].startswith("100 % = ") and not bulbo["cabe_deformar"]
+    assert "2V:1H" in str(tronco["avisos"]) and "2V:1H" not in str(bulbo["avisos"])
+    env = web["envoltoria"]
+    assert env["titulo"] == env["atual"] == env["envoltoria"] and env["feito"] == 0
+    assert not env["pode_descer"] and not env["pode_espalhar"]
 
 
 def test_pe_dos_arranques_na_legenda_e_no_projeto(web):
@@ -138,3 +162,38 @@ def test_virgula_decimal_nao_mexe_em_item_de_norma(web):
     assert web["decimal"] == [
         "NBR 6118, 20.1: h = 0,65 m", "Tabela 8.2", "1,4G + 0,6*Q", "22.6.3",
         "γ_c = 1,2 (padrão 1,4; NBR 6118:2023, 12.1)"]
+
+
+ROTEIRO_TITULO = """
+const src = require('fs').readFileSync(process.argv[1], 'utf8');
+const pega = ini => { const i = src.indexOf(ini); return src.slice(i, src.indexOf('\\n}', i) + 2); };
+const el = {dataset: {}, t: '', set innerHTML(v) { this.t = v; }, set textContent(v) { this.t = v; }};
+const oSolo = {titulo: 'G + Q'}, vistos = [];
+let demora = 0, falha = false;
+const div = {clientWidth: 900, clientHeight: 500, isConnected: true, dataset: {desenho: 'blocos'}, firstElementChild: {}};
+const env = {$: () => el, pintar() {}, opcoesDe: () => ({}), dadosDe() {}, avisar() {}, esc: t => t,
+  requestAnimationFrame() {}, D: {}, oSolo, pedir: () => new Promise((ok, no) => setTimeout(() => {
+    vistos.push(el.t); falha ? no(new Error('x')) : ok({formas: [], estado: oSolo}); }, demora))};
+const proximo = new Function(...Object.keys(env), pega('function escreverBloco') + pega('async function proximo')
+  + ";function estadoDosBlocos(s) { escreverBloco('#bl-titulo', s.titulo); } return proximo;")(...Object.values(env));
+(async () => {
+  for (const [d, f] of [[0, false], [400, false], [400, true]]) {
+    demora = d; falha = f;
+    await proximo(div, {ocupado: false, junto: {}});
+    vistos.push(el.t);
+  }
+  console.log(JSON.stringify(vistos));
+})();
+"""
+
+
+def test_titulo_volta_depois_de_calculando():
+    """Resposta lenta ou com erro: "Calculando…" não fica preso no título."""
+    if not shutil.which("node"):
+        pytest.skip("sem node")
+    r = subprocess.run(["node", "-e", ROTEIRO_TITULO,
+                        str(RAIZ / "ui/web/pagina/app.js")], capture_output=True,
+                       text=True, timeout=30, check=False)
+    assert r.returncode == 0, r.stderr[-1500:]
+    assert json.loads(r.stdout)[1:] == ["G + Q", "Calculando…", "G + Q",
+                                        "Calculando…", "G + Q"]

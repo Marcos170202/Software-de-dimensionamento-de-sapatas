@@ -21,7 +21,7 @@ const PAGINAS = {
   geometria: 'Pilar, medidas da sapata e croqui', cargas: 'Ações por caso de carga',
   solo: 'Solo na base e perfil em camadas', armaduras: 'Arranjo das barras e opções do modelo',
   resultados: ['Resumo', 'Solo e estabilidade', 'Punção e cisalhamento', 'Armaduras', 'Recalques', 'Alertas'],
-  desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos', 'Reação do solo', 'Perfil do solo', 'Solo em blocos'],
+  desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos', 'Reação do solo', 'Tensões no solo'],
   memorial: ['Folhas', 'Identificação', 'Conteúdo'],
   criterios: [],
 };
@@ -43,9 +43,11 @@ let vista = {            // opções dos desenhos
   reacao: { tipo: '2d', direcao: 'X', fonte: 'analitico' },
   perfil: { direcao: 'X', mostrar_bulbo: true, mostrar_espraiamento: false, espraiamento: 'boussinesq' },
   planos: [0, 0], cortes: 'os dois',
-  blocos: { nome: null, grandeza: 'dsigma', vezes: 2, deformar: true },
+  solo: { desenho: 'blocos' },
+  blocos: { nome: null, grandeza: 'dsigma', vezes: 2, deformar: true, espalhar: '', cotas: true, animar: 'combinacoes', aberto: '' },
 };
-let filme = { ordem: [], segundos: 0, desde: 0, roda: false, fora: [] };   // animação do solo em blocos
+const PARADO = { ordem: [], descendo: false, segundos: 0, roda: false, acabou: false };
+let filme = { ...PARADO, desde: 0, fora: [] };   // animação do solo em blocos
 
 // ------------------------------------------------------------------ programa
 let obreiro, seguinte = 0;
@@ -149,7 +151,7 @@ async function calcular() {
   if (pendente) { pendente = false; return calcular(); }
   if (r.erro) { avisar(r.erro, 'erro', true); return; }
   R = r;
-  filme = { ...filme, ordem: [], segundos: 0, roda: false };
+  filme = { ...filme, ...PARADO };
   if (!r.combinacoes) throw new Error('resultado incompleto');
   if (!E.imposta) R.automatico = true; else R.automatico = false;
   if (R.automatico) E.automatico = { geometria: r.geometria, armaduras: r.armaduras };
@@ -218,6 +220,8 @@ document.addEventListener('change', ev => {
   const e = ev.target;
   if (e.dataset.filme) {
     filme.fora = e.checked ? filme.fora.filter(t => t !== e.dataset.filme) : [...filme.fora, e.dataset.filme];
+    encerrarFilme();
+    redesenhar();
     situarFilme();
   } else if (e.dataset.lista) {
     const v = e.value, antes = pegar(e.dataset.lista);
@@ -382,6 +386,27 @@ const legenda = () => grupoOp('Legenda', `<ul class="legenda">${R.legenda.map(([
 const dica = '<p class="nota">Arraste para girar. Dois dedos, ou a roda do mouse, para aproximar.</p>';
 const tipos = (v, plana, solida) => grupoOp('Desenho', radios(v, 'tipo', [['2d', plana], ['3d', solida]]));
 const DIRECOES = [['X', 'Direção X'], ['Y', 'Direção Y']], FONTES_CALCULO = [['analitico', 'Placa rígida'], ['grelha', 'Grelha']];
+const desenhoDoSolo = () => grupoOp('Desenho', radios('solo', 'desenho', [['blocos', D.textos_blocos.desenho_blocos], ['perfil', D.textos_blocos.desenho_perfil]]));
+const soloEmPerfil = () => paginaDes(`<div class="com-nota">${tela('perfil')}<p class="nota">${D.textos_blocos.perfil_em_corte}</p></div>`,
+  desenhoDoSolo() + grupoOp('Corte na direção', radios('perfil', 'direcao', DIRECOES)) + grupoOp('Mostrar', caixa('perfil', 'mostrar_bulbo', 'Bulbo de tensões') + caixa('perfil', 'mostrar_espraiamento', 'Espraiamento por camada'))
+  + grupoOp('Método do espraiamento', radios('perfil', 'espraiamento', D.fontes_espraiamento.map(([t, v]) => [v, t]), !vista.perfil.mostrar_espraiamento)));
+const listaCurta = (id, k, itens, rotulo) => `<select id="${id}" data-vista="blocos.${k}" aria-label="${rotulo}">${itens.map(([t, v]) => `<option value="${v}"${vista.blocos[k] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+function soloEmBlocos() {
+  const v = vista.blocos, T = D.textos_blocos;
+  const num = (valor, t) => `<label class="escolha"><input type="radio" name="blocos.vezes" value="${valor}" data-vista="blocos.vezes"${v.vezes === valor ? ' checked' : ''}>${t}</label>`;
+  const clique = k => `<button data-acao="abrirDosBlocos" data-valor="${k}" aria-expanded="${v.aberto === k}">${T[k]}</button>`;
+  return paginaDes(`<div class="blocos"><p id="bl-titulo">&nbsp;</p><p id="bl-linha">&nbsp;</p>${tela('blocos', 'gira')}
+    <div id="bl-anima"><button id="bl-roda" class="forte" data-acao="rodar">Reproduzir</button>${listaCurta('bl-animar', 'animar', D.animar_blocos, 'Animar')}
+      <details id="bl-menu"><summary>Combinações na animação</summary><div id="bl-entram"></div></details><progress id="bl-feito" max="1" value="0" aria-label="Andamento"></progress></div>
+    <p id="bl-leitura">&nbsp;</p><div id="bl-avisos" tabindex="0" aria-label="Avisos"></div>
+    <div id="bl-pe"><span>${T.linha_fixa}</span>${clique('abre_tabela')}${clique('abre_sobre')}</div>
+    <div id="bl-abre"${v.aberto ? '' : ' hidden'}><div id="bl-tabela" data-parte="abre_tabela"></div><div id="bl-sobre" data-parte="abre_sobre" tabindex="0"></div></div></div>`,
+    desenhoDoSolo() + grupoOp('Combinação de serviço', '<select id="bl-nome" data-vista="blocos.nome" aria-label="Combinação de serviço"></select>')
+    + grupoOp('Cor dos blocos', radios('blocos', 'grandeza', D.grandezas_blocos.map(([t, k]) => [k, `<span>${t}</span>`])))
+    + grupoOp('Profundidade', `<div class="em-linha">${D.profundidades_blocos.map(([t, k]) => num(k, t)).join('')}</div>`)
+    + grupoOp('Espalhamento da carga', listaCurta('bl-espalhar', 'espalhar', D.espalhar_blocos, 'Espalhamento da carga') + `<div class="em-linha">${caixa('blocos', 'cotas', 'Cotas')}${caixa('blocos', 'deformar', 'Deformação')}</div>`)
+    + camera(false, [['Perspectiva', 'iso'], ['Planta', 'topo'], ['Corte X', 'frente'], ['Corte Y', 'lado']]) + planos() + dica);
+}
 const DESENHO = [
   () => paginaDes(tela('armacao', 'gira'), camera() + grupoOp('Mostrar', [['X', 'N1, direção X'], ['Y', 'N2, direção Y'], ['arranque', 'Arranques do pilar'], ['concreto', 'Concreto'], ['chamadas', 'Chamadas']].map(([k, t]) => caixa('armacao', k, t)).join(''))
     + grupoOp('Separar as camadas', `<input type="range" data-faixa="armacao.separar" min="0" max="1" step="0.02" value="${vista.armacao.separar}" aria-label="Separar as camadas">`)
@@ -400,48 +425,62 @@ const DESENHO = [
     return paginaDes(tela(`reacao${v.tipo}`, plano ? '' : 'gira'), tipos('reacao', 'Diagrama em corte', 'Superfície 3D') + grupoOp('Corte na direção', radios('reacao', 'direcao', DIRECOES, !plano))
       + grupoOp('Cálculo da superfície', radios('reacao', 'fonte', FONTES_CALCULO, plano)) + camera(plano));
   },
-  () => paginaDes(tela('perfil'), grupoOp('Corte na direção', radios('perfil', 'direcao', DIRECOES)) + grupoOp('Mostrar', caixa('perfil', 'mostrar_bulbo', 'Bulbo de tensões') + caixa('perfil', 'mostrar_espraiamento', 'Espraiamento por camada'))
-    + grupoOp('Método do espraiamento', radios('perfil', 'espraiamento', D.fontes_espraiamento.map(([t, v]) => [v, t]), !vista.perfil.mostrar_espraiamento))),
-  () => {
-    const v = vista.blocos, num = (valor, t) => `<label class="escolha"><input type="radio" name="blocos.vezes" value="${valor}" data-vista="blocos.vezes"${v.vezes === valor ? ' checked' : ''}>${t}</label>`;
-    return paginaDes(`<div class="blocos"><p id="bl-titulo">&nbsp;</p>${tela('blocos', 'gira')}<p id="bl-leitura">&nbsp;</p><div id="bl-tabela"></div><div id="bl-textos"><div id="bl-avisos" tabindex="0" aria-label="Avisos"></div><div id="bl-notas" tabindex="0" aria-label="Sobre o cálculo"></div></div></div>`,
-      grupoOp('Combinação de serviço', '<select id="bl-nome" data-vista="blocos.nome" aria-label="Combinação de serviço"></select>')
-      + grupoOp('Cor dos blocos', radios('blocos', 'grandeza', D.grandezas_blocos.map(([t, k]) => [k, `<span>${t}</span>`])))
-      + grupoOp('Profundidade', `<div class="em-linha">${D.profundidades_blocos.map(([t, k]) => num(k, t)).join('')}</div>`)
-      + camera(false, [['Perspectiva', 'iso'], ['Planta', 'topo'], ['Corte X', 'frente'], ['Corte Y', 'lado']])
-      + grupoOp('Animação', `<div class="vistas"><button id="bl-roda" data-acao="reproduzir">Reproduzir</button><button id="bl-para" data-acao="pausar" disabled>Pausar</button></div>${caixa('blocos', 'deformar', 'Mostrar a deformação')}<p class="nota">Combinações que entram:</p><div id="bl-entram"></div><p class="nota" id="bl-motivo"></p>`)
-      + planos() + dica);
-  },
+  () => vista.solo.desenho === 'perfil' ? soloEmPerfil() : soloEmBlocos(),
 ];
+let oSolo = null;        // o que o programa disse do último quadro dos blocos
 function estadoDosBlocos(s) {
   const lista = $('#bl-nome');
   if (!lista) return;
+  oSolo = s;
   const nomes = s.nomes.length ? [...s.nomes, s.envoltoria] : [];
   if (lista.dataset.nomes !== nomes.join('|')) {
     lista.dataset.nomes = nomes.join('|');
     lista.innerHTML = nomes.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
     $('#bl-entram').innerHTML = s.validas.map(t => `<label class="escolha"><input type="checkbox" data-filme="${esc(t)}"${filme.fora.includes(t) ? '' : ' checked'}>${esc(t)}</label>`).join('');
-    $('#bl-motivo').innerHTML = s.sem_deformacao;
-    document.querySelectorAll('[name="blocos.grandeza"]').forEach(b => { b.disabled = !s.grandezas.includes(b.value); b.checked = b.value === s.grandeza; b.parentNode.classList.toggle('apagada', b.disabled); });
   }
-  if (s.fim) { filme = { ...filme, ordem: [], segundos: 0, roda: false }; vista.blocos.nome = s.titulo; }
-  if (!filme.ordem.length) lista.value = s.titulo;
+  document.querySelectorAll('[name="blocos.grandeza"]').forEach(b => { b.disabled = !s.grandezas.includes(b.value); b.checked = b.value === s.grandeza; b.parentNode.classList.toggle('apagada', b.disabled); });
+  if (s.feito === 1 && filme.roda) {
+    filme = { ...filme, roda: false, acabou: true };
+    vista.blocos.nome = s.atual;
+  }
+  if (lista.value !== s.atual) lista.value = s.atual;
   situarFilme();
-  $('#bl-titulo').textContent = s.titulo || '\u00a0';
-  $('#bl-leitura').innerHTML = s.leitura || '&nbsp;';
+  escreverBloco('#bl-titulo', esc(s.titulo) || '&nbsp;');
+  escreverBloco('#bl-linha', s.linha || '&nbsp;');
+  escreverBloco('#bl-leitura', s.leitura || '&nbsp;');
   const p = textos => textos.map(t => `<p>${t}</p>`).join('');
-  for (const [id, html] of [['#bl-avisos', p(s.avisos)], ['#bl-notas', p(s.notas)], ['#bl-tabela', tabela(D.colunas_blocos, s.camadas)]])
-    if ($(id).dataset.texto !== html) { $(id).dataset.texto = html; $(id).innerHTML = html; }
+  escreverBloco('#bl-avisos', p(s.avisos));
+  escreverBloco('#bl-sobre', p(s.sobre));
+  escreverBloco('#bl-tabela', tabela(D.colunas_blocos, s.camadas) + `<p>${D.textos_blocos.topo}</p>`);
+  document.querySelectorAll('[data-parte]').forEach(d => { d.hidden = d.dataset.parte !== vista.blocos.aberto; });
+}
+// Só toca na página se o texto mudou: nada pisca nem perde a rolagem.
+function escreverBloco(alvo, html) {
+  const e = $(alvo);
+  if (e.dataset.texto !== html) { e.dataset.texto = html; e.innerHTML = html; }
 }
 const noFilme = () => [...document.querySelectorAll('[data-filme]')].filter(c => c.checked).map(c => c.dataset.filme);
 function situarFilme() {
-  $('#bl-roda').disabled = filme.roda || !noFilme().length;
-  $('#bl-para').disabled = !filme.roda;
+  const descer = vista.blocos.animar === 'espalhamento', b = $('#bl-roda');
+  if (!b || !oSolo) return;
+  b.textContent = filme.roda ? 'Pausar' : 'Reproduzir';
+  b.disabled = descer ? !oSolo.pode_descer : !noFilme().length;
+  $('#bl-menu').toggleAttribute('inert', descer);
+  if (descer || filme.roda) $('#bl-menu').open = false;
+  $('#bl-espalhar').disabled = !oSolo.pode_espalhar;
+  const d = $('[data-vista="blocos.deformar"]');
+  d.disabled = !oSolo.cabe_deformar;
+  d.parentNode.classList.toggle('apagada', d.disabled);
+  $('#bl-feito').value = filme.ordem.length || filme.descendo ? oSolo.feito : 0;
 }
 function pararFilme() {
   if (filme.roda) filme.segundos = (performance.now() - filme.desde) / 1000;
   filme.roda = false;
-  if ($('#bl-roda')) situarFilme();
+  situarFilme();
+}
+function encerrarFilme() {
+  if (oSolo && (filme.ordem.length || filme.descendo)) vista.blocos.nome = oSolo.atual;
+  filme = { ...filme, ...PARADO };
 }
 function rodarFilme() {
   const d = document.querySelector('[data-desenho="blocos"]');
@@ -461,7 +500,7 @@ function opcoesDe(nome) {
   if (nome === 'reacao2d') return { direcao: vista.reacao.direcao };
   if (nome === 'reacao3d') return { fonte: vista.reacao.fonte };
   if (nome === 'perfil') return vista.perfil;
-  if (nome === 'blocos') return { ...vista.blocos, planos: vista.planos, ordem: filme.ordem, segundos: filme.segundos };
+  if (nome === 'blocos') return { ...vista.blocos, planos: vista.planos, ordem: filme.ordem, descendo: filme.descendo, segundos: filme.segundos };
   return {};
 }
 function dadosDe(nome) {
@@ -497,12 +536,15 @@ async function proximo(div, f) {
   if (!div.isConnected || w < 40 || h < 40) { f.junto = null; return; }
   f.junto = null;
   f.ocupado = true;
-  const demora = nome === 'blocos' && setTimeout(() => { if ($('#bl-titulo')) $('#bl-titulo').textContent = 'Calculando…'; }, 300);
+  const demora = nome === 'blocos' && setTimeout(() => { if ($('#bl-titulo')) escreverBloco('#bl-titulo', 'Calculando…'); }, 300);
   try {
     const r = await pedir('desenho', { nome, w, h, opcoes: opcoesDe(nome), dados: dadosDe(nome), ...j });
     if (div.isConnected) pintar(div.firstElementChild, w, h, r.formas || r, D);
     if (div.isConnected && r.estado) estadoDosBlocos(r.estado);
-  } catch (e) { avisar(`O desenho falhou: ${e.message}`, 'erro'); }
+  } catch (e) {
+    avisar(`O desenho falhou: ${e.message}`, 'erro');
+    if (nome === 'blocos' && $('#bl-titulo')) escreverBloco('#bl-titulo', (oSolo && esc(oSolo.titulo)) || '&nbsp;');
+  }
   clearTimeout(demora);
   f.ocupado = false;
   if (f.junto) requestAnimationFrame(() => proximo(div, f));
@@ -540,9 +582,9 @@ function mudarVista(k, v, e) {
     return redesenhar();
   }
   const [a, b] = k.split('.');
-  if (k === 'blocos.nome' || k === 'blocos.vezes') filme = { ...filme, ordem: [], segundos: 0, roda: false };
+  if (a === 'blocos' && b !== 'cotas') encerrarFilme();     // mexer numa opção volta ao desenho parado
   vista[a][b] = k === 'blocos.vezes' ? +v : v;
-  if (b === 'tipo' || b === 'mostrar_espraiamento') mostrar(true); else redesenhar();
+  if (b === 'tipo' || b === 'mostrar_espraiamento' || k === 'solo.desenho') mostrar(true); else redesenhar();
   if (e.type !== 'range') document.querySelector(`[data-vista="${k}"]${e.type === 'radio' ? `[value="${v}"]` : ''}`)?.focus({ preventScroll: true });
 }
 
@@ -654,14 +696,21 @@ const ACOES = {
     mudou();
     derivar();
   },
-  reproduzir() {
-    const ordem = noFilme();
-    if (ordem.join('|') !== filme.ordem.join('|')) filme.segundos = 0;
-    filme = { ...filme, ordem, roda: true, desde: performance.now() - filme.segundos * 1000 };
+  rodar() {
+    if (filme.roda) return pararFilme();
+    const descendo = vista.blocos.animar === 'espalhamento', ordem = descendo ? [] : noFilme();
+    if (filme.acabou || ordem.join('|') !== filme.ordem.join('|') || descendo !== filme.descendo) filme.segundos = 0;
+    if (descendo) vista.blocos.grandeza = 'dsigma';
+    filme = { ...filme, ordem, descendo, acabou: false, roda: true, desde: performance.now() - filme.segundos * 1000 };
     situarFilme();
     rodarFilme();
   },
-  pausar: pararFilme,
+  abrirDosBlocos(k) {
+    vista.blocos.aberto = vista.blocos.aberto === k ? '' : k;
+    $('#bl-abre').hidden = !vista.blocos.aberto;
+    document.querySelectorAll('[data-parte]').forEach(d => { d.hidden = d.dataset.parte !== vista.blocos.aberto; });
+    document.querySelectorAll('[data-acao="abrirDosBlocos"]').forEach(b => b.setAttribute('aria-expanded', b.dataset.valor === vista.blocos.aberto));
+  },
   camera(v) { document.querySelectorAll('.tela.gira').forEach(d => desenhar(d, { vista: v })); },
   centrar() { vista.planos = [0, 0]; mostrar(true); },
   async trava() {

@@ -686,7 +686,8 @@ def _camadas(sapata: Sapata, res: ResultadoSapata) -> list:
                    linhas_por_camada(env.maximos), (30, 26, 19, 22, 19, 26, 32)),
             Paragrafo(f"{TEXTOS['topo']} "
                       + TEXTOS["envoltoria"].format(n=env.total) + " "
-                      + solo.alivio)]
+                      + solo.alivio),
+            *map(Paragrafo, solo.descoladas)]
     ressalvas = [*solo.fora, *(decimais(t) for t in solo.analise.avisos)]
     if ressalvas:
         blocos.append(Lista(ressalvas))

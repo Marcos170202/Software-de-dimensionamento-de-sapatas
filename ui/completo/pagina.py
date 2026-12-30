@@ -17,6 +17,9 @@ LARGURA_OPCOES = 248
 
 
 class Pagina(ttk.Frame):
+    FOLGA = (8, 6)
+    """Espaço antes e depois de cada grupo de opções."""
+
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master, style="Painel.TFrame")
         self.opcoes = ttk.Frame(self, style="Painel.TFrame", width=LARGURA_OPCOES,
@@ -30,21 +33,25 @@ class Pagina(ttk.Frame):
     def grupo(self, titulo: str) -> ttk.Frame:
         """Um bloco da coluna de opções."""
         f = ttk.Frame(self.opcoes, style="Painel.TFrame")
-        f.pack(fill="x", pady=(8, 6))
+        f.pack(fill="x", pady=self.FOLGA)
         ttk.Label(f, text=titulo, style="Secao.TLabel").pack(anchor="w",
                                                              pady=(0, 3))
         return f
 
     def escolha(self, titulo: str, var: tk.StringVar,
                 itens: Sequence[tuple[str, str]],
-                ao_mudar: Callable[[], None]) -> list[ttk.Radiobutton]:
+                ao_mudar: Callable[[], None], em_linha: bool = False
+                ) -> list[ttk.Radiobutton]:
         """Uma opção entre várias, com a atual sempre visível."""
         f = self.grupo(titulo)
         botoes = []
         for texto, valor in itens:
             b = ttk.Radiobutton(f, text=texto, value=valor, variable=var,
                                 command=ao_mudar)
-            b.pack(anchor="w", pady=2)
+            if em_linha:
+                b.pack(side="left", padx=(0, 6))
+            else:
+                b.pack(anchor="w", pady=2)
             botoes.append(b)
         return botoes
 
@@ -63,7 +70,7 @@ class Pagina(ttk.Frame):
                vistas: Sequence[tuple[str, str]] = (
                    ("Perspectiva", "iso"), ("Planta", "topo"), ("Frente", "frente"),
                    ("Lado", "lado"))) -> list[ttk.Button]:
-        """Quatro vistas prontas, em duas linhas."""
+        """As vistas prontas, em duas linhas."""
         f = ttk.Frame(self.grupo("Vista"), style="Painel.TFrame")
         f.pack(fill="x")
         botoes = []

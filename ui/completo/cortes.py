@@ -12,7 +12,6 @@ from collections.abc import Callable
 from tkinter import ttk
 
 from . import tema
-from .cena3d import FAIXAS_BARRA
 from .pagina import Legenda, Pagina
 from .peca import (
     COR_AGUA,
@@ -30,6 +29,11 @@ FONTE = ("Segoe UI", 8)
 FONTE_COTA = ("Segoe UI Semibold", 9)
 # corte -> (eixo do plano, eixo que corre no papel)
 EIXOS = {"X": (1, 0), "Y": (0, 1)}
+
+# (largura e deslocamento em fração da bitola, cor misturada, quanto dela)
+FAIXAS_BARRA = ((None, 0.0, "#10191A", 0.62), (1.0, 0.0, "#10191A", 0.28),
+                (0.74, 0.11, "#10191A", 0.0), (0.42, 0.19, "#ffffff", 0.30),
+                (0.15, 0.25, "#ffffff", 0.74))
 
 
 class Planos:

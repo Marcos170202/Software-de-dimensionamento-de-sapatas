@@ -132,6 +132,12 @@ que os itens acima dizem sobre abas e faixa:
 - A faixa do alto tem só o que vale para o programa todo. O aviso de escopo
   amplo ficou no rodapé, sempre à vista. SPT e pilarete estão na etapa deles e
   no menu Ferramentas.
+- **Barras em tubo** (`barras3d.py`, 2026-12-30): o Marcos achou que as barras
+  pareciam imagens girando. Agora a luz é fixa na peça, a ordem de pintura sai da
+  posição na obra (e não da distância média), há pontas cortadas, nervuras ao
+  aproximar e sombra no fundo da sapata. A bitola é a real: não ampliar, senão as
+  barras se atravessam. `formas` tem um gêmeo em `ui/web/pagina/pintor.js` (`b`):
+  mudar os dois juntos.
 - **Armação 3D** (`cena3d.CenaArmacao`): barras com sombra de cilindro e dobra
   em curva, concreto transparente, chamada em cada posição, camadas que se
   afastam e o esquema de dobramento com as medidas do núcleo.
@@ -189,7 +195,8 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
   para sapata rígida, é decisão dele e pede ciclo novo.
 - A apostila tem sinais trocados nas cortantes (eqs. 1.56, 1.57 e 1.60), como o
   Marcos avisou. Nenhuma delas foi usada.
-- **Página "Solo em blocos"**, em Desenhos: `calc_core/.../solo_blocos.py` faz a
+- **Página "Tensões no solo"**, em Desenhos, com dois desenhos à escolha: blocos
+  em 3D e perfil em corte. Nos blocos, `calc_core/.../solo_blocos.py` faz a
   conta (Boussinesq), `ui/completo/solo_em_blocos.py` prepara textos e
   animação, `cena_blocos.py` desenha, `pagina_blocos.py` é a tela de mesa e a
   classe `_Blocos` de `ponte.py` serve a web. Regras de tela: sem veredito, uma
@@ -197,10 +204,19 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
   passagem entre combinações.
 - Trocar sapata ou malha sempre por `CenaBlocos.definir`, que apaga as tensões da
   malha anterior; sem isso o desenho falhava ao mudar a profundidade.
+- À vista fica só o essencial: título, uma linha de números, a leitura do bloco
+  tocado e os avisos daquele desenho. Tabela e explicações abrem em "Tabela por
+  camada" e "Sobre o cálculo". Um só botão reproduz e pausa, na barra sob o
+  desenho. Textos exatos: `TEXTOS`, iguais aos de REQ-UI-BLOCOS no ruleset.
+- **Espalhamento da carga** (ruleset v22): bulbo de Boussinesq e tronco 2V:1H,
+  parados ou em animação que desce da base. São dois métodos, e a tela diz isso.
+- Cotas: a, b, camadas e profundidade da malha, sempre as medidas reais, mesmo
+  com o desenho deformado.
 - O memorial ganhou "Tensões no solo por camada", desligado de início.
-- Os dois passaram por A6 e A7 (ruleset v21; `relatorios/`). Aberto, baixa
-  prioridade: a envoltória e o memorial podem trazer a tensão de uma combinação
-  com quase toda a base descolada sem dizer isso ao lado; o A2 decide o texto.
+- Bastos e a primeira versão dos blocos passaram por A6 e A7 na v21; ver em
+  `relatorios/` a rodada da v22.
+- Miudeza aberta: na mesa, o perfil em corte usa ponto decimal, porque o desenho
+  vem do núcleo (`pranchas`/`perfil`); na web a vírgula já sai certa.
 - Defeitos antigos do núcleo, à espera de autorização do usuário: V37 e V38 em
   `kb/pendencias.md`, e a flexão por molas, que usa momento menor que o da
   pressão linear (a tela avisa).

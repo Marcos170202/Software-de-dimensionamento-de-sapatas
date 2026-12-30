@@ -22,7 +22,7 @@ from html import escape
 from inspect import signature
 from pathlib import Path
 from tempfile import mkdtemp
-from typing import Any
+from typing import Any, ClassVar
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -43,17 +43,6 @@ def _preparar() -> None:
     pintura_suave.suavizar = suavizar
     pintura_suave.suavizar_canvas = lambda c: c
     simbolos.com_simbolos = lambda c: c
-    from ui.completo import cena3d
-
-    def pintar_barras(cena: Any, trechos: list) -> None:
-        """Uma forma por barra: a página faz as faixas de sombra e brilho."""
-        formas = cena.pool._formas
-        for d, pr, barra in sorted(trechos, key=lambda t: -t[0]):
-            formas.append(["b", [v for p in pr for v in p[:2]],
-                           max(3.0, barra.phi * cena.focal / max(d, 0.1)),
-                           CORES_ARMADURA[barra.grupo]])
-    from ui.completo.peca import CORES_ARMADURA
-    cena3d.Cena3D._pintar_barras = pintar_barras
 
 
 _preparar()
@@ -95,15 +84,20 @@ from ui.completo.memorial_conteudo import CAPITULOS, TITULO_CAMADAS
 from ui.completo.modelo import construir_modelo_visual
 from ui.completo.peca import Peca
 from ui.completo.solo_em_blocos import (
+    ANIMAR,
     COLUNAS,
+    DESCIDA,
     ENVOLTORIA,
+    ESPALHAR,
     GRANDEZAS,
     NOME_ENVOLTORIA,
     PROFUNDIDADES,
+    Escolhas,
     SoloEmBlocos,
     duracao,
     no_instante,
 )
+from ui.completo.solo_em_blocos import TEXTOS as TEXTOS_BLOCOS
 from ui.web.pintor import decimal
 
 PASTA = Path(mkdtemp())
@@ -166,8 +160,6 @@ def iniciar() -> str:
     p = signature(gerar_combinacoes).parameters
     return _json({
         "exemplo": _projeto_exemplo(),
-        "faixas_barra": cena3d.FAIXAS_BARRA,
-        "luz": cena3d.LUZ_TELA,
         "aviso": avisos.AVISO_BANNER.replace(
             " Ajuda ▸ Sobre o escopo para o texto completo.", ""),
         "aviso_completo": _html(avisos.AVISO_ESCOPO_COMPLETO),
@@ -209,6 +201,11 @@ def iniciar() -> str:
         "grandezas_blocos": [[_html(t), v] for t, v in GRANDEZAS],
         "profundidades_blocos": PROFUNDIDADES,
         "colunas_blocos": _html(COLUNAS),
+        "espalhar_blocos": ESPALHAR,
+        "animar_blocos": ANIMAR,
+        "textos_blocos": {k: TEXTOS_BLOCOS[k] for k in (
+            "desenho_blocos", "desenho_perfil", "abre_tabela", "abre_sobre", "topo",
+            "linha_fixa", "perfil_em_corte")},
         "fontes_espraiamento": [["Boussinesq", FONTE_BOUSSINESQ],
                                 ["2V:1H", FONTE_2V1H]],
         "imagens": {nome: base64.b64encode(png(nome)).decode()
@@ -499,7 +496,12 @@ class _DoNucleo(_Desenho):
 
 
 class _Blocos(_Desenho):
-    """Solo em blocos. Além das formas, devolve o que a página escreve."""
+    """Tensões no solo, em blocos. Além das formas, devolve o que a página
+    escreve."""
+
+    PADRAO: ClassVar = {"nome": None, "grandeza": "dsigma", "vezes": 2, "deformar": True,
+              "espalhar": "", "cotas": True, "animar": "combinacoes",
+              "planos": [0, 0], "ordem": [], "descendo": False, "segundos": 0}
 
     def __init__(self) -> None:
         super().__init__()
@@ -509,7 +511,7 @@ class _Blocos(_Desenho):
 
     def atualizar(self) -> None:
         self.solo = SoloEmBlocos(_Atual.sapata, _Atual.res, self.vezes)
-        self.cena.definir(_Atual.modelo, self.solo.analise.malha)
+        self.cena.definir(_Atual.modelo, self.solo.analise.malha, self.solo.cotas)
 
     def redimensionar(self) -> None:
         self.cena.enquadrar()
@@ -518,42 +520,58 @@ class _Blocos(_Desenho):
     def opcao(self, chave: str, valor: Any) -> None:
         if chave == "planos":
             self.cena.mover_corte(*valor)
+        else:
+            super().opcao(chave, valor)
 
-    def mostrar(self, pedido: dict) -> dict:
-        op = {"nome": None, "grandeza": "dsigma", "vezes": 2, "deformar": True,
-              "planos": [0, 0], "ordem": [], "segundos": 0,
-              **pedido.get("opcoes", {})}
-        if op["vezes"] != self.vezes:
-            self.vezes, self.versao = op["vezes"], -1
-        novo = self.versao != _Atual.versao
-        formas = super().mostrar({**pedido, "opcoes": {"planos": op["planos"]}})
-        solo, fim = self.solo, False
-        qual = solo.inicial
+    def _qual(self, op: dict) -> tuple[Any, float]:
+        """O que mostrar e, com a animação andando, quanto dela já foi."""
+        solo, qual = self.solo, self.solo.inicial
         if solo.nomes and op["nome"] in (NOME_ENVOLTORIA, *solo.nomes):
             qual = (ENVOLTORIA if op["nome"] == NOME_ENVOLTORIA
                     else solo.nomes.index(op["nome"]))
+        if op["descendo"] and not solo.motivo_de_nao_descer(qual):
+            return (solo.descida(qual, op["segundos"]),
+                    min(op["segundos"] / DESCIDA, 1.0))
         if op["ordem"]:
             ordem = [solo.nomes.index(n) for n in op["ordem"]]
-            fim = op["segundos"] >= duracao(ordem)
-            qual = ordem[-1] if fim else no_instante(ordem, op["segundos"])
+            feito = min(op["segundos"] / duracao(ordem), 1.0)
+            return (ordem[-1] if feito == 1.0
+                    else no_instante(ordem, op["segundos"])), feito
+        return qual, 0.0
+
+    def mostrar(self, pedido: dict) -> dict:
+        op = {**self.PADRAO, **pedido.get("opcoes", {})}
+        if op["vezes"] != self.vezes:
+            self.vezes, self.versao = op["vezes"], -1
+        novo = self.versao != _Atual.versao
+        formas = super().mostrar({**pedido, "opcoes": {
+            "planos": op["planos"], "cotas": op["cotas"]}})
+        solo = self.solo
+        qual, feito = self._qual(op)
         grandeza = op["grandeza"] if op["grandeza"] in solo.grandezas else "dsigma"
-        agora = (qual, grandeza, op["deformar"])
-        if novo or agora != self.opcoes.get("agora"):
-            self.opcoes["agora"] = agora
-            solo.pintar(self.cena, qual, grandeza, op["deformar"])
+        escolhas = Escolhas(grandeza, op["deformar"], op["espalhar"], op["cotas"],
+                            op["animar"])
+        if novo or (qual, escolhas) != self.opcoes.get("agora"):
+            self.opcoes["agora"] = qual, escolhas
+            solo.pintar(self.cena, qual, escolhas)
             formas = self.canvas.exportar()
         if "toque" in pedido:
             self.cena.tocar(*pedido["toque"])
             formas = self.canvas.exportar()
+        t = solo.tela(qual, escolhas, self.cena.tocado)
+        parada = getattr(qual, "qual", getattr(qual, "para", qual))
         return {"formas": formas, "estado": {
             "nomes": solo.nomes, "validas": [solo.nomes[i] for i in solo.validas],
             "envoltoria": NOME_ENVOLTORIA, "grandezas": solo.grandezas,
-            "grandeza": grandeza, "sem_deformacao": _html(solo.sem_deformacao),
-            "fim": fim, "titulo": solo.titulo(qual) if solo.nomes else "",
-            "leitura": _html(solo.leitura(qual, self.cena.tocado)),
-            "camadas": solo.camadas(qual),
-            "avisos": [_html(t) for t in solo.avisos(qual, grandeza)],
-            "notas": [_html(t) for t in solo.notas(qual, op["deformar"])]}}
+            "grandeza": grandeza, "feito": feito,
+            "atual": "" if not solo.nomes else NOME_ENVOLTORIA
+            if parada == ENVOLTORIA else solo.nomes[parada],
+            "pode_espalhar": solo.pode_espalhar(qual, grandeza),
+            "cabe_deformar": solo.cabe_deformar(qual, escolhas),
+            "pode_descer": not solo.motivo_de_nao_descer(parada),
+            "titulo": t.titulo, "linha": _html(t.linha), "leitura": _html(t.leitura),
+            "camadas": t.camadas, "avisos": _html(t.avisos),
+            "sobre": _html(t.sobre)}}
 
 
 class _Posicoes(_Desenho):

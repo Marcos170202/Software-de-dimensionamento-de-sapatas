@@ -207,7 +207,7 @@ class AppSapataCompleto(tk.Tk):
         for rotulo, nome in (("Armação 3D", "armacao"), ("Modelo 3D", "modelo3d"), ("Cortes", "cortes"),
                              ("Momentos", "momentos"),
                              ("Reação do solo", "reacao"),
-                             ("Perfil do solo", "perfil")):
+                             ("Tensões no solo", "solo")):
             vista.add_command(label=rotulo,
                               command=lambda n=nome: self._mostrar_desenho(n))
         barra.add_cascade(label="Vista", menu=vista)
