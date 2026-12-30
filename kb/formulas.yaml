@@ -4181,3 +4181,558 @@ formulas:
       divergencia: false
     status: EXTRAIDA_AGUARDA_A2
     rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: NBR6118-17.5.1.2-taxa-minima-torcao
+    norma: NBR 6118:2023
+    item: 17.5.1.2
+    pagina: 140 (PDF 158)
+    clausula_ref: NBR6118-17.5.1.2-torcao-condicoes-gerais
+    titulo: Taxa mínima das armaduras de torção
+    formas:
+      rho_sl:
+        latex: \rho_{s\ell}=\frac{A_{s\ell}}{h_e u_e}\ge 0{,}2\frac{f_{ctm}}{f_{ywk}}
+        sympy: Ge(A_sl/(h_e*u_e), 0.2*f_ctm/f_ywk)
+      rho_sw:
+        latex: \rho_{sw}=\frac{A_{sw}}{b_w s}\ge 0{,}2\frac{f_{ctm}}{f_{ywk}}
+        sympy: Ge(A_sw/(b_w*s), 0.2*f_ctm/f_ywk)
+        observacao: Asw conta TODOS os ramos (17.1), ao contrário de A90.
+    variaveis:
+      A_sl:
+        descricao: soma das barras longitudinais de torção
+        unidade: m2
+        valor: null
+      h_e:
+        descricao: espessura da parede equivalente
+        unidade: m
+        valor: null
+      u_e:
+        descricao: perímetro de Ae
+        unidade: m
+        valor: null
+      s:
+        descricao: espaçamento dos estribos ao longo do eixo
+        unidade: m
+        valor: null
+      A_sw:
+        descricao: área de todos os ramos do estribo na seção
+        unidade: m2
+        valor: null
+      b_w:
+        descricao: largura da seção
+        unidade: m
+        valor: null
+      f_ctm:
+        descricao: resistência média do concreto à tração
+        unidade: MPa
+        valor: null
+      f_ywk:
+        descricao: escoamento característico, no máximo 500 MPa
+        unidade: MPa
+        valor: null
+    dominio_validade: 'Elemento LINEAR (14.4.1: comprimento de pelo menos 3 vezes a maior dimensão). Abaixo
+      disso, ver V57.'
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-17.5.1.4.1-he-Ae
+    norma: NBR 6118:2023
+    item: 17.5.1.4.1, com a Emenda 1
+    pagina: 140-141 (PDF 158-159); Emenda p. 11
+    clausula_ref: NBR6118-17.5.1.4.1-secao-vazada-equivalente
+    titulo: Espessura he, área Ae e perímetro ue da seção equivalente
+    formas:
+      he_max:
+        latex: h_e\le \frac{A}{u}
+        sympy: Le(h_e, A/u)
+      he_min:
+        latex: h_e\ge 2c_1
+        sympy: Ge(h_e, 2*c_1)
+      he_excecao:
+        latex: h_e=\frac{A}{u}\le b_w-2c_1
+        sympy: Min(A/u, b_w - 2*c_1)
+        observacao: Só se A/u < 2c1. A Norma escreve igualdade com teto; o Min é a forma computável.
+      Ae_retangular_normal:
+        latex: A_e=(b-h_e)(h-h_e)
+        sympy: (b - h_e)*(h - h_e)
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Linha média da parede em seção retangular.
+      ue_retangular_normal:
+        latex: u_e=2(b+h-2h_e)
+        sympy: 2*(b + h - 2*h_e)
+        observacao: DERIVADA por este extrator. NÃO está na fonte.
+      Ae_retangular_excecao:
+        latex: A_e=(b-2c_1)(h-2c_1)
+        sympy: (b - 2*c_1)*(h - 2*c_1)
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Eixos das barras de canto, como manda
+          a Emenda 1.
+      ue_retangular_excecao:
+        latex: u_e=2(b+h-4c_1)
+        sympy: 2*(b + h - 4*c_1)
+        observacao: DERIVADA por este extrator. NÃO está na fonte.
+    variaveis:
+      h_e:
+        descricao: espessura da parede equivalente
+        unidade: m
+        valor: null
+      c_1:
+        descricao: distância do eixo da barra de canto à face
+        unidade: m
+        valor: null
+      b:
+        descricao: menor lado da seção
+        unidade: m
+        valor: null
+      h:
+        descricao: maior lado da seção
+        unidade: m
+        valor: null
+      A:
+        descricao: área da seção cheia
+        unidade: m2
+        valor: null
+      u:
+        descricao: perímetro da seção cheia
+        unidade: m
+        valor: null
+      b_w:
+        descricao: largura da seção
+        unidade: m
+        valor: null
+    dominio_validade: Seção poligonal convexa cheia. As formas de Ae e ue são só para retângulo.
+    conferencia: 'c1 = 5,4 cm. 30x30: A/u = 7,5 < 10,8 cm, exceção: he = 7,5 cm, Ae = 369 cm2, ue = 76,8
+      cm. 50x50: A/u = 12,5 cm, normal: he de 10,8 a 12,5 cm.'
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-17.5.1.4.2-TSdi
+    norma: NBR 6118:2023
+    item: 17.5.1.4.2
+    pagina: 141 (PDF 159)
+    clausula_ref: NBR6118-17.5.1.4.2-secao-composta-de-retangulos
+    titulo: Parcela da torção em cada retângulo de seção composta
+    formas:
+      T_Sdi:
+        latex: T_{Sdi}=T_{Sd}\frac{a_i^3 b_i}{\Sigma a_i^3 b_i}
+        sympy: T_Sd*a_i**3*b_i/S_ab
+    variaveis:
+      T_Sd:
+        descricao: momento de torção de cálculo
+        unidade: kN.m
+        valor: null
+      a_i:
+        descricao: lado menor do retângulo i
+        unidade: m
+        valor: null
+      b_i:
+        descricao: lado maior do retângulo i
+        unidade: m
+        valor: null
+      S_ab:
+        descricao: soma de ai³·bi sobre todos os retângulos
+        unidade: m4
+        valor: null
+    dominio_validade: Seção composta de retângulos. Fora do pilarete retangular.
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-17.5.1.5-TRd2
+    norma: NBR 6118:2023
+    item: 17.5.1.5
+    pagina: 141 (PDF 159)
+    clausula_ref: NBR6118-17.5.1.5-TRd2-biela
+    titulo: Resistência das bielas à torção
+    formas:
+      T_Rd2:
+        latex: T_{Rd2}=0{,}50\,\alpha_{v2}f_{cd}A_e h_e\,\mathrm{sen}\,2\theta
+        sympy: 0.50*alpha_v2*f_cd*A_e*h_e*sin(2*theta)
+      alpha_v2:
+        latex: \alpha_{v2}=1-\frac{f_{ck}}{250}
+        sympy: 1 - f_ck/250
+        observacao: fck em MPa.
+    variaveis:
+      A_e:
+        descricao: área limitada pela linha média da parede equivalente
+        unidade: m2
+        valor: null
+      h_e:
+        descricao: espessura da parede equivalente
+        unidade: m
+        valor: null
+      theta:
+        descricao: inclinação da biela em relação ao eixo da peça, 30° a 45°
+        unidade: rad
+        valor: null
+      f_cd:
+        descricao: resistência de cálculo do concreto
+        unidade: kN/m2
+        valor: null
+      f_ck:
+        descricao: resistência característica do concreto
+        unidade: MPa
+        valor: null
+      alpha_v2:
+        descricao: fator de redução
+        unidade: '-'
+        valor: null
+    dominio_validade: 'Elemento LINEAR (14.4.1: comprimento de pelo menos 3 vezes a maior dimensão). Abaixo
+      disso, ver V57.'
+    conferencia: 'Por equilíbrio da treliça espacial, TSd = TRd2 corresponde a tensão na biela de 0,50·αv2·fcd
+      para qualquer θ. C25, θ = 45°, c1 = 5,4 cm: 30x30 dá 22,2 kN.m; 40x40, 68,5 kN.m.'
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-17.5.1.6-TRd3-TRd4
+    norma: NBR 6118:2023
+    item: 17.5.1.6
+    pagina: 142 (PDF 160)
+    clausula_ref: NBR6118-17.5.1.6-TRd3-TRd4-armaduras
+    titulo: Resistência dos estribos e das barras longitudinais à torção
+    formas:
+      T_Rd3:
+        latex: T_{Rd3}=\left(A_{90}/s\right)f_{ywd}2A_e\cot\theta
+        sympy: (A_90/s)*f_ywd*2*A_e*cot(theta)
+      T_Rd4:
+        latex: T_{Rd4}=\left(A_{s\ell}/u_e\right)2A_e f_{ywd}\tan\theta
+        sympy: (A_sl/u_e)*2*A_e*f_ywd*tan(theta)
+      A90_por_s_necessario:
+        latex: \frac{A_{90}}{s}\ge\frac{T_{Sd}}{2A_e f_{ywd}\cot\theta}
+        sympy: T_Sd/(2*A_e*f_ywd*cot(theta))
+        observacao: DERIVADA por este extrator. NÃO está na fonte. TRd3 = TSd isolada.
+      A_sl_necessario:
+        latex: A_{s\ell}\ge\frac{T_{Sd}u_e}{2A_e f_{ywd}\tan\theta}
+        sympy: T_Sd*u_e/(2*A_e*f_ywd*tan(theta))
+        observacao: DERIVADA por este extrator. NÃO está na fonte. TRd4 = TSd isolada.
+    variaveis:
+      T_Sd:
+        descricao: momento de torção de cálculo
+        unidade: kN.m
+        valor: null
+      A_90:
+        descricao: área dos ramos do estribo contidos em UMA parede
+        unidade: m2
+        valor: null
+      s:
+        descricao: espaçamento dos estribos ao longo do eixo
+        unidade: m
+        valor: null
+      f_ywd:
+        descricao: resistência de cálculo do aço, no máximo 435 MPa
+        unidade: kN/m2
+        valor: null
+      A_e:
+        descricao: área limitada pela linha média da parede equivalente
+        unidade: m2
+        valor: null
+      theta:
+        descricao: inclinação da biela em relação ao eixo da peça, 30° a 45°
+        unidade: rad
+        valor: null
+      A_sl:
+        descricao: soma das barras longitudinais de torção
+        unidade: m2
+        valor: null
+      u_e:
+        descricao: perímetro de Ae
+        unidade: m
+        valor: null
+    dominio_validade: 'Elemento LINEAR (14.4.1: comprimento de pelo menos 3 vezes a maior dimensão). Abaixo
+      disso, ver V57. Só armadura dentro de he.'
+    conferencia: 'Equilíbrio de nó da treliça com θ = 30°, 38° e 45°: as duas expressões conferem.'
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-17.7.1.4-tau-Td
+    norma: NBR 6118:2023
+    item: 17.7.1.4
+    pagina: 144 (PDF 162)
+    clausula_ref: NBR6118-17.7.1-flexao-e-torcao
+    titulo: Tensão de torção e tensão principal de compressão
+    formas:
+      tau_Td:
+        latex: \tau_{Td}=T_d/2A_e h_e
+        sympy: T_d/(2*A_e*h_e)
+      sigma_principal:
+        latex: \sigma_1=\frac{\sigma_{cmd}}{2}+\sqrt{\left(\frac{\sigma_{cmd}}{2}\right)^2+\tau_{Td}^2}
+        sympy: sigma_cmd/2 + sqrt((sigma_cmd/2)**2 + tau_Td**2)
+        observacao: DERIVADA por este extrator. NÃO está na fonte. É o "estado plano de tensões" que a Norma
+          manda usar, sem escrever a expressão.
+    variaveis:
+      A_e:
+        descricao: área limitada pela linha média da parede equivalente
+        unidade: m2
+        valor: null
+      h_e:
+        descricao: espessura da parede equivalente
+        unidade: m
+        valor: null
+      T_d:
+        descricao: torção de cálculo
+        unidade: kN.m
+        valor: null
+      sigma_cmd:
+        descricao: tensão normal média de cálculo no banzo comprimido, compressão positiva
+        unidade: kN/m2
+        valor: null
+      tau_Td:
+        descricao: tensão tangencial de torção
+        unidade: kN/m2
+        valor: null
+    dominio_validade: 'Torção com "solicitações normais intensas" (não quantificado). Limite: "valores estabelecidos
+      na Seção 22", sem dizer qual. Ver V60.'
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-17.7.2.2-interacao-V-T
+    norma: NBR 6118:2023
+    item: 17.7.2.2 e 17.7.2.3
+    pagina: 145 (PDF 163)
+    clausula_ref: NBR6118-17.7.2-torcao-e-cortante
+    titulo: Bielas sob cortante e torção; soma dos estribos por ramo
+    formas:
+      interacao:
+        latex: \frac{V_{Sd}}{V_{Rd2}}+\frac{T_{Sd}}{T_{Rd2}}\le 1
+        sympy: Le(V_Sd/V_Rd2 + T_Sd/T_Rd2, 1)
+      ramo_externo:
+        latex: \left(\frac{A_\phi}{s}\right)_{ramo\ externo}\ge\frac{1}{n}\left(\frac{A_{sw}}{s}\right)_V+\left(\frac{A_{90}}{s}\right)_T
+        sympy: A_sw_s_V/n + A_90_s_T
+        observacao: DERIVADA por este extrator. NÃO está na fonte. 17.7.2.3 só diz para somar. Válida para
+          ramos iguais e estribo simples no contorno.
+      estribo_de_dois_ramos:
+        latex: \left(\frac{A_{sw}}{s}\right)_{total}\ge\left(\frac{A_{sw}}{s}\right)_V+2\left(\frac{A_{90}}{s}\right)_T
+        sympy: A_sw_s_V + 2*A_90_s_T
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Caso n = 2 da anterior.
+    variaveis:
+      T_Sd:
+        descricao: momento de torção de cálculo
+        unidade: kN.m
+        valor: null
+      V_Sd:
+        descricao: cortante de cálculo
+        unidade: kN
+        valor: null
+      V_Rd2:
+        descricao: resistência das bielas ao cortante, mesmo θ
+        unidade: kN
+        valor: null
+      T_Rd2:
+        descricao: resistência das bielas à torção, mesmo θ
+        unidade: kN.m
+        valor: null
+      n:
+        descricao: número de ramos paralelos ao cortante
+        unidade: '-'
+        valor: null
+      A_sw_s_V:
+        descricao: armadura do cortante, todos os ramos, por metro
+        unidade: m2/m
+        valor: null
+      A_90_s_T:
+        descricao: armadura de torção, um ramo, por metro
+        unidade: m2/m
+        valor: null
+    dominio_validade: 'Elemento LINEAR (14.4.1: comprimento de pelo menos 3 vezes a maior dimensão). Abaixo
+      disso, ver V57. Cortante em UMA direção. θ igual nos dois; 45° com o modelo I.'
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-22.3.2-22.3.3-limites-bielas-tirantes
+    norma: NBR 6118:2023
+    item: 22.3.1, 22.3.2 e 22.3.3
+    pagina: 184 (PDF 202)
+    clausula_ref: NBR6118-22.3-bielas-e-tirantes
+    titulo: Limites do método de bielas e tirantes
+    formas:
+      fcd1:
+        latex: f_{cd1}=0{,}85\,\alpha_{v2}f_{cd}
+        sympy: 0.85*alpha_v2*f_cd
+        observacao: bielas prismáticas ou nós CCC
+      fcd2:
+        latex: f_{cd2}=0{,}60\,\alpha_{v2}f_{cd}
+        sympy: 0.60*alpha_v2*f_cd
+        observacao: bielas atravessadas por mais de um tirante, ou nós CTT ou TTT
+      fcd3:
+        latex: f_{cd3}=0{,}72\,\alpha_{v2}f_{cd}
+        sympy: 0.72*alpha_v2*f_cd
+        observacao: bielas atravessadas por tirante único, ou nós CCT
+      A_s:
+        latex: A_s=\frac{F_{Sd}}{f_{yd}}
+        sympy: F_Sd/f_yd
+      angulo:
+        latex: 0{,}57\le\tan\alpha\le 2
+        sympy: And(Ge(tan(alpha), 0.57), Le(tan(alpha), 2))
+        observacao: Em relação ao eixo da armadura longitudinal.
+    variaveis:
+      f_cd:
+        descricao: resistência de cálculo do concreto
+        unidade: kN/m2
+        valor: null
+      alpha_v2:
+        descricao: 1 - fck/250, fck em MPa (definido em 17.5.1.5 e 17.4.2.2)
+        unidade: '-'
+        valor: null
+      F_Sd:
+        descricao: tração de cálculo no tirante
+        unidade: kN
+        valor: null
+      f_yd:
+        descricao: escoamento de cálculo
+        unidade: kN/m2
+        valor: null
+      alpha:
+        descricao: inclinação da biela em relação ao eixo da armadura longitudinal
+        unidade: rad
+        valor: null
+    dominio_validade: Elemento ou região D, no ELU, com treliça isostática escolhida pelo projetista.
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-9.4.2.6-9.5.2.4-area-transversal
+    norma: NBR 6118:2023
+    item: 9.4.2.6.1, 9.5.2.4.1, 9.5.2.4.2 e Figura 9.5
+    pagina: 38 e 44 (PDF 56 e 62)
+    clausula_ref: NBR6118-9.4.2.6-armadura-transversal-na-ancoragem
+    titulo: Armadura transversal na ancoragem e na emenda, em forma de área
+    formas:
+      ancoragem_phi_menor_32:
+        latex: \Sigma A_{st}\ge\frac{0{,}25\,F_{b}}{f_{ywd}}
+        sympy: 0.25*F_b/f_ywd
+        observacao: DERIVADA por este extrator. NÃO está na fonte. A Norma diz "resistir a 25 % da força
+          longitudinal de uma das barras ancoradas".
+      emenda_reforcada:
+        latex: \Sigma A_{st}\ge\frac{F_{b}}{f_{ywd}}
+        sympy: F_b/f_ywd
+        observacao: DERIVADA por este extrator. NÃO está na fonte. φ ≥ 16 mm, ou 25 % ou mais das barras
+          emendadas na seção. Metade em cada terço extremo, s ≤ 150 mm.
+    variaveis:
+      F_b:
+        descricao: força de uma barra; a Norma não diz se atuante ou As·fyd
+        unidade: kN
+        valor: null
+      f_ywd:
+        descricao: resistência do estribo; a Norma não diz qual limite usar aqui
+        unidade: kN/m2
+        valor: null
+    dominio_validade: Barra isolada ancorada por aderência ou emendada por traspasse. Ancoragem dispensada
+      com cobrimento e distância ≥ 3 φ (9.4.1.1). Ramos paralelos ao plano da emenda.
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: DERIVADA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: NBR6118-22.5.1-consolo-limites
+    norma: NBR 6118:2023
+    item: 22.2, 22.5.1.1 e 22.5.1.4.3
+    pagina: 183, 186 e 189 (PDF 201, 204 e 207)
+    clausula_ref: NBR6118-22.5.1.1-consolo-conceituacao
+    titulo: Classe do balanço curto e costura mínima
+    formas:
+      muito_curto:
+        latex: a<0{,}5d
+        sympy: Lt(a, 0.5*d)
+      curto:
+        latex: 0{,}5d\le a\le d
+        sympy: And(Ge(a, 0.5*d), Le(a, d))
+      viga_em_balanco:
+        latex: a>d
+        sympy: Gt(a, d)
+      costura:
+        latex: A_{s,cost}\ge 0{,}40A_{s,tir}
+        sympy: 0.40*A_s_tir
+        observacao: Em 2/3 de d. Escrito para consolo curto.
+      gamma_n:
+        latex: \gamma_n\ge 1{,}2
+        sympy: Ge(gamma_n, 1.2)
+    variaveis:
+      a:
+        descricao: distância da carga à face do apoio
+        unidade: m
+        valor: null
+      d:
+        descricao: altura útil do consolo
+        unidade: m
+        valor: null
+      A_s_tir:
+        descricao: armadura do tirante
+        unidade: m2
+        valor: null
+      gamma_n:
+        descricao: coeficiente adicional
+        unidade: '-'
+        valor: null
+    dominio_validade: Consolos. Aplicar ao pilarete é analogia (V57).
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte da região das equações a 170-300 dpi
+      divergencia: false
+    status: EXTRAIDA_AGUARDA_A2
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: DERIVADA-fendilhamento-equilibrio-sem-braco
+    norma: NBR 6118:2023
+    item: 21.2.1 com 22.3 (dedução)
+    pagina: 177 e 183-184
+    clausula_ref: NBR6118-BUSCA-NEG-forca-e-altura-de-fendilhamento
+    titulo: 'Fendilhamento por equilíbrio: falta o braço z, que nenhuma fonte do acervo dá'
+    formas:
+      tracao_transversal:
+        latex: T_{fd}=\frac{F_d\,(a-a_0)}{8z}
+        sympy: F_d*(a - a_0)/(8*z)
+        observacao: 'DERIVADA por este extrator. NÃO está na fonte. Equilíbrio de meia peça: F/2 entra a
+          a0/4 do eixo e sai a a/4.'
+    variaveis:
+      F_d:
+        descricao: força concentrada de cálculo, centrada
+        unidade: kN
+        valor: null
+      a:
+        descricao: largura da peça na direção analisada
+        unidade: m
+        valor: null
+      a_0:
+        descricao: largura carregada na mesma direção
+        unidade: m
+        valor: null
+      z:
+        descricao: 'altura entre a carga e a resultante espalhada: NÃO DADA PELO ACERVO'
+        unidade: m
+        valor: null
+    dominio_validade: Carga centrada e uniforme, uma direção por vez. Não cobre carga excêntrica, momento,
+      força horizontal nem placa junto à borda.
+    sensibilidade: 'T/F com a0/a = 0,2: 0,10 se z = a; 0,20 se z = a/2. Dobra conforme o z adotado. Com
+      a letra de 22.3.1 (tangente mínima 0,57 em relação à barra vertical), T/F não ficaria abaixo de 0,285,
+      seja qual for a0/a. Não está claro se esse limite se aplica aqui.'
+    status: PENDENTE_BIBLIOGRAFIA_NAO_USAR
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'

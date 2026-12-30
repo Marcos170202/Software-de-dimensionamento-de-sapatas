@@ -1740,3 +1740,21 @@ exemplos:
       os balanços ficam desiguais.
     status: LACUNA_DE_VALIDACAO
     rodada: '2026-12-30 sapata excêntrica: pilar fora do centro, na divisa e no canto'
+
+  - id: BUSCA-NEG-exemplo-torcao-fendilhamento-pilarete
+    norma: Acervo inteiro do repositório (9 PDFs na raiz)
+    tipo: BUSCA_NEGATIVA
+    clausula_ref: ACERVO-BUSCA-NEG-torcao-e-fendilhamento
+    titulo: NÃO HÁ no acervo exemplo resolvido de torção, de cortante com torção, de fendilhamento sob carga
+      em área reduzida nem de pilar armado
+    consequencia: O GATE 3 fica sem caso de terceiros para 17.5, 17.7 e 21.2. O único exemplo de estribo
+      do acervo é o cortante da viga alavanca (BASTOS-1.13-viga-alavanca-cortante-modelo-I), que serve só
+      à parcela de cortante.
+    conferencias_possiveis_sem_exemplo:
+    - Equilíbrio de nó da treliça espacial para TRd3 e TRd4, com θ entre 30° e 45°.
+    - 'Tensão na biela em TSd = TRd2: 0,50·αv2·fcd para qualquer θ.'
+    - 'Casos-limite: T = 0 devolve o cortante puro; V = 0 devolve a torção pura.'
+    - 'Troca de eixos: girar a seção 90° com os esforços não muda o resultado.'
+    limite: Isso prova conta certa, não prova modelo certo. Não substitui exemplo de terceiros.
+    status: LACUNA_DE_VALIDACAO
+    rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'

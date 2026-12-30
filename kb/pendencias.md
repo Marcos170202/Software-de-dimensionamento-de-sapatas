@@ -2712,3 +2712,125 @@ diagrama linear reequilibrado, ou deixar o canto fora da primeira entrega?
 - **NBR 6122, 7.6.2:** vai da página 23 à 24; os 2/3 e 50 % estão na 24.
 - **O PDF "(EMENTA)"** é o Projeto de Emenda de jun/2025, que se declara "NÃO TEM VALOR
   NORMATIVO". Só vale o arquivo "(Emenda 1-2026)".
+
+---
+
+# Rodada 2026-12-30 — pilarete: torção, cortante com torção, fendilhamento e estribos
+
+A Norma dá tudo para dimensionar à torção e ao cortante um pilarete com altura de pelo menos
+3 vezes o maior lado. Não dá a força de fendilhamento nem a altura para distribuir os estribos
+do topo. Não há exemplo resolvido no acervo.
+
+## V55 — O que chega no topo do pilarete — decisão humana, PRIORIDADE ALTA (decide se há fendilhamento)
+
+Fendilhamento existe quando a carga entra por área MENOR que a do topo (21.2.1). São três casos:
+pilar de concreto de mesma seção (não há área reduzida); pilar menor que o pilarete; placa de
+base metálica com chumbadores (21.2.1 e 21.2.4).
+**Pergunta.** Quais desses casos o programa atende? **Recomendação:** pedir o tipo de topo e as
+dimensões da área carregada; sem esse dado, não emitir veredito de fendilhamento.
+
+## V56 — Força de fendilhamento e altura dos estribos do topo — falta BIBLIOGRAFIA, PRIORIDADE ALTA
+
+21.2.1 manda armar "para resistir a todos os esforços de tração" e aceita bielas e tirantes. Não
+há expressão da força nem altura de distribuição na Norma, na Emenda 1, em Bastos ou em Cintra.
+- 22.2 dá só o alcance da região perturbada: h a partir do topo.
+- O volume de 3c por 3c da Figura 21.2 é de articulação de concreto, não de pilarete.
+- Por equilíbrio, T = F(a − a0)/(8z). O z não está no acervo, e T dobra entre z = a e z = a/2.
+- O aumento de resistência de 21.2.1 "deve ser reduzido" com carga não uniforme ou cisalhamento,
+  sem dizer quanto. O pilarete tem M, H e T no topo.
+**Onde buscar.** Capítulo de bloco parcialmente carregado em livro de concreto armado. Indicação
+do extrator, a confirmar: Leonhardt e Mönnig, "Construções de Concreto", volume 2; Fusco, "Técnica
+de Armar as Estruturas de Concreto". Nenhum está no acervo.
+**Pergunta.** Qual livro adotar? **Recomendação:** até lá, o engenheiro informa a força e a altura,
+e o programa só escolhe e confere os estribos.
+
+## V57 — Pilarete mais baixo que 3 vezes o lado — decisão humana, PRIORIDADE ALTA (reabre V21)
+
+A V21 foi fechada com recusa, anotando que a Seção 22 não cobre o pilarete. Textos novos:
+- 14.4.1: elemento linear só com comprimento de pelo menos 3h.
+- 22.5.1.1: balanço com a ≤ d é consolo; com a > d "deve ser tratado como viga em balanço".
+- 18.3.1: viga em balanço vale com comprimento de pelo menos h.
+- 22.2 e Figura 22.1-a4: o pilar sobre a fundação é região D até a altura h. Com placa menor no topo
+  (b3), há outra. Com altura até 2h, a peça toda é região D.
+- 22.5.1.2-e): em consolo, a treliça espacial da torção não se forma, por falta de comprimento.
+- 22.3 permite bielas e tirantes em qualquer caso, mas não dá a treliça pronta.
+22.5.1.1 e 18.3.1 foram escritos para consolo e viga. Usá-los no pilarete é analogia.
+**Pergunta.** O que fazer em cada faixa? **Recomendação:**
+1. Altura ≥ 3h: 17.4, 17.5 e 17.7 sem ressalva.
+2. Altura entre d e 3h: calcular como viga em balanço só com aceite do engenheiro impresso no
+   memorial; estribo sempre calculado, sem a dispensa de 17.4.1.1.2-c.
+3. Altura ≤ d: manter a recusa. Torção nessa faixa, nunca por 17.5.
+Mudar a recusa atual exige nova rodada do a2.
+
+## V58 — Espessura he da parede — decisão do a2, com um parâmetro do engenheiro
+
+he fica entre 2c1 e A/u, à escolha. Em seção quadrada, A/u < 2c1 sempre que b < 8c1 (43 cm com
+c1 = 5,4 cm): pilarete de 30 ou 40 cm cai no caso he = A/u, com Ae pelos eixos das barras de canto.
+c1 depende do cobrimento, do estribo e da barra, que são o que se quer escolher: a conta é iterativa.
+**Recomendação:** onde houver faixa, usar he = 2c1 e subir até A/u só se TRd2 não passar; usar o mesmo
+he em TRd2, taxa mínima, Ae e ue.
+
+## V59 — Ângulo θ — decisão humana
+
+Com o modelo I, 45° para tudo (17.7.2.1). Com o modelo II, o mesmo θ de 30° a 45° no cortante e na
+torção. θ menor economiza estribo e gasta mais barra longitudinal.
+**Recomendação:** modelo I e 45° como padrão; modelo II só se o engenheiro informar θ (como na V19).
+
+## V60 — Compressão alta junto com torção — decisão do a2
+
+17.7.1.4 pede a tensão principal de compressão sob "solicitações normais intensas" e o limite "da
+Seção 22", sem dizer quando nem qual (0,85, 0,72 ou 0,60 de αv2·fcd). O pilarete é peça comprimida.
+**Recomendação:** verificar sempre que houver torção, com 0,60, que é o do concreto atravessado por mais
+de um tirante. Se reprovar peças correntes, rever com o engenheiro.
+
+## V61 — Mínimos e soma das armaduras — decisão do a2
+
+1. A taxa mínima de estribos tem a mesma forma no cortante e na torção. A Norma não diz se soma.
+   **Recomendação:** um mínimo só, comparado com o total de V e T.
+2. Barras de torção e as do pilar: 17.7.1.2 manda somar na zona tracionada; 17.7.1.3 permite reduzir na
+   comprimida, sem fórmula. **Recomendação:** somar em todo o contorno e não reduzir.
+3. A90 conta um ramo; Asw conta todos. A soma se faz por ramo externo.
+4. Ramo interno, grampo e barra fora de he não contam para a torção.
+
+## V62 — Cortante nas duas direções com torção; espaçamento — decisão humana (liga com V24)
+
+17.7.2.2 tem um V e um T. Não há regra para Vx, Vy e T juntos, e o programa hoje recusa cortante nas duas
+direções (V24). O espaçamento máximo de 18.3.3.2 depende só de Vd/VRd2, sem a torção.
+**Recomendação:** manter a recusa de Vx com Vy, ou aceitar por escrito a soma linear
+Vx/VRd2x + Vy/VRd2y + T/TRd2 ≤ 1, que NÃO está na Norma. No espaçamento, usar a soma V/VRd2 + T/TRd2 no
+lugar de V/VRd2: também não está na Norma, e fica do lado seguro.
+
+## V63 — A torção é de equilíbrio ou de compatibilidade — decisão humana
+
+Só a de compatibilidade pode ser desprezada, e com condições (17.5.1.2). O programa não tem como saber.
+**Recomendação:** tratar toda torção informada como de equilíbrio, sem opção de desprezar.
+
+## V64 — Chumbadores — fora do acervo
+
+21.2.4 manda verificar arrancamento e esmagamento de borda pela "literatura técnica especializada" e pelos
+ensaios do fabricante. **Recomendação:** não calcular chumbador; imprimir o aviso e pedir ao engenheiro a
+tração que as barras do pilarete devem receber.
+
+## V65 — Estribos na emenda com a sapata — decisão do a2
+
+- Emenda com barras de 16 mm ou mais, ou com 25 % ou mais emendadas: força de UMA barra, metade da área em
+  cada terço extremo, a no máximo 150 mm (Figura 9.5). Comprimida: mais um estribo a 4 φ além de cada ponta.
+- Ancoragem de φ < 32 mm: 25 % da força de uma barra ao longo do comprimento, sem concentração.
+- Se a barra é tracionada: o traspasse passa ao de 9.5.2.2, com α0t = 2,0 quando mais de 50 % das barras
+  emendam na mesma seção (Tabela 9.4). Em barra de alta aderência numa só camada, 100 % ainda é permitido
+  (Tabela 9.3). O gancho passa a ser permitido na ancoragem; barra comprimida não leva gancho.
+**Pergunta.** Força da barra: a atuante ou As·fyd? **Recomendação:** As·fyd.
+Efeito na V11: a Figura 9.5 foi lida por visão e confirma 150 mm, 1/3 ℓ0, ΣAst/2 e 4 φ.
+
+## V66 — Como o programa escolhe as barras — decisão humana
+
+A Norma fixa limites (NBR6118-SINTESE-pilarete-o-que-a-norma-fixa) e não diz qual solução é melhor.
+**Pergunta.** Que bitolas a obra usa? Preferir menos aço ou menos barras? Quantas faixas de espaçamento?
+**Recomendação:** mostrar a solução de menor área e mais duas ou três, com bitolas de 10 a 25 mm e estribos de
+5 a 10 mm; no máximo três faixas (emenda na base, trecho corrente, topo), em múltiplos de 2,5 cm. São
+sugestões de prática, sem item normativo.
+
+## V67 — Sem exemplo resolvido para validar — PRIORIDADE ALTA (GATE 3)
+
+Nenhum exemplo de torção, cortante com torção ou fendilhamento no acervo. **Recomendação:** pedir ao usuário um
+exercício resolvido de viga à torção pela NBR 6118 e um de bloco parcialmente carregado.
