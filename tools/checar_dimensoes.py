@@ -879,6 +879,83 @@ caso("BLOCOS-afundamento", "dsigma/Es*dz", Q(100.0, "kPa") / Q(3e4, "kPa") * Q(0
 caso("MUTANTE-BLOCOS-J-com-z2", "kx*z**2*g -- DEVE FALHAR", _kx * _z**2 * _g, "kPa")
 
 
+# ---------------------------------------------------------------------------
+# Pilarete com torcao, estribos por trecho e fendilhamento (ruleset v27).
+# Numeros do caso 2 de REQ-PILARETE-29.
+# ---------------------------------------------------------------------------
+_h, _b, _c1 = Q(40.0, "cm"), Q(40.0, "cm"), Q(5.93, "cm")
+_T, _V = Q(20.0, "kN*m"), Q(120.0, "kN")
+_fcd, _fywd = Q(25.0 / 1.4, "MPa"), Q(500.0 / 1.15, "MPa")
+_he = _h * _b / (2 * (_h + _b))
+_Ae = (_b - 2 * _c1) * (_h - 2 * _c1)
+_ue = 2 * (_b + _h - 4 * _c1)
+_TRd2 = 0.50 * 0.9 * _fcd * _Ae * _he
+_VRd2 = 0.27 * 0.9 * _fcd * _b * (_h - _c1)
+_A90 = _T / (_fywd * 2 * _Ae)
+_AswV = Q(1.1352, "cm**2/m")
+_ramo = Q(0.3117, "cm**2")
+_s, _l0 = Q(7.5, "cm"), Q(120.54, "cm")
+_As1 = Q(2.0106, "cm**2")
+_tau = _T / (2 * _Ae * _he)
+_scmd = Q(9.0, "MPa")
+_hf, _F = Q(0.40, "m"), Q(100.0, "kN")
+
+caso("TORCAO-17.5.1.4.1-he", "A/u", _he, "cm")
+caso("TORCAO-17.5.1.4.1-Ae", "(b - 2*c1)*(h - 2*c1)", _Ae, "cm**2")
+caso("TORCAO-17.5.1.4.1-ue", "2*(b + h - 4*c1)", _ue, "cm")
+caso("TORCAO-17.5.1.5-TRd2", "0,50*alpha_v2*fcd*Ae*he*sen(2*theta)", _TRd2, "kN*m")
+caso("TORCAO-17.5.1.6-A90-por-s", "T/(fywd*2*Ae*cotg(theta))", _A90, "cm**2/m")
+caso("TORCAO-17.5.1.6-Asl", "T*ue/(fywd*2*Ae*tg(theta))", _T * _ue / (_fywd * 2 * _Ae), "cm**2")
+caso(
+    "TORCAO-17.5.1.2-Asl-minima",
+    "0,2*fctm/fywk*he*ue",
+    0.2 * Q(2.565, "MPa") / Q(500.0, "MPa") * _he * _ue,
+    "cm**2",
+)
+caso("TORCAO-17.7.2.2-soma", "V/VRd2 + T/TRd2", _V / _VRd2 + _T / _TRd2, "dimensionless")
+caso("TORCAO-17.7.1.4-tau", "T/(2*Ae*he)", _tau, "MPa")
+caso(
+    "TORCAO-17.7.1.4-sigma-1",
+    "scmd/2 + raiz((scmd/2)**2 + tau**2)",
+    _scmd / 2 + ((_scmd / 2) ** 2 + _tau**2) ** 0.5,
+    "MPa",
+)
+caso("TORCAO-ramo-externo", "(Asw/s)_V/n + A90/s", _AswV / 2 + _A90, "cm**2/m")
+caso("TORCAO-parcela-da-barra", "Asl*du/ue", _T / (_fywd * 2 * _Ae) * Q(20.0, "cm"), "cm**2")
+caso("ESTRIBO-area-por-metro", "n*A_phi_t/s", 2 * _ramo / _s, "cm**2/m")
+caso("EMENDA-9.5.2.4-area-por-terco", "0,5*As1*fyd/fywd", 0.5 * _As1 * _fywd / _fywd, "cm**2")
+caso("EMENDA-estribos-por-terco", "ell_0/(3*s)", _l0 / (3 * _s), "dimensionless")
+caso(
+    "FENDILHAMENTO-21.2.1-area",
+    "F/fywd + 2*e*h_fend",
+    _F / _fywd + 2 * _A90 * _hf,
+    "cm**2",
+)
+caso("MUTANTE-TORCAO-TRd2-sem-he", "0,50*alpha_v2*fcd*Ae -- DEVE FALHAR", 0.45 * _fcd * _Ae, "kN*m")
+caso("MUTANTE-TORCAO-Asl-sem-ue", "T/(fywd*2*Ae) -- DEVE FALHAR", _A90, "cm**2")
+caso("MUTANTE-TORCAO-tau-sem-he", "T/(2*Ae) -- DEVE FALHAR", _T / (2 * _Ae), "MPa")
+caso(
+    "MUTANTE-FENDILHAMENTO-sem-h-fend",
+    "F/fywd + 2*e -- DEVE FALHAR",
+    lambda: _F / _fywd + 2 * _A90,
+    "cm**2",
+)
+caso(
+    "ALCANCE-A90-dividida-por-dois-ramos",
+    "((Asw/s)_V + A90/s)/2 tem a mesma dimensao da conta certa",
+    "EMPIRICA",
+    "o pint nao separa: 2,020 em vez de 3,472 cm2/m, contra a seguranca. Quem "
+    "pega e test_caso_2_a_torcao_pede_a_area_em_CADA_ramo",
+)
+caso(
+    "ALCANCE-tg-no-lugar-de-cotg",
+    "A90 com tg(theta) e Asl com cotg(theta)",
+    "EMPIRICA",
+    "theta e adimensional e em 45 graus os dois coincidem. Quem pega e o caso "
+    "de 30 graus em test_caso_4_o_angulo_do_modelo_II_vale_na_torcao",
+)
+
+
 def main(padrao: str | None = None) -> int:
     falhas = 0
     largura = max(len(i) for i, *_ in CASOS)

@@ -45,10 +45,12 @@ integralmente mesmo num pilarete que passe folgado no cortante.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from calc_core.estrutural.dominio import (
     DECLARADO_EM_TEXTO,
+    ESCOPO_DESTA_VERSAO,
     NAO_DECLARADO_NA_FONTE,
     RecusaForaDeDominio,
     exigir_um_de,
@@ -67,12 +69,20 @@ __all__ = [
     "JUNTA_SEM_ADERENCIA_ASSEGURADA",
     "TIPOS_DE_JUNTA",
     "ALPHA_ANCORAGEM_BARRA_COMPRIMIDA",
+    "ALPHA_0T_TODAS_EMENDADAS",
+    "COM_EMENDA",
     "PHI_MAXIMO_PARA_TRASPASSE_MM",
+    "SEM_EMENDA",
+    "SITUACOES_DA_BASE",
+    "ell_b_nec_na_ancoragem",
     "f_bd",
     "ell_b_basico",
     "ResultadoTraspasse",
     "comprimento_de_traspasse",
     "exigencias_de_armadura_transversal_da_emenda",
+    "numero_de_estribos_no_trecho",
+    "area_transversal_por_terco_da_emenda",
+    "area_transversal_da_ancoragem",
     "ResultadoJunta",
     "verificar_junta",
 ]
@@ -105,6 +115,22 @@ um símbolo chamado ``alpha`` nu é veto do a6 (REQ-PILARETE-01).
 
 PHI_MAXIMO_PARA_TRASPASSE_MM = 32.0
 """Acima de 32 mm a emenda por traspasse é PROIBIDA (9.5.2, 1º parágrafo)."""
+
+ALPHA_0T_TODAS_EMENDADAS = 2.0
+"""α0t da Tabela 9.4 com mais de 50 % das barras emendadas na mesma seção.
+
+Ref.: ABNT NBR 6118:2023, item 9.5.2.2 e Tabela 9.4, p. 44
+[rule: NBR6118-9.5.2.2-traspasse-de-barras-tracionadas]
+"""
+
+COM_EMENDA = "COM_EMENDA"
+"""As barras do pilarete emendam com esperas que saem da sapata."""
+
+SEM_EMENDA = "SEM_EMENDA"
+"""As próprias barras do pilarete descem até a sapata."""
+
+SITUACOES_DA_BASE: tuple[str, ...] = (COM_EMENDA, SEM_EMENDA)
+"""Valores de ``emenda_na_base`` (REQ-PILARETE-25). Sem o campo: COM_EMENDA."""
 
 
 def f_bd(*, concreto: Concreto, aco: Aco, phi_mm: float,
@@ -168,14 +194,39 @@ class ResultadoTraspasse:
     """Ancoragem básica [m], já com o piso de 25 phi."""
     ell_b_nec: float
     """alpha_ancoragem·ell_b·(A_s,calc/A_s,ef) [m]."""
-    ell_0c_minimo: float
-    """max(0,6·ell_b ; 15·phi ; 200 mm) [m] — mínimo de EMENDA (9.5.2.3)."""
-    ell_0c: float
-    """Comprimento de traspasse adotado [m] = max(ell_b,nec ; ell_0c,mín)."""
+    ell_0c_minimo: float | None
+    """max(0,6·ell_b ; 15·phi ; 200 mm) [m]; ``None`` em barra tracionada."""
+    ell_0c: float | None
+    """Traspasse da barra COMPRIMIDA [m]; ``None`` em barra tracionada."""
     alpha_ancoragem: float
     boa_aderencia: bool
     fracao_emendada_na_mesma_secao: float
     declaracoes: tuple[str, ...]
+    alpha_0t: float | None = None
+    """α0t da Tabela 9.4; só em barra tracionada."""
+    ell_0t_minimo: float | None = None
+    """max(0,3·α0t·ell_b ; 15·phi ; 200 mm) [m]; só em barra tracionada."""
+    ell_0t: float | None = None
+    """Traspasse da barra TRACIONADA [m]."""
+
+    @property
+    def tracionada(self) -> bool:
+        """True quando o traspasse é o de 9.5.2.2 (barra tracionada).
+
+        Ref.: ABNT NBR 6118:2023, item 9.5.2.2, p. 44
+        [rule: NBR6118-9.5.2.2-traspasse-de-barras-tracionadas]
+        """
+        return self.ell_0t is not None
+
+    @property
+    def ell_0(self) -> float:
+        """Comprimento de traspasse adotado [m], comprimida ou tracionada.
+
+        Ref.: ABNT NBR 6118:2023, itens 9.5.2.2 e 9.5.2.3, p. 44
+        [rule: NBR6118-9.5.2.2-traspasse-de-barras-tracionadas]
+        [rule: NBR6118-9.5.2.3-traspasse-comprimidas]
+        """
+        return float(self.ell_0t if self.tracionada else self.ell_0c)
 
 
 DECLARACAO_ETA_2_DECLARADO = (
@@ -190,9 +241,16 @@ DECLARACAO_100_POR_CENTO_EMENDADAS = (
     "mesma seção \"quando se tratar de armadura permanentemente comprimida ou "
     "de distribuição\" — sem a Tabela 9.3 e sem alpha_0t, que valem só para "
     "barras TRACIONADAS. A autorização é uma HIPÓTESE SOBRE O ESFORÇO, não "
-    "sobre o elemento: se qualquer combinação tracionar a armadura, ela cai, "
-    "passam a valer 9.5.2.2 e a Tabela 9.4 — não implementadas — e este "
-    "software RECUSA."
+    "sobre o elemento: se qualquer combinação tracionar a armadura, ela cai e "
+    "passam a valer 9.5.2.2 e a Tabela 9.4."
+)
+
+DECLARACAO_TRASPASSE_TRACIONADO = (
+    "Barras tratadas como TRACIONADAS na emenda. Todas emendam na mesma "
+    "seção: a Tabela 9.3 (NBR 6118:2023, p. 43) permite, com barra de alta "
+    "aderência em uma camada, e a Tabela 9.4 (p. 44) dá alpha_0t = 2,0. Barra "
+    "e espera encostadas; separadas por mais de 4·phi, soma-se a distância "
+    "livre ao comprimento."
 )
 
 
@@ -207,11 +265,12 @@ def comprimento_de_traspasse(
     A_s_efetiva: float,
     fracao_emendada_na_mesma_secao: float = 1.0,
 ) -> ResultadoTraspasse:
-    """ell_0c da emenda pilarete->sapata. RECUSA phi > 32 mm e tração.
+    """Comprimento da emenda pilarete->sapata. RECUSA phi > 32 mm.
 
-    Ref.: ABNT NBR 6118:2023, itens 9.5.2 (Em1:2026), 9.5.2.1, 9.5.2.3,
-    9.4.2.4 e 9.4.2.5, p. 42-44 e 37-38
+    Ref.: ABNT NBR 6118:2023, itens 9.5.2 (Em1:2026), 9.5.2.1, 9.5.2.2,
+    9.5.2.3, 9.4.2.4 e 9.4.2.5, p. 42-44 e 37-38
     [rule: NBR6118-9.5.2.3-traspasse-comprimidas]
+    [rule: NBR6118-9.5.2.2-traspasse-de-barras-tracionadas]
     [rule: NBR6118-9.5.2.1-emenda-100-por-cento-comprimida]
     [rule: NBR6118-9.4.2.5-lb-necessario]
     [req: REQ-PILARETE-10-emenda-por-traspasse-pilarete-sapata]
@@ -219,18 +278,18 @@ def comprimento_de_traspasse(
         ell_0c = ell_b,nec >= max(0,6·ell_b ; 15·phi ; 200 mm)
         ell_b,nec = alpha_ancoragem·ell_b·(A_s,calc/A_s,ef),  alpha = 1,0
 
-    DUAS RECUSAS, e nenhuma delas é conservadorismo gratuito:
+        Barra tracionada: ell_0t = α0t·ell_b,nec
+                          >= max(0,3·α0t·ell_b ; 15·phi ; 200 mm),  α0t = 2,0
 
-    1. ``phi > 32 mm`` -> a emenda por traspasse é PROIBIDA pelo 1º parágrafo
-       de 9.5.2 (redação da Emenda 1:2026, que acrescenta "na execução" e
-       estende os cuidados a elementos lineares de seção inteiramente
-       tracionada, sem mudar o limite de 32 mm). Não há rota alternativa neste
-       software — a emenda por solda ou por luva não foi extraída.
-    2. armadura TRACIONADA em alguma combinação -> cai a autorização de
-       9.5.2.1 para emendar 100 % das barras na mesma seção; passariam a valer
-       9.5.2.2 e a Tabela 9.4, que esta versão NÃO implementa. É PROIBIDO
-       "assumir que é permanentemente comprimida porque é pilar": a hipótese é
-       sobre o ESFORÇO e o software a VERIFICA.
+    DUAS RECUSAS:
+
+    1. ``phi > 32 mm``: o traspasse é PROIBIDO pelo 1º parágrafo de 9.5.2
+       (redação da Emenda 1:2026). Solda e luva não estão neste software.
+    2. barra tracionada de CA-25 (lisa): a Tabela 9.3 não deixa emendar todas
+       na mesma seção.
+
+    "É pilar" não quer dizer "está sempre comprimida": quem diz se há tração é
+    a declaração e, com torção, o próprio cálculo (REQ-PILARETE-25, item 2).
 
     A relação ``A_s,calc/A_s,ef`` entra como a Norma escreve; com armadura
     efetiva igual à calculada ela vale 1,0 e ell_b,nec = ell_b.
@@ -255,88 +314,159 @@ def comprimento_de_traspasse(
                      "(emenda por solda, por luva) não foram extraídas para "
                      "este software: verifique fora dele.",
         )
-    if armadura_tracionada_em_alguma_combinacao:
+    tracionada = armadura_tracionada_em_alguma_combinacao
+    if tracionada and aco.categoria == "CA-25":
         raise RecusaForaDeDominio(
-            parametro="armadura_tracionada_em_alguma_combinacao",
-            valor=True,
-            intervalo="False — armadura PERMANENTEMENTE COMPRIMIDA",
-            fonte="ABNT NBR 6118:2023, 9.5.2.1, p. 43 — a autorização para "
-                  "emendar 100 % das barras na mesma seção vale 'quando se "
-                  "tratar de armadura permanentemente comprimida ou de "
-                  "distribuição'",
+            parametro="categoria do aço longitudinal",
+            valor=aco.categoria,
+            intervalo="barra de alta aderência, quando há tração na emenda",
+            fonte="ABNT NBR 6118:2023, 9.5.2.1 e Tabela 9.3, p. 43 — barra "
+                  "lisa tracionada só pode ter 25 % ou 50 % das emendas na "
+                  "mesma seção, e as do pilarete emendam todas juntas",
             forca=DECLARADO_EM_TEXTO,
-            apoio_no_ruleset="NBR6118-9.5.2.1-emenda-100-por-cento-comprimida",
-            sugestao="Com tração em alguma combinação passam a valer 9.5.2.2 e "
-                     "a Tabela 9.4 (proporção máxima emendada e alpha_0t), que "
-                     "esta versão NÃO implementa. O software RECUSA em vez de "
-                     "aplicar a regra da barra comprimida a uma barra "
-                     "tracionada.",
+            apoio_no_ruleset="NBR6118-9.5.2.2-traspasse-de-barras-tracionadas",
+            sugestao="Use CA-50 ou barras sem emenda na base.",
         )
 
     ell_b = ell_b_basico(concreto=concreto, aco=aco, phi_mm=phi_mm,
                          boa_aderencia=boa_aderencia)
     ell_b_nec = (ALPHA_ANCORAGEM_BARRA_COMPRIMIDA * ell_b
                  * (A_s_calculada / A_s_efetiva))
-    minimo = max(0.6 * ell_b, 15.0 * phi_mm / 1000.0, 0.200)
+    phi_m = phi_mm / 1000.0
+    minimo_comprimida = max(0.6 * ell_b, 15.0 * phi_m, 0.200)
+    minimo_tracionada = max(0.3 * ALPHA_0T_TODAS_EMENDADAS * ell_b,
+                            15.0 * phi_m, 0.200)
     return ResultadoTraspasse(
         phi_mm=phi_mm,
         f_bd_MPa=f_bd(concreto=concreto, aco=aco, phi_mm=phi_mm,
                       boa_aderencia=boa_aderencia),
         ell_b=ell_b,
         ell_b_nec=ell_b_nec,
-        ell_0c_minimo=minimo,
-        ell_0c=max(ell_b_nec, minimo),
+        ell_0c_minimo=None if tracionada else minimo_comprimida,
+        ell_0c=None if tracionada else max(ell_b_nec, minimo_comprimida),
         alpha_ancoragem=ALPHA_ANCORAGEM_BARRA_COMPRIMIDA,
         boa_aderencia=boa_aderencia,
         fracao_emendada_na_mesma_secao=fracao_emendada_na_mesma_secao,
         declaracoes=(DECLARACAO_ETA_2_DECLARADO,
-                     DECLARACAO_100_POR_CENTO_EMENDADAS),
+                     DECLARACAO_TRASPASSE_TRACIONADO if tracionada
+                     else DECLARACAO_100_POR_CENTO_EMENDADAS),
+        alpha_0t=ALPHA_0T_TODAS_EMENDADAS if tracionada else None,
+        ell_0t_minimo=minimo_tracionada if tracionada else None,
+        ell_0t=(max(ALPHA_0T_TODAS_EMENDADAS * ell_b_nec, minimo_tracionada)
+                if tracionada else None),
     )
 
 
+def ell_b_nec_na_ancoragem(*, concreto: Concreto, aco: Aco, phi_mm: float,
+                           boa_aderencia: bool, A_s_calculada: float,
+                           A_s_efetiva: float) -> float:
+    """Ancoragem reta necessária da barra [m]: na sapata e no topo do pilarete.
+
+    Ref.: ABNT NBR 6118:2023, item 9.4.2.5, p. 38
+    [rule: NBR6118-9.4.2.5-lb-necessario]
+    [req: REQ-PILARETE-25-estribos-por-trecho]  (4)
+
+        ell_b,nec = ell_b·A_s,calc/A_s,ef >= max(0,3·ell_b ; 10·phi ; 100 mm)
+
+    Mínimo de ANCORAGEM, que não é o de emenda. RECUSA phi >= 32 mm: ali
+    9.4.2.6.2 pede armadura nas duas direções e a conta das tensões de
+    fendilhamento, que este software não faz.
+    """
+    if phi_mm >= PHI_MAXIMO_PARA_TRASPASSE_MM:
+        raise RecusaForaDeDominio(
+            parametro="phi_longitudinal_mm",
+            valor=phi_mm,
+            intervalo="< 32 mm",
+            fonte="ABNT NBR 6118:2023, 9.4.2.6.2, p. 38 — a ancoragem de "
+                  "barra de 32 mm ou mais pede armadura nas duas direções e "
+                  "verificação das tensões de fendilhamento",
+            forca=ESCOPO_DESTA_VERSAO,
+            apoio_no_ruleset="NBR6118-9.4.2.6-armadura-transversal-na-ancoragem",
+            sugestao="Use barras mais finas.",
+        )
+    exigir_positivo("A_s_efetiva", A_s_efetiva,
+                    fonte="ABNT NBR 6118:2023, 9.4.2.5, p. 38",
+                    apoio_no_ruleset="NBR6118-9.4.2.5-lb-necessario")
+    ell_b = ell_b_basico(concreto=concreto, aco=aco, phi_mm=phi_mm,
+                         boa_aderencia=boa_aderencia)
+    return max(ell_b * A_s_calculada / A_s_efetiva,
+               0.3 * ell_b, 10.0 * phi_mm / 1000.0, 0.100)
+
+
+def numero_de_estribos_no_trecho(comprimento_m: float, s_mm: float) -> int:
+    """Estribos contados num trecho: a parte inteira de comprimento/s.
+
+    Ref.: ABNT NBR 6118:2023, itens 9.4.2.6.1 e 9.5.2.4, p. 38 e 44
+    [deriv: DER-armadura-transversal-da-emenda-e-da-ancoragem]
+
+    Arredonda para baixo: o estribo da ponta do trecho não conta. A folga de
+    1e-9 só evita que 40/10 vire 3 por arredondamento do computador.
+    """
+    return math.floor(comprimento_m * 1000.0 / s_mm + 1.0e-9)
+
+
+def area_transversal_por_terco_da_emenda(
+    *, area_de_uma_barra: float, f_yd_MPa: float, f_ywd_MPa: float,
+) -> float:
+    """ΣA_st/2 [m²], por barra emendada, em cada terço extremo da emenda.
+
+    Ref.: ABNT NBR 6118:2023, item 9.5.2.4 e Figura 9.5, p. 44
+    [rule: NBR6118-9.5.2.4.2-armadura-transversal-na-emenda]
+    [deriv: DER-armadura-transversal-da-emenda-e-da-ancoragem]
+
+        ΣA_st = A_s1·f_yd/f_ywd
+
+    Cada estribo dá UM ramo por barra emendada, não dois.
+    """
+    return area_de_uma_barra * f_yd_MPa / f_ywd_MPa / 2.0
+
+
+def area_transversal_da_ancoragem(
+    *, area_de_uma_barra: float, f_yd_MPa: float, f_ywd_MPa: float,
+) -> float:
+    """Área transversal [m²] ao longo da ancoragem: 25 % da força de uma barra.
+
+    Ref.: ABNT NBR 6118:2023, item 9.4.2.6.1, p. 38
+    [rule: NBR6118-9.4.2.6-armadura-transversal-na-ancoragem]
+    [deriv: DER-armadura-transversal-da-emenda-e-da-ancoragem]
+    """
+    return 0.25 * area_de_uma_barra * f_yd_MPa / f_ywd_MPa
+
+
 def exigencias_de_armadura_transversal_da_emenda(
-    *, phi_mm: float, ell_0c: float,
+    *, phi_mm: float, ell_0c: float, tracionada: bool = False,
 ) -> tuple[str, ...]:
-    """O TEXTO de 9.5.2.4.1/9.5.2.4.2; NÃO dimensiona Soma A_st.
+    """O TEXTO de 9.5.2.4.1 e 9.5.2.4.2 para o memorial.
 
     Ref.: ABNT NBR 6118:2023, itens 9.5.2.4.1 e 9.5.2.4.2, p. 44
     [rule: NBR6118-9.5.2.4.2-armadura-transversal-na-emenda]
     [req: REQ-PILARETE-10-emenda-por-traspasse-pilarete-sapata]
 
-    O QUE ESTA FUNÇÃO DELIBERADAMENTE NÃO FAZ: dimensionar a Soma A_st. Os
-    valores correspondentes (Soma A_st/2 em cada terço, 1/3·ell_0,
-    espaçamento <= 150 mm) existem SÓ NA FIGURA 9.5, foram transcritos da
-    camada de texto da figura pelo a1 e NÃO foram conferidos por leitura
-    vetorial. Enquanto não forem, o software impõe o TEXTO e REMETE o
-    dimensionamento ao projetista, com aviso no memorial — inventar o número
-    seria exatamente o que este projeto recusa.
-
-    9.5.2.4.2 é REMISSIVO: manda manter os critérios do caso anterior
-    (9.5.2.4.1, escrito para barras tracionadas) e ACRESCENTA o estribo a
-    4 phi além de cada extremidade. É por isso que o item de barras
-    tracionadas entra na cadeia de um pilarete comprimido.
+    A área e o espaçamento, lidos da Figura 9.5, são conferidos no trecho da
+    BASE (:mod:`calc_core.estrutural.pilarete.trechos`). O estribo a 4·phi das
+    pontas é só da barra comprimida (9.5.2.4.2). ``ell_0c`` é o comprimento da
+    emenda [m], qualquer que seja o caso.
     """
     exigir_positivo("ell_0c", ell_0c,
                     fonte="ABNT NBR 6118:2023, 9.5.2.4.2, p. 44",
                     apoio_no_ruleset="NBR6118-9.5.2.4.2-armadura-transversal-na-emenda")
     quatro_phi_mm = 4.0 * phi_mm
     dez_phi_mm = 10.0 * phi_mm
-    return (
+    dos_4_phi = () if tracionada else (
         f"NBR 6118:2023, 9.5.2.4.2 (p. 44): pelo menos UMA barra de armadura "
         f"transversal posicionada {quatro_phi_mm:.0f} mm (4·phi) ALÉM de cada "
-        f"extremidade da emenda, que tem {ell_0c * 1000.0:.0f} mm.",
-        "NBR 6118:2023, 9.5.2.4.1 (p. 44): a armadura transversal da emenda "
-        "deve ser capaz de resistir à força de UMA barra emendada, e os "
-        "estribos devem ser CONCENTRADOS nos terços extremos da emenda.",
+        f"extremidade da emenda, que tem {ell_0c * 1000.0:.0f} mm. A de baixo "
+        "fica DENTRO da sapata.",)
+    return dos_4_phi + (
+        "NBR 6118:2023, 9.5.2.4.1 e Figura 9.5 (p. 44): a armadura transversal "
+        "resiste à força de UMA barra emendada, metade em cada um dos terços "
+        "extremos, com espaçamento de no máximo 150 mm. Cada estribo conta um "
+        "ramo por barra. Por critério do programa, o espaçamento da emenda "
+        "vale no comprimento todo.",
         f"NBR 6118:2023, 9.5.2.4.1 (p. 44): estribos FECHADOS quando a "
         f"distância entre as duas barras mais próximas de duas emendas for "
         f"menor que {dez_phi_mm:.0f} mm (10·phi) — no pilarete o estribo já é "
         "fechado por 18.4.3, e o critério fica atendido por construção.",
-        "AVISO: a Soma A_st da armadura transversal da emenda NÃO é "
-        "dimensionada por este software. Os valores correspondentes existem "
-        "apenas na Figura 9.5 da NBR 6118:2023 e não foram conferidos por "
-        "leitura vetorial nesta rodada. O dimensionamento é remetido ao "
-        "projetista.",
     )
 
 

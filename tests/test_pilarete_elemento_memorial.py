@@ -28,6 +28,7 @@ from calc_core.estrutural.pilarete.elemento import (
 from calc_core.estrutural.pilarete.ligacao import (
     JUNTA_COM_ADERENCIA_DECLARADA,
     MONOLITICO,
+    SEM_EMENDA,
 )
 from calc_core.estrutural.pilarete.secao import BarraLongitudinal
 from calc_core.sapata_isolada.materiais import area_barra
@@ -85,7 +86,7 @@ def _dados_com_gamma_n():
         h_secao=0.24, b_secao=0.16, ell=0.75, N_d=400.0, M_Sd_x=10.0,
         M_Sd_y=5.0, H_x=10.0, phi_longitudinal_mm=12.5, d_agregado_mm=9.5,
         barras=barras(h=0.24, b=0.16, phi_mm=12.5, d_linha=0.05625),
-        espacamento_entre_eixos_mm=47.5, A_sw_por_s=2.0e-4,
+        espacamento_entre_eixos_mm=47.5,
         cobrimento_declarado_mm=45.0, N_gamma_f_1=286.0)
 
 
@@ -337,12 +338,19 @@ def test_memorial_registra_a_correcao_de_12_4_1_quando_aplicada():
 
 
 def test_memorial_traz_o_traspasse_e_as_exigencias_da_emenda():
-    """A espera é o que atravessa a junta — e a Soma A_st é REMETIDA."""
+    """A espera é o que atravessa a junta, e os estribos dela são conferidos.
+
+    Até a v26 a Soma A_st ia para o projetista; na v27 a Figura 9.5 dimensiona.
+    phi 16 com ell_0c = 60,3 cm pede 1,005 cm² em cada terço, e o estribo de
+    5,0 a cada 12,5 cm dá um ramo só em 20,1 cm: 0,196 cm². Não atende.
+    """
     memorial = " ".join(verificar_pilarete(dados()).memorial())
     assert "9.5.2.3 (p. 44)" in memorial
     assert "ell_0c = 602" in memorial
     assert "4·phi" in memorial
-    assert "remetido ao projetista" in memorial.lower()
+    assert "remetido ao projetista" not in memorial.lower()
+    assert ("Estribos em cada terço da emenda (9.5.2.4): no mínimo 1.005 cm², "
+            "adotado 0.1963 cm²: NÃO ATENDE") in memorial
 
 
 def test_cobrimento_insuficiente_reprova_sem_recusar():
@@ -438,7 +446,7 @@ def test_o_cruzamento_fecha_a_cadeia_ate_o_minimo_da_tabela_7_2():
     desigualdade, `atende_cobrimento` dá a segunda — e é ela que faz o mínimo
     da Tabela 7.2 valer para a PEÇA, e não para um número declarado à parte.
     """
-    resultado = verificar_pilarete(dados())
+    resultado = verificar_pilarete(dados(emenda_na_base=SEM_EMENDA))
     assert resultado.atendido is True
     consistencia = resultado.consistencia_de_cobrimento
     assert (consistencia.cobrimento_implicito_mm
@@ -801,7 +809,8 @@ def test_veredito_reprova_quando_o_cortante_reprova():
 
 def test_na_faixa_B_o_cortante_nao_entra_como_atendido_por_omissao():
     """O cortante NÃO FOI VERIFICADO — é PROIBIDO tratá-lo como atendido."""
-    resultado = verificar_pilarete(dados(ell=0.80, H_x=400.0))
+    resultado = verificar_pilarete(dados(ell=0.80, H_x=400.0,
+                                         emenda_na_base=SEM_EMENDA))
     assert resultado.elu_cortante is None
     assert resultado.atendido is resultado.elu_normal.atendido
     memorial = " ".join(resultado.memorial())
