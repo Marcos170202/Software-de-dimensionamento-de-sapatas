@@ -4,11 +4,41 @@
 # registros em APROVADA ou com PENDENTE_HUMANO resolvido por decisão humana
 # registrada.
 #
+# ===========================================================================
+# VERSÃO 27.1 (2026-12-30) — junta a v26.1 à v27 e acerta o pilarete.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27: nenhum id retirado e
+# nenhum status mudou. Os registros da v26.1 estão iguais aos da cópia de origem.
+#   derivacoes ............. 22 (+1: DER-recuo-da-barra-pela-dobra-do-estribo)
+#   requisitos_para_a5 ..... 49 (+3: REQ-PILARETE-30; REQ-BASE-08 e 09, da v26.1)
+#   requisitos_para_a3 ..... 48 (+1: REQ-UI-PILARETE-14)
+# Mudaram de texto, além dos da v26.1: NBR6118-18.4.2 e 18.3.3.2; REQ-PILARETE-07,
+#   23, 26, 27 e 29; REQ-UI-PILARETE-01 a 06, 08, 09, 10, 12 e 13.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v26.1 e
+# da v27, mais a gravação do pilarete no projeto. V57 continua sem resposta e nada
+# muda nela. GATE 1 CONTINUA NÃO CONGELADO.
+#
 # =============================================================================
 # VERSÃO 27 (2026-12-30) — dimensionamento do pilarete: torção, cortante com torção,
 # escolha de barras e estribos, estribos por trecho. 13 regras, 3 derivações, 8 requisitos
 # do a5 e 1 do a3 novos. V11, V58, V60, V61 e V65 fechadas. V55, V56, V57, V62, V66 e V67
 # abertas. GATE 1 NÃO CONGELADO. GATE 2 e GATE 3 reabrem para o pilarete.
+#
+# ===========================================================================
+# VERSÃO 26.1 (2026-12-30) — pilar que traciona a sapata reprova; estabilidade sem
+# compressão no solo; textos da prancha de momentos, do recalque e dos elementos
+# finitos.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v26: nenhum id retirado e
+# nenhum status mudou.
+#   requisitos_para_a5 ..... 40 (+2: REQ-BASE-08 e 09)
+# Mudaram de texto: REQ-BASE-01 e 04, REQ-UI-BASE-01, REQ-UI-MEF-01 e
+#   REQ-UI-REACAO-01.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v26,
+# mais _verificar_estabilidade, o texto da ancoragem do arranque e a prancha de
+# momentos. GATE 1 CONTINUA NÃO CONGELADO.
 #
 # ===========================================================================
 # VERSÃO 26 (2026-12-30) — teto N·c no momento da sapata rígida e acertos de
@@ -725,4 +755,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-b9e3cf3367528ba4a1f83bb1e2022860b2ca8f4842254a94eddc44e24986c191  ruleset.yaml
+90f531b2579c49120709286b1528441b45c8aa0b5c43d1156acbb521ff6a6ccc  ruleset.yaml

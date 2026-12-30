@@ -10,9 +10,22 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 27
+versao: 27.1
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v27 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v27.1 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 27.1 (2026-12-30) — junta a v26.1 (pilar que traciona a sapata, estabilidade
+#             sem compressão, textos da prancha, do recalque e dos elementos finitos) à
+#             v27 e acerta o pilarete.
+#
+# MUDA VEREDITO: barra em cada canto também sem torção; distância entre ramos do
+# estribo acima de 18.3.3.2 REPROVA (era aviso); quatro ramos pedem estribo duplo de
+# verdade. MUDA POSIÇÃO: a barra proposta recua até 3 mm por causa da dobra do estribo.
+# Tela: o pilarete vira módulo, na mesa e na web, e passa a ser gravado no projeto.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v26.1 e da v27.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 27 (2026-12-30) — dimensionamento do pilarete: torção, cortante com torção,
@@ -2877,6 +2890,11 @@ regras:
     metodo: calculo
     status: APROVADA
     implementacao: "estrutural.pilarete.detalhar_armadura_longitudinal"
+    uma_barra_por_vertice: >-
+      v27.1. 18.4.2.2, p. 153, lido de novo pelo a2: "Em seções poligonais, deve existir
+      pelo menos uma barra em cada vértice". Vale em todo pilar, com ou sem torção; com
+      torção, 18.3.4, p. 151, repete para o estribo. Contar quatro barras não basta: elas
+      podem estar no meio das faces.
     checagem_dimensional: "phi >= 10 mm; phi <= b_min/8; espaçamentos em mm comparados com mm. Homogêneo."
     checagem_numerica: >-
       Pilarete 30x30 cm: phi_max = 300/8 = 37,5 mm (não governa, pois 9.5.2
@@ -4470,6 +4488,8 @@ regras:
       ESPAÇAMENTO TRANSVERSAL ENTRE RAMOS:
         V_d <= 0,20·V_Rd2 -> s_t,máx = min(d ; 800 mm);
         V_d >  0,20·V_Rd2 -> s_t,máx = min(0,6·d ; 350 mm).
+      v27.1. O texto é "não pode exceder" (p. 151, lido de novo): passar do limite
+      REPROVA, como no espaçamento longitudinal.
       EMENDA 1:2026, INCLUSÃO com efeito direto sobre o pilarete: "Nos cantos
       dos estribos fechados e nos ganchos dos estribos abertos, se não houver
       barras longitudinais determinadas pelo cálculo, devem ser colocadas barras
@@ -7308,6 +7328,29 @@ derivacoes:
       T_Rd2 = 129,60. 50x70, c1 = 5,93, C25: 211,33 com 2·c1 e 230,00 kN·m com A/u; com
       T = 60, A90/s sobe de 3,112 para 3,516 cm²/m.
 
+  - id: DER-recuo-da-barra-pela-dobra-do-estribo
+    versao_do_texto: 27.1
+    natureza: DEDUCAO_GEOMETRICA
+    metodo: calculo
+    status: APROVADA
+    decidida_por: "a2-verificador. Geometria sobre o diâmetro mínimo de dobra da Norma; nenhum critério de resistência."
+    formula: "δ = máx(0 ; (D/2 − φ/2)·(1 − 1/√2)); distância da face ao eixo da barra = c + φt + φ/2 + δ"
+    itens_de_origem:
+      - "NBR 6118:2023, 9.4.6.1 e Tabela 9.2 (p. 40 e 41): D, diâmetro interno mínimo da curva do estribo — 3·φt até 10 mm"
+      - "NBR 6118:2023, 7.4.7.5 (p. 20): cobrimento medido na face externa do estribo"
+    deducao: >-
+      A curva interna tem raio D/2 e a barra, φ/2. Com a barra encostada nos dois lados
+      retos e D > φ, ela invadiria a curva. Encostada na curva, na diagonal, o centro
+      recua δ em cada direção.
+    uso_autorizado: "Posicionar as barras que o programa propõe e traçar o estribo em volta delas."
+    nao_autorizado: "Reprovar por δ barras digitadas pelo engenheiro: a Norma não fixa a posição da barra dentro da curva."
+    checagem_dimensional: "Comprimentos com comprimentos. OK."
+    checagem_numerica: >-
+      φ 10 com φt 6,3: D 18,9; invasão de 1,84 mm (o a5 mediu 1,8); δ 1,30. Outros, em mm:
+      10/5 0,73; 12,5/6,3 0,94; 16/6,3 0,42; 16/8 1,17; 10/10 2,93, o maior da busca; 20/6,3
+      zero. Com δ a barra só encosta na curva nas 5 bitolas e 4 estribos da busca, e a
+      espera, um φ ao lado, já fica no trecho reto.
+
   - id: DER-soma-de-cortante-e-torcao-por-ramo-externo
     natureza: DEDUCAO_DE_EQUILIBRIO
     metodo: calculo
@@ -8848,6 +8891,11 @@ requisitos_para_a5:
       min(2·b_min, 400 mm). O N_d de A_s,min é o da combinação mais
       desfavorável — interpretação declarada no memorial, porque a Norma não
       diz qual combinação usar.
+    barra_em_cada_canto: >-
+      v27.1, ratifica o a5. NÃO ATENDE se algum canto ficar sem barra, com ou sem torção.
+      Canto é o encontro da menor e da maior posição das barras em cada direção, com
+      folga de 1 mm, para que posição digitada com arredondamento não reprove. Hoje a
+      comparação é de 1e-9 m. Texto: "Uma barra em cada canto".
 
   - id: REQ-PILARETE-08-estribos-e-a-recusa-do-CA-60
     texto: >-
@@ -9826,6 +9874,7 @@ requisitos_para_a5:
 
   - id: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo
     criado_na_v27: true
+    versao_do_texto: 27.1
     prioridade: ALTA
     lado: INSEGURO
     texto: |
@@ -9847,6 +9896,25 @@ requisitos_para_a5:
          `A_sw_por_s` também vier, diferença maior que 1 % é RECUSA com os dois valores. Sem
          `numero_de_ramos`, vale n = 2 e a mesma comparação. Teste existente que declara
          área incoerente com o estribo tem de ser corrigido, não a guarda.
+      7. v27.1. DISTÂNCIA ENTRE RAMOS. Onde o cortante é verificado (FAIXA A) e V_Sd é
+         diferente de zero, a maior distância entre eixos de ramos vizinhos, no lado
+         perpendicular ao cortante, fica até s_t,máx de 18.3.3.2. Acima: NÃO ATENDE, com
+         o nome "Distância entre os ramos do estribo". Deixa de ser aviso.
+         Vale para o pilar: 17.4.1.1.6 manda os espaçamentos do elemento linear seguirem a
+         Seção 18, e 18.4.3 manda comparar com 18.3. A torção não entra em V_d. Na FAIXA B
+         não há cortante verificado, e nada muda; se a V57 for aceita, vale igual.
+         É comum: com cobrimento de 45 mm, dois ramos numa seção quadrada de 25 cm ou mais
+         só passam até V_Sd = 0,20·V_Rd2. E, com o cortante no lado menor, podem não
+         passar nem com força pequena (30x40 com H = 10 kN no lado de 30: 304 contra 242).
+      8. v27.1. LADO INSEGURO, achado do a2. `numero_de_ramos` declarado vale sem que os
+         ramos existam. Passa a valer: 2 = estribo simples; 4 = estribo duplo, isto é, o
+         externo mais um interno FECHADO, em volta de duas barras de cada face que os
+         ramos atravessam. Pede ao menos 4 barras nessas faces; o interno abraça as barras
+         i e m−1−i, com o i que dá a menor distância máxima. Os eixos dos ramos ficam a
+         (φ + φt)/2 da barra, por fora. Menos de 4 barras: NÃO ATENDE, "Quatro ramos pedem
+         quatro barras na face." Outro número: RECUSA de escopo. Grampo continua sem
+         contar. Na torção, só o estribo externo conta. Barra no canto do interno não pede
+         grampo.
       Memorial, sempre: he e o ramo que o deu, Ae, ue, c1, T_Rd2, V_Rd2, a soma, A90/s,
       (A_sw/s)_V, A_sl calculada e mínima, exigência por ramo e área do ramo.
 
@@ -9899,6 +9967,7 @@ requisitos_para_a5:
 
   - id: REQ-PILARETE-26-escolha-das-barras-e-dos-estribos
     criado_na_v27: true
+    versao_do_texto: 27.1
     prioridade: ALTA
     texto: |
       Função que propõe armaduras. NENHUMA conta própria: cada proposta é montada como
@@ -9908,7 +9977,7 @@ requisitos_para_a5:
       barras dobradas na emenda, 8 % na emenda, 350 mm com torção, grampos e ell_0.
       CRITÉRIO DO PROJETISTA (sem item normativo, editável, impresso como critério; V66):
         barras de 10, 12,5, 16, 20 e 25 mm; estribos de 5, 6,3, 8 e 10 mm;
-        espaçamentos de 7,5 a 20 cm, de 2,5 em 2,5 cm; estribo simples de dois ramos;
+        espaçamentos de 7,5 a 20 cm, de 2,5 em 2,5 cm; estribo simples ou, v27.1, duplo;
         uma bitola de barra só, arranjo simétrico, todas as barras no contorno.
       ORDEM: 1ª opção, a de MENOR ÁREA longitudinal. Empate: menos barras; depois menos aço
       transversal por metro (estribo 2·(b + h − 4·c) mais grampos, no trecho corrente);
@@ -9923,9 +9992,17 @@ requisitos_para_a5:
       de zero, RECUSA: o estribo não teria conta que o sustente.
       Escolher não é verificar: a opção adotada vira dado de entrada, e o veredito sai de
       uma verificação nova.
+    acertos_da_v27_1: |
+      Estribo duplo (REQ-PILARETE-23, item 8) só é tentado quando o simples não passa pela
+      distância entre ramos ou pela área. O interno entra na massa e no desenho, encostado
+      acima do externo. Enquanto não existir, a busca fica com dois ramos e responde
+      "Nenhuma armadura da busca atende", com o motivo "Distância entre os ramos do
+      estribo". Nunca oferecer opção que passe desse limite.
+      Posição das barras: com o recuo de REQ-PILARETE-30.
 
   - id: REQ-PILARETE-27-fendilhamento-no-topo
     criado_na_v27: true
+    versao_do_texto: 27.1
     prioridade: ALTA
     depende_de: "V55 (o que chega no topo) e V56 (livro com a força e a altura), sem resposta"
     texto: |
@@ -9935,8 +10012,10 @@ requisitos_para_a5:
       Dados do fendilhamento: `F_fend_x_d` e `F_fend_y_d` (kN, de cálculo, tração na direção
       de h e de b, >= 0), `h_fend` (m, a partir do topo) e `fonte_fend` (texto: livro e
       página, ou modelo do engenheiro). Valem igual para PILAR_MENOR e PLACA_METALICA.
-      1. Faltou qualquer um dos quatro: SEM VEREDITO de fendilhamento. Nenhum valor padrão,
-         nenhuma sugestão de número.
+      1. Faltou qualquer um dos quatro, inclusive a fonte (v27.1): NÃO VERIFICADO. Nenhum
+         valor padrão, nenhuma sugestão de número. Os números informados não entram em
+         conta nenhuma, e o memorial diz o que falta. Não é recusa: a falta da fonte não
+         atinge flexocompressão, cortante nem torção, e não aprova nada.
       2. PILAR_MESMA_SECAO: "não se aplica", por declaração do engenheiro: a carga entra pela
          seção inteira. NAO_INFORMADO: "não verificado".
       3. Com os dados, em cada direção:
@@ -9945,7 +10024,7 @@ requisitos_para_a5:
          direção; no outro par de ramos, só a da torção. Soma-se porque 21.2.1 pede armadura
          para "todos os esforços de tração". f_ywd <= 435 MPa. γn multiplica F_d.
          Grampo não conta.
-      4. h_fend maior que a altura do pilarete, ou fonte vazia: RECUSA com o campo.
+      4. h_fend maior que a altura do pilarete, ou força negativa: RECUSA com o campo.
       5. Resultado próprio: ATENDE, NÃO ATENDE, NÃO VERIFICADO ou NÃO SE APLICA. NÃO ATENDE
          derruba o conjunto. NÃO VERIFICADO não derruba nem aprova: entra na lista do que não
          foi verificado, ao lado do veredito.
@@ -9980,11 +10059,15 @@ requisitos_para_a5:
 
   - id: REQ-PILARETE-29-casos-de-aceite-da-v27
     criado_na_v27: true
+    versao_do_texto: 27.1
     texto: |
       Calculados pelo a2 com programa próprio; flexocompressão com M_Rd do módulo. C25,
       γc 1,4, CA-50, γs 1,15, cobrimento 45 mm, brita 19 mm, boa aderência, modelo I,
       N_gamma_f_1 não informado, engastado na base e livre no topo, M_y = 0, H no plano de h.
       Tolerância 0,5 %, salvo σ (2 %).
+
+      v27.1. Casos 1 a 7: barras digitadas, a c + φt + φ/2 da face, sem o recuo de
+      REQ-PILARETE-30; os números não mudam. Casos 8 a 10: barras propostas, com o recuo.
 
       Caso 1. 40x40, altura 1,30 m, N 500, M_x 60, H 40, T 15. 8 φ 12,5 (4 em cada face
         perpendicular ao plano de h), φt 6,3 c/12,5.
@@ -10000,18 +10083,24 @@ requisitos_para_a5:
         por ramo 3,472 cm²/m: c/7,5 atende (4,156); c/10 não (3,117)
         contando A90 com dois ramos, c/12,5 passaria (2,494 contra 2,020): é o erro a barrar
         A_sl 3,2694; índice A 0,9130; σ_1 9,30 <= 9,643 MPa. Pede um grampo.
+        v27.1: NÃO ATENDE, só por "Distância entre os ramos do estribo": 303,7 contra
+        204,4 mm, porque V_Sd 120 passa de 0,20·V_Rd2 = 118,27 kN.
+      Caso 2-A. O caso 2 com H 115: limite de 340,7 mm, ATENDE. Soma 0,5088; (A_sw/s)_V
+        0,7601; por ramo 3,285: c/7,5 atende (4,156); c/10 não (3,117).
+      Caso 2-B. O caso 2 com 4 ramos: NÃO ATENDE, há 3 barras na face e não 4.
       Caso 3. 30x30, altura 0,95 m, N 400, M_x 20, H 20, T 5, 4 φ 16, φt 6,3.
         he 7,50; Ae 329,06; ue 72,56; T_Rd2 19,832; A90/s 1,7474; A_sl 1,2679;
         soma 0,3160; índice A 0,2951
       Caso 4, θ. Seção do caso 2, T 15, modelo II com θ = 30°: T_Rd2 55,107; A90/s 1,2577;
         A_sl 4,2470. Com 45°: 63,632; 2,1784; 2,4520.
+        Só os números: com H 120, os dois NÃO ATENDEM pela distância entre ramos (v27.1).
       Caso 5, he. 40x60 com c1 6,00: he 12, T_Rd2 129,60 pelos dois ramos. 50x70 com c1 5,93:
         he 11,86, T_Rd2 211,33; com T 220, sobe para he 14,58 e T_Rd2 230,00.
       Caso 6, V60. 40x40, 8 φ 20 (3 por face), φt 6,3, M_x 30, T 15: N 1700 -> σ_1 8,69,
         ATENDE; N 2300 -> 11,46, DECISÃO DO ENGENHEIRO (entre 9,643 e 13,661).
       Caso 7, fendilhamento. Caso 1 com φt 8 e F_x 100 kN, h_fend 0,40 m, fonte "teste":
         precisa de 2,300 + 1,742 = 4,042 cm²; c/10 dá 4,021, não atende; c/7,5 dá 5,027,
-        atende. Sem a fonte: RECUSA. Sem F_x: NÃO VERIFICADO, sem mudar o resto.
+        atende. Sem F_x ou sem a fonte: NÃO VERIFICADO, sem mudar o resto.
       Caso 8, escolha. Dados do caso 1, com emenda. Na ordem:
         12 φ 10 (4 por face), 6,3 c/10, 9,42 cm²;
         8 φ 12,5 (2 na direção de h, 4 na de b), 6,3 c/12,5, 9,82 cm²;
@@ -10019,6 +10108,13 @@ requisitos_para_a5:
         φ 20 e φ 25 fora: ell_0t 150,7 e 188,3 cm, maiores que 130 cm.
       Caso 9, escolha sem emenda. Dados do caso 3:
         4 φ 12,5, 5 c/10; 8 φ 10 (2 e 4), 5 c/10; 4 φ 16, 5 c/10; 4 φ 20, 5 c/10.
+      Caso 10, escolha perto do limite dos ramos (v27.1; calculado com o módulo e o recuo,
+        não por programa próprio). Só com estribo simples:
+        caso 2, H 120: nenhuma opção, por "Distância entre os ramos do estribo";
+        caso 2-A, H 115: 14 φ 10 (2 na direção de h, 7 na de b), 6,3 c/7,5; 6 φ 16
+        (2 e 3), 10 c/17,5; 10 φ 12,5 (2 e 5), 8 c/12,5; 4 φ 20, 10 c/20.
+        Com o estribo duplo o caso 2 tem opções; em ensaio do a2, a primeira foi
+        14 φ 10 (2 e 7), 6,3 c/10. É indicação, não valor de aceite.
 
       PROPRIEDADES: T = 0 devolve exatamente os números de hoje; girar a seção 90° com os
       esforços não muda nada; trocar o sinal de T não muda nada; nenhuma proposta com área
@@ -10026,6 +10122,25 @@ requisitos_para_a5:
       T com altura de 2,99 vezes o lado é recusada; `A_sw_por_s` incoerente é recusado.
       Sem exemplo resolvido de terceiros (V67): estes casos provam a conta, não o modelo. O
       GATE 3 da torção fica aberto até haver um.
+
+  - id: REQ-PILARETE-30-barra-de-canto-e-dobra-do-estribo
+    versao_do_texto: 27.1
+    prioridade: ALTA
+    texto: |
+      [deriv: DER-recuo-da-barra-pela-dobra-do-estribo]. As armaduras não podem ter
+      conflito, e o desenho tem de mostrar as barras onde o cálculo as pôs. Por isso não
+      basta critério de desenho.
+      1. Barras propostas pelo programa: TODAS a c + φt + φ/2 + δ da face, não só as de
+         canto. O retângulo de barras continua regular, e as do meio da face ficam a δ do
+         estribo. d e c1 saem dessas posições, um pouco menores e maiores: lado seguro. O
+         índice de flexocompressão subiu no máximo 0,9 % nas opções dos casos 8, 9 e 10.
+      2. Estribo no desenho: eixo a φ/2 + φt/2 + δ do eixo das barras extremas. Nas barras
+         propostas, o cobrimento do estribo dá exatamente o declarado.
+      3. Barras digitadas: valem onde foram postas. Se a distância à face for menor que
+         c + φt + φ/2 + δ, só aviso: "Com a dobra do estribo, o cobrimento fica {x} mm
+         menor que o declarado." {x} com 1 casa. Abaixo de c + φt + φ/2 continua a recusa
+         de REQ-PILARETE-09.
+      Aceite: φ 10, φt 6,3 e c 45: eixo a 57,60 mm. φ 16, φt 5 e c 45: 58,00 mm, δ zero.
 
   - id: REQ-ETA-C-01-eta-c-ausente-no-motor-amplo-lado-inseguro
     prioridade: ALTA
@@ -10318,7 +10433,7 @@ requisitos_para_a5:
   # v24 — base que levanta, cortante e molas (V37)
   # ---------------------------------------------------------------------------
   - id: REQ-BASE-01-um-plano-so
-    versao_do_texto: 26
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: |
       Uma única pressão plana, plano_sem_tracao, em momento_unitario,
@@ -10331,12 +10446,12 @@ requisitos_para_a5:
     sem_equilibrio: |
       plano_sem_tracao devolve None quando a resultante cai na borda ou fora da
       base, ou quando quase toda ela descola. Nunca devolver zero nem o plano
-      comum. Em combinação última com N > 0, a sapata fica reprovada:
+      comum. Em combinação última com N > 0 (folga em REQ-BASE-08), a sapata fica reprovada:
         "{comb}: sem contar o peso próprio, a carga cai fora da base ou quase toda
         ela levanta. Momento, bielas e cortante não foram calculados nesta
         combinação."
-      O dimensionamento automático trata isso como não atendido. N <= 0 continua
-      como hoje.
+      O dimensionamento automático trata isso como não atendido. N <= 0
+      (v26.1): REQ-BASE-08.
     peso_proprio: >-
       Continua fora do N dos esforços na sapata. Conferido: o momento sem o peso
       nunca ficou abaixo do líquido com ele, e a mediana é 0,3 % maior. É
@@ -10400,7 +10515,7 @@ requisitos_para_a5:
       aceita porque o valor de hoje vinha de reações que somam mais que N; não era
       margem escolhida.
   - id: REQ-BASE-04-tensao-maxima-no-solo
-    versao_do_texto: 26
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: >-
       _estado_tensao: fora do núcleo central, sigma_max é o pico do plano sem
@@ -10434,6 +10549,8 @@ requisitos_para_a5:
       que 1, teto de 99,9. Resultante fora da base: só "{comb}: a carga cai fora da
       base.", sem σ_máx. N total <= 0 (v26, texto do a5 ratificado): só "{comb}: a
       carga total arranca a sapata, sem compressão no solo."
+      É sobre a carga de serviço com o peso próprio; a tração do pilar, na
+      combinação última e sem o peso, é outra linha (v26.1, REQ-BASE-08).
       Aceite: 3 × 2 m, N total 1000 kN, Mx 300, My 600, σ_adm = 600 kPa: pico 583
       contra 720, não falha; média 167, não falha; área 42,0 % contra 66,7 %, com
       contato real de 77,1 %. Uma linha só, a da área.
@@ -10531,6 +10648,106 @@ requisitos_para_a5:
       Atualizar os que fixam os números errados, em especial o que mede o defeito
       em tests/test_conformidade_solo_blocos.py. O a5 lista cada um no relatório,
       com o valor antigo, o novo e a causa.
+
+  - id: REQ-BASE-08-pilar-sem-compressao
+    versao_do_texto: 26.1
+    prioridade: ALTA
+    norma: "NBR 6122:2022, 6.2.1, alíneas e) e g), p. 17, e 3.38, p. 8; NBR 6118:2023, 22.6.2.2-a), p. 192, 22.6.4.1.2, p. 193, e 9.4"
+    decisao: >-
+      REPROVAR. A tração e a flexão são estados-limites últimos (6122, 6.2.1), e a
+      sapata trabalha à flexão nas duas direções. Com o pilar puxando para cima, quem
+      equilibra é o peso próprio com a terra em cima: a tração passa para a face
+      superior. O programa só calcula a armadura de baixo, o cortante e a punção para
+      baixo e a ancoragem à compressão.
+      Não é proibição da norma, e sim cálculo que falta: 6122, 5.7, p. 15, manda
+      dimensionar a fundação tracionada para a tração total. Aprovar à mão continua
+      possível fora do programa.
+    texto: |
+      N, Mx e My da combinação última, na base e sem o peso próprio (_na_base).
+      Folga de 1e-6 em kN e em kN·m, para o resto de arredondamento de 1,4·100.
+        N < −folga ............ pilar tracionado: reprova.
+        |N| <= folga e |Mx| ou |My| > folga: reprova, com o segundo texto. Hoje esse
+                                momento some da conta.
+        |N| <= folga, sem momento: nada a calcular nesta combinação, e não reprova.
+        N > folga ............. REQ-BASE-01.
+      Publicar em ResultadoSapata.pilar_sem_compressao os nomes, uma vez cada, dos
+      dois casos que reprovam. `aprovado` exige a lista vazia. Não juntar com
+      sem_equilibrio: ali se aumenta a base, e aqui mais base não resolve (com N = 0
+      a conta |My|/N dividiria por zero).
+    reprovacao: |
+      Uma linha só, a primeira da lista, com a combinação de menor N; em empate, a
+      primeira. {T} = −N, com 1 casa e vírgula.
+        "{comb}: o pilar traciona a sapata com {T} kN. Flexão, cortante e punção
+        para cima não foram calculados: faltam a armadura superior e a ancoragem do
+        pilar à tração."
+      Se nenhuma é tracionada e há N = 0 com momento:
+        "{comb}: o pilar passa momento à sapata sem comprimi-la. Flexão e cortante
+        para cima não foram calculados: falta a armadura superior."
+    dimensionamento: |
+      As outras combinações dimensionam a sapata como sempre, e a armadura de baixo
+      aparece. A tração não faz crescer a base nem a altura e não conta para
+      `convergiu`. Se nenhuma combinação última tem N > folga e a lista não está
+      vazia: sem armadura (nem a mínima), sem punção, sem aumentar h, sem o alerta
+      "Altura não convergiu" e sem "O dimensionamento automático não convergiu".
+    memorial: |
+      Com a lista não vazia:
+        flexão:    "A armadura superior, para as combinações com o pilar tracionado,
+                   não foi calculada."
+        ancoragem: "Os arranques foram verificados só à compressão."
+      Se só há N = 0 com momento, a da flexão é "A armadura superior, para as
+      combinações sem compressão do pilar, não foi calculada." e a da ancoragem não
+      sai.
+    aceite: |
+      Dados do exemplo da interface: pilar 0,20 × 0,50 m, base a 1,50 m, σ_adm =
+      250 kPa. G permanente e W vento, só N e My.
+      1. G 200; W N −400, My 30; automático. Hoje 3,85 × 1,85 × 1,25 m APROVADA.
+         N último −280 (1.4G + 1.4*W) e −360 (ELU-est W). Reprova: "ELU-est W: o
+         pilar traciona a sapata com 360,0 kN. ..." As dimensões não mudam. A carga
+         total de serviço ainda é +30 kN: a linha de REQ-BASE-04 não sai.
+      2. 3 × 3 × 1 m, G 60; W N −150. N último −126 e −150: reprova com 150,0 kN.
+      3. 2 × 2 × 0,60 m, G 200; W N −150. N último −10 só em ELU-est W: reprova com
+         10,0 kN.
+      4. 2 × 2 × 0,60 m, G 140; W N −100. N último 0 em ELU-est W, sem momento:
+         continua aprovada.
+      5. O mesmo com W My 30: N 0 e My 42 em ELU-est W. Reprova com o segundo texto.
+      6. 1,40 × 1,40 × 0,60 m, só G −300: sem armadura; hoje saem 12,6 cm² por
+         direção com M_d = 0. Duas linhas: a do pilar, com 420,0 kN em ELU-G, e a de
+         REQ-BASE-04, em ELS-G.
+    aberto: >-
+      PENDENTE_HUMANO, junto com NBR6122-6.2.1.1.2. O arrancamento com os
+      coeficientes da norma, 1,4·tração <= (G + peso)/1,2, não é verificado. Quase
+      sempre a linha do pilar reprova antes (caso 1: 560 contra 358 kN). Escapa a
+      sapata com G >= 1,4·W e peso com terra menor que cerca de 0,28·W: G 200, W −140
+      e peso 30 dá 196 contra 192 kN e não reprova.
+
+  - id: REQ-BASE-09-estabilidade-sem-compressao
+    versao_do_texto: 26.1
+    prioridade: ALTA
+    texto: |
+      _verificar_estabilidade com N total de serviço, peso próprio incluído, <= 0:
+      fs_deslizamento = fs_tombamento_x = fs_tombamento_y = 0,0 e ok = False, haja ou
+      não força horizontal e momento. Sem contato não há atrito, coesão nem braço
+      estabilizante: o que resiste é zero. Não deixar infinito nem o valor da conta,
+      que sai negativo: a tela escolhe a pior combinação pelo menor fator, e o
+      infinito a esconde.
+      Com N total > 0 nada muda.
+    textos: |
+      Reprovação: só a linha de REQ-BASE-04 ("{comb}: a carga total arranca a sapata,
+      sem compressão no solo."), sem "Estabilidade em ...". Outra combinação, com
+      N total > 0, que falhe em estabilidade continua com a linha dela.
+      Memorial, se a pior combinação tem N total <= 0, no lugar das contas de FS:
+        "A combinação mais desfavorável é {comb}. Nela a carga total arranca a
+        sapata: não há apoio que resista ao deslizamento nem ao tombamento."
+      Tabelas: 0,00 nos três fatores e NÃO ATENDE. O fecho é o de hoje para
+      reprovação, "A sapata não atende ao fator de segurança exigido."; "A sapata é
+      estável ..." nunca sai com uma combinação assim.
+    aceite: |
+      1,40 × 1,40 × 0,60 m, dados do exemplo, peso próprio com terra 59,5 kN.
+      1. Só G −300: ELS-G com N total −240,5; fatores 0, 0 e 0; ok False.
+      2. G 60; W N −150: G + W com −30,5 kN, fatores 0, ok False; ELS-G e G + -W com
+         fatores infinitos, ok True.
+      3. O caso 2 com um segundo vento V, My 10: o resumo mostrava "FS -7.11
+         (tombamento X)"; passa a mostrar 0,00.
 
 requisitos_para_a3:
   - id: REQ-UI-SIGMA-01-rotulo-de-ELU
@@ -11272,6 +11489,8 @@ requisitos_para_a3:
       - >-
         O arquivo `.s7proj` salvo antes e depois de usar a janela do pilarete é
         idêntico (REQ-UI-PILARETE-12).
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. A janela solta e a instância única caem: o pilarete é módulo. Continua inteira a separação: nada passa da sapata para o pilarete nem o contrário, os campos são próprios, e verificar o pilarete não muda o ResultadoSapata. Os critérios sobre grab_set, _montar_corpo e reabertura não valem mais; o do .s7proj é o de REQ-UI-PILARETE-14, item 6.
 
   - id: REQ-UI-PILARETE-02-metodo-de-seguranca-e-a-rotulagem-dos-esforcos
     criado_na_v14: true
@@ -11318,6 +11537,8 @@ requisitos_para_a3:
       - >-
         Busca textual em `janela_pilarete.py` não encontra "admissiv",
         "sigma_adm", "6.3.2", "6.3.3", "vento" nem "FS".
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. A faixa de (a) passa a ser a frase curta; o AVISO_METODO_DE_CALCULO inteiro abre na ajuda. (b) a (e) continuam.
 
   - id: REQ-UI-PILARETE-03-nenhum-default-silencioso-e-o-tri-estado-que-um-checkbox-perde
     criado_na_v14: true
@@ -11419,6 +11640,8 @@ requisitos_para_a3:
       - >-
         As listas dos Combobox são `is`-idênticas às tuplas importadas do núcleo
         (nenhuma string reescrita na tela).
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. (1) a (6) continuam. As listas mostram nomes em português, tirados de um mapa com exatamente os itens das tuplas do núcleo; a tela envia o item do núcleo. O texto de (4) e o motivo de cada campo vão para a ajuda. alpha_estribo_graus deixa de ser campo: a tela mostra "Estribos a 90°" e envia 90, a única opção que o programa verifica.
 
   - id: REQ-UI-PILARETE-04-campos-condicionais-por-ramo-e-a-assimetria-das-guardas
     criado_na_v14: true
@@ -11511,6 +11734,8 @@ requisitos_para_a3:
       - >-
         H_x = 10 e H_y = 0,001 chega ao núcleo como (10,0; 0,001) e a tela
         exibe a recusa de cortante biaxial; a tela não zera nem compõe nada.
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. Campo de ramo não escolhido fica no lugar, apagado e vazio, em vez de sumir: nada pula na tela. A regra do None não muda. O aviso de "0" e "0,001" vai para a ajuda; quem barra é o núcleo.
 
   - id: REQ-UI-PILARETE-05-cruzamento-cobrimento-x-barras-e-por-que-sao-dois-lugares
     criado_na_v14: true
@@ -11577,6 +11802,8 @@ requisitos_para_a3:
       - >-
         O texto explicativo dos dois canais está visível junto ao bloco de
         armadura sem exigir clique em "detalhes".
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. A tela continua proibida de calcular posição. O NÚCLEO pode, pelo botão "Usar esta armadura" (REQ-UI-PILARETE-14, item 4). O texto dos dois canais vai para a ajuda; a recusa e a linha do memorial não mudam.
 
   - id: REQ-UI-PILARETE-06-uma-bitola-so-area-vinda-do-nucleo-e-a-contagem-de-barras
     criado_na_v14: true
@@ -11702,6 +11929,8 @@ requisitos_para_a3:
         implicado pelas posições produz na tela a RECUSA do núcleo (200 mm
         contra 184 mm reais, na seção 30×30 com 4 phi 16 e d' = 5,8 cm), com a
         fonte 18.4.2.2 — a tela não a antecipa nem a suprime.
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. O texto do item (4) vai para a ajuda. À vista, sob o campo: "Meça nas posições das barras. Maior que o real, o programa recusa."
 
   - id: REQ-UI-PILARETE-07-faixa-A-e-faixa-B-na-tela-e-a-proibicao-do-visto-verde
     criado_na_v14: true
@@ -11826,6 +12055,8 @@ requisitos_para_a3:
       - >-
         Modelo II com V_Sd > V_Rd2 desenha o memorial completo, com a frase de
         V_c1 não definido, e o veredito NÃO ATENDIDO.
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. Na recusa, o nome interno do dado (h_secao) aparece pelo nome da tela ("Lado h"). O resto do texto do núcleo fica como veio.
 
   - id: REQ-UI-PILARETE-09-memorial-literal-e-integral
     criado_na_v14: true
@@ -11869,6 +12100,8 @@ requisitos_para_a3:
         Busca textual em `janela_pilarete.py` não encontra concatenação de
         texto de memorial a partir de campos do resultado (ex.: `f"M_Rd`,
         `f"V_Rd`, `f"gamma_c`).
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. O memorial inteiro pode abrir num clique, pelo botão "Memorial do pilarete". Aberto, continua literal e completo. O que não pode ficar atrás do clique está em REQ-UI-PILARETE-14, item 3.
 
   - id: REQ-UI-PILARETE-10-gamma-n-e-o-N-a-gamma-f-igual-a-1
     criado_na_v14: true
@@ -11929,6 +12162,8 @@ requisitos_para_a3:
       - >-
         O aviso do item (c) está visível junto ao campo, antes de qualquer
         verificação.
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. À vista no Resultado só quando γn é aplicado; γn = 1,00 e o par de (d) ficam no memorial. O aviso de (c) continua aberto, em frase curta.
 
   - id: REQ-UI-PILARETE-11-o-veredito-morre-a-cada-tecla
     criado_na_v14: true
@@ -12025,9 +12260,12 @@ requisitos_para_a3:
   # ===========================================================================
   # VERSÃO 17 — método opcional de momento segundo Bastos (2023).
   # ===========================================================================
+    v27_1: >-
+      Muda por REQ-UI-PILARETE-14. Entram na lista de chamadas verificar_pilarete, a função de escolha e as que ela usa. A proibição de gravar cai: os dados vão para o .s7proj num bloco próprio. O memorial do pilarete continua fora do PDF, do Word e do Excel da sapata.
 
   - id: REQ-UI-PILARETE-13-torcao-armaduras-e-topo
     criado_na_v27: true
+    versao_do_texto: 27.1
     prioridade: ALTA
     texto: |
       Janela do pilarete, mesa e web. A tela não calcula: chama `verificar_pilarete` e a
@@ -12037,7 +12275,7 @@ requisitos_para_a3:
       ENTRADAS
         "Torção T (kN·m, de cálculo)", com a ajuda "Deixe em branco se não houver esse dado.
           Zero quer dizer que não há torção."
-        "Número de ramos do estribo", no lugar de digitar A_sw/s, que passa a ser só exibido
+        "Estribo": "Simples (2 ramos)" / "Duplo (4 ramos)" (v27.1), no lugar de digitar A_sw/s, que passa a ser só exibido
           (substitui o item 7 de REQ-UI-PILARETE-03).
         Torção, base e topo aparecem nas duas faixas de altura; o número de ramos fica no
         grupo do cortante.
@@ -12089,6 +12327,125 @@ requisitos_para_a3:
       - "Mudar qualquer dado apaga o veredito e a tabela de opções (REQ-UI-PILARETE-11)."
       - "Usar uma opção e verificar dá os mesmos números da tabela."
       - "Projeto antigo abre com torção em branco, barras emendadas e topo não informado."
+
+  - id: REQ-UI-PILARETE-14-modulo-paginas-e-o-que-fica-a-vista
+    versao_do_texto: 27.1
+    prioridade: ALTA
+    origem: "Pedido do usuário: módulos separados, sem abas dentro de abas, só o que é efetivo à vista, nada pulando na tela; uso em iPad."
+    texto: |
+      Vale igual na mesa e na web. Onde contraria REQ-UI-PILARETE-01 a 13, vale este.
+      Textos exatos entre aspas.
+
+      1. MÓDULO "Pilarete" no menu lateral, com as páginas "Dados", "Armaduras",
+         "Resultado" e "Desenho", no mesmo menu e sem abas dentro delas.
+         Nas páginas do pilarete o botão principal é "Verificar pilarete", e F5 faz o
+         mesmo; "Processar" não aparece e a sapata não é calculada. Nas outras, o
+         contrário (REQ-UI-PROCESSAR-01). Nenhum resultado, tensão admissível ou situação
+         da sapata aparece no módulo, nem na barra de baixo.
+         Editar o pilarete não marca a sapata como desatualizada, nem o contrário.
+
+      2. FAIXA, sempre à vista nas quatro páginas:
+         "Esforços de cálculo, já com γf. Não use as cargas características da sapata.
+         Nada daqui passa para a sapata."
+         A ajuda ao lado traz AVISO_METODO_DE_CALCULO inteiro.
+
+      3. AJUDA "?" ao lado do nome do campo, fechada ao abrir, uma aberta por vez. Abre
+         por toque ou clique, nunca só ao passar o mouse, e não empurra os campos. Leva os
+         textos longos de hoje, sem perder conteúdo.
+         FICAM ABERTOS, porque dizem que algo não foi feito ou muda a conta em silêncio:
+         Dados
+          - a faixa;
+          - sob a normal com γf = 1,0: "Em branco, V_c não aumenta com a compressão.";
+          - sob A_s,calc: "Opcional. Em branco, a emenda não é reduzida.";
+          - altura menor que 3 vezes o maior lado: "A altura é menor que 3 vezes o maior
+            lado: cortante e torção não são verificados.";
+          - lado ou altura faltando: "Informe os lados e a altura para liberar o cortante.";
+          - fendilhamento: "A NBR 6118 não traz essa força nem essa altura. O programa usa
+            as que você informar." (troca o aviso fixo de REQ-UI-PILARETE-13).
+         Armaduras: o texto sob o menor vão entre eixos (REQ-UI-PILARETE-06) e o da origem
+         das posições (item 4).
+         Resultado: o veredito literal; uma linha por verificação, com as que não atendem
+         primeiro; as duas frases da FAIXA B; tudo que não foi verificado; os avisos do
+         núcleo; recusa inteira; γn com os esforços digitados e majorados, se aplicado; e
+         "Há {n} hipóteses declaradas no memorial.", se houver.
+         Embaixo, "Memorial do pilarete", "Copiar" e "Salvar".
+         Campo vazio é erro com o nome e a página, todos de uma vez: "Falta em Dados:
+         {nomes}." / "Falta em Armaduras: {nomes}." Listas começam em "Escolha"; as seis
+         perguntas, sem Sim nem Não marcado.
+         Sem verificação válida: "Verifique o pilarete para ver o resultado." e "Verifique
+         o pilarete para ver o desenho."
+
+      4. POSIÇÕES. "Usar esta armadura" escreve na tabela as posições que o núcleo
+         escolheu, com todos os algarismos; a tela só arredonda o que mostra.
+         Isso respeita REQ-UI-PILARETE-05, que proíbe a TELA de calcular. Mas, com
+         posições tiradas do cobrimento, a comparação com ele passa sempre e deixa de ser
+         conferência independente. Isso tem de estar dito:
+          - DadosDoPilarete ganha `origem_das_posicoes`: "DIGITADAS" (padrão) ou
+            "DO_PROGRAMA", preenchido pela função de escolha;
+          - sob a tabela: "Posições escolhidas pelo programa a partir do cobrimento.";
+          - memorial, do núcleo: "Posições das barras escolhidas pelo programa a partir do
+            cobrimento declarado. Execute conforme as cotas do desenho.";
+          - o desenho cota o eixo das barras até a face, nas duas direções.
+         Mexer numa posição volta para DIGITADAS e tira a frase. Mudar lado, cobrimento ou
+         bitola não move barra nenhuma: aparece "Os dados mudaram depois da escolha.
+         Escolha de novo ou confira as posições.", e o núcleo decide na verificação.
+
+      5. NOMES. Símbolo e português, com a unidade; nunca o nome interno do dado.
+         "Lado h (m)", ajuda "Direção de H_x e de M_Sd,x." / "Lado b (m)", ajuda "Direção
+         de H_y e de M_Sd,y." / "Altura do pilarete ℓ (m)"
+         "Vínculo": "Engastado na base e livre no topo" / "Preso nas duas pontas"
+         "Comprimento equivalente ℓ_e (m)" / "Distância entre as faces dos apoios ℓ_0 (m)"
+         "A seção é igual em toda a altura?" / "A armadura é igual em toda a altura?"
+         "Concreto f_ck (MPa)" / "Aço das barras f_yk (MPa)" / "Aço dos estribos f_yk (MPa)"
+         "γ_c do concreto" / "γ_s do aço"
+         "A execução tem condições desfavoráveis?" / "O concreto terá 28 dias ou mais?"
+         "Classe de agressividade" / "Brita, dimensão máxima (mm)" / "Cobrimento (mm)"
+         "Força normal N_d (kN, de cálculo)"
+         "Momento M_Sd,x, no plano de h (kN·m, de cálculo)"
+         "Momento M_Sd,y, no plano de b (kN·m, de cálculo)"
+         "Força horizontal H_x, na direção de h (kN, de cálculo)"
+         "Força horizontal H_y, na direção de b (kN, de cálculo)"
+         "Torção T (kN·m, de cálculo)"
+         "Normal com γf = 1,0 (kN), diferente de N_d"
+         "A normal é de compressão em todas as combinações"
+         "Modelo do cortante": "Modelo I (θ = 45°)" / "Modelo II (θ informado)"
+         "Ângulo das bielas θ (graus)"
+         "Junta com a sapata": "Monolítica" / "Com aderência garantida, por declaração" /
+         "Sem aderência garantida"
+         "Boa aderência na emenda?" / "Alguma combinação traciona as barras?"
+         "Área calculada A_s,calc (m²)"
+         "Bitola das barras φ (mm)" / "Menor vão entre eixos das barras (mm)"
+         "Bitola do estribo φt (mm)" / "Espaçamento dos estribos s (mm)", e os da base e do
+         topo / "Posição na direção de h (m)" / "Posição na direção de b (m)"
+
+      6. GRAVAR NO PROJETO. Bloco "pilarete", opcional, com versão própria. A `versao` do
+         arquivo não muda.
+          - Grava só o que foi digitado ou escolhido, como está: campo vazio volta vazio,
+            pergunta sem resposta volta sem resposta. Nunca grava resultado, veredito,
+            opções da escolha nem o motivo de "Aceito este valor porque".
+          - Nada preenchido: o bloco não sai, e o arquivo é idêntico ao de hoje.
+          - Arquivo sem o bloco abre com o pilarete no estado inicial, apagando o do
+            projeto anterior. Projeto novo, idem.
+          - Bloco ilegível não impede abrir a sapata: "Os dados do pilarete deste arquivo
+            não puderam ser lidos. O módulo abriu vazio." Item de lista desconhecido volta
+            vazio, com o nome do campo no aviso. Nada é completado.
+          - Ao abrir, sem resultado: é preciso verificar.
+          - Versões antigas do programa abrem o arquivo e perdem o bloco se salvarem.
+
+      7. ACEITE DA COMPRESSÃO COM TORÇÃO. Mudar qualquer outro dado apaga o motivo
+         escrito: ele valia para aquela tensão.
+
+      8. MEMORIAL separado do da sapata, com "Copiar" e "Salvar" (na web, baixar ou
+         compartilhar). Continua fora do PDF, do Word e do Excel da sapata.
+    criterio_de_aceite:
+      - "Verificar o pilarete, com qualquer dado, não muda o ResultadoSapata nem o aviso de desatualizado da sapata; e o inverso."
+      - "Mesma entrada na mesa e na web: mesmo veredito e mesmo memorial, linha a linha."
+      - "Módulo recém-aberto: listas e perguntas vazias, só γ_c 1,4 e γ_s 1,15 escritos, todas as ajudas fechadas, faixa à vista."
+      - "Trocar vínculo, modelo ou altura não muda de lugar nenhum campo."
+      - "Usar uma opção e verificar não gera recusa por cobrimento nem por vão entre eixos."
+      - "Nenhum texto à mostra contém h_secao, b_secao, ell, phi_ ou outro nome interno."
+      - "Salvar e abrir devolve os mesmos campos, inclusive os vazios, e nenhum veredito."
+      - "Os mapas de nomes têm exatamente os itens das tuplas do núcleo."
 
   - id: REQ-UI-BASTOS-01-seletor-e-persistencia
     prioridade: ALTA
@@ -12400,6 +12757,7 @@ requisitos_para_a3:
       com ela aberta. Se algum dado mudou depois do último cálculo, nenhuma página
       mostra o resultado antigo como se fosse o atual.
   - id: REQ-UI-MEF-01-elementos-finitos
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: >-
       Só mostra solo_mef, que continua PENDENTE_HUMANO; nada em calc_core muda.
@@ -12422,6 +12780,10 @@ requisitos_para_a3:
         Rocha no domínio com modulo_deformabilidade_opcional() None. O núcleo a
         trataria como solo de 15 MPa, mole demais para uma rocha.
       vazio ........... "Os elementos finitos não puderam ser resolvidos: {motivo}"
+      sem_volume ...... v26.1, ratificado. {motivo} de vazio com ν = 0,50, que divide
+                        por zero em E/((1 + ν)(1 − 2ν)): "com coeficiente de Poisson de
+                        0,50 o solo não muda de volume, e este modelo não resolve esse
+                        caso."
     textos: |
       sempre à vista:
         "Informativo e em conferência: não verifica o solo nem entra no
@@ -12435,12 +12797,17 @@ requisitos_para_a3:
         toda a base: não mostra a excentricidade."
         "Cada camada entra só com o seu módulo E_s, sem adensamento. A diferença entre
         as curvas vem quase toda das camadas e do fundo fixo, a {z} m da base."
+      v26.1, ratificado: só com a cor em Δσz, e se algum elemento tem alívio:
+        "Cinza: menos tensão que antes da obra."
       Os outros `alertas` da malha, como vêm do núcleo.
     motivo_dos_textos: >-
       sem_modulo substitui o alerta do núcleo, que só cita a PRIMEIRA camada sem
       módulo. "Quase toda" porque, em solo homogêneo e fundo longe, as curvas ainda
       diferem até 1,3 % de q (ν <= 0,45), por causa da malha. Com ν = 0,49 chegam a
       6,5 %. O afundamento não inclui argila com Cc e não é o recalque do cálculo.
+      v26.1. O cinza é valor negativo: em Δσz, alívio; em afundamento, solo que sobe
+      ao lado da sapata (0,16 mm no maior caso medido), e a frase do alívio
+      seria falsa. A desviadora nunca é negativa.
     aceite: >-
       2 × 2 m, uma camada de 40 m, E_s = 30 MPa, ν = 0,30, base a 1,50 m, q = 100:
       raio 1,128 m; fundo a 9,03 m; afundamento 6,24 mm; Δσz a 1 m, 70,9 e 70,8 kPa;
@@ -12449,7 +12816,7 @@ requisitos_para_a3:
       "passa", "atende", "aprovado"; σ_adm; limite de recalque ao lado do
       afundamento; enviar ao memorial.
   - id: REQ-UI-REACAO-01-placa-molas-e-grelha
-    versao_do_texto: 25
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: >-
       Três páginas com a pressão na base por modelo, cada uma com o texto de uso
@@ -12463,6 +12830,10 @@ requisitos_para_a3:
       usam o mesmo critério, o maior momento na face, e devem dar o mesmo nome.
     texto_de_uso: |
       Placa rígida: "Em uso no cálculo, em todas as combinações últimas."
+        v26.1. Com pilar_sem_compressao ou sem_equilibrio não vazios: "Em uso no
+        cálculo, nas combinações últimas que o solo equilibra." E, com
+        pilar_sem_compressao, junto do resultado: "Em outras combinações o pilar não
+        comprime a sapata, e não há pressão para mostrar."
       Molas de Winkler, com modelo_reacao "elastico" ou "envoltoria", e Grelha, com
       "grelha" ou "envoltoria", se ArmaduraDirecao.modelo é "flexao" em alguma
       direção:
@@ -12475,9 +12846,13 @@ requisitos_para_a3:
       sapata, o que o solo não faz. Ali o modelo não vale."
       Placa rígida com a base levantada: o alerta de REQ-BASE-02.
       Modelo não resolvido: só o motivo.
+      v26.1. Nenhuma combinação última com pressão: as três páginas mostram "Sem
+      resultado nesta sapata. Veja os alertas em Resultados.", nunca um mapa de
+      zeros. Solo em blocos e Elementos finitos usam a carga de serviço com o peso
+      próprio e seguem as regras deles: o pilar tracionado não os apaga.
     ordem_de_entrega: "Os textos de uso valem depois de REQ-BASE-06. Antes disso, com \"elastico\" ou \"grelha\", o núcleo ainda troca o momento pelo do modelo."
   - id: REQ-UI-BASE-01-textos-das-correcoes
-    versao_do_texto: 25
+    versao_do_texto: 26.1
     prioridade: ALTA
     texto: |
       Junto com a implementação de REQ-BASE e REQ-RECALQUE, na tela e no memorial.
@@ -12495,13 +12870,42 @@ requisitos_para_a3:
       Molas, momento na face "pela linear": acrescentar "média na largura".
       Recalque, uma linha por parcela não nula, com os nomes: "Imediato, até 2B",
       "Complemento elástico", "Adensamento, até 2B", "Adensamento abaixo de 2B" e
-      "Secundário". A soma escrita tem de fechar com o total. Abaixo dela:
+      "Secundário". O total é a soma das parcelas sem arredondar,
+      e a soma escrita fecha a menos do arredondamento (v26.1, `arredondamento`).
+      Abaixo dela:
         "Recalque no centro da base, como carga flexível. A sapata rígida recalca
         cerca de 20 % menos em solo elástico."
         "Fórmula elástica não normativa; E_s é o módulo de Young do solo."
       v25. ResultadoRecalque.alertas aparece também na tela, nos alertas do
       resultado, com as palavras do núcleo e uma vez cada. Hoje só o memorial os
       mostra, e um recalque subestimado pode aparecer aprovado sem aviso.
+    arredondamento: >-
+      v26.1. Aceitar 5,45 + 0,34 = 5,80. Com n parcelas em 2 casas, a diferença não
+      passa de 0,005·(n + 1) mm: 0,01 com duas e, no pior caso, 0,03 com cinco. Não
+      acertar a maior parcela: o memorial passaria a trazer um número que o núcleo não
+      calculou e que não bate com a tela nem com a tabela por camada. Sem nota na
+      folha. O teste compara com essa folga.
+    prancha_de_momentos: |
+      v26.1. Quadro "COMO LER". O texto de hoje diz que o M_d adotado corresponde ao
+      pico do mapa. É falso também sem teto: o mapa é de uma só combinação, e o M_d de
+      cada direção, da pior dela. As duas últimas linhas passam a ser:
+        "dimensionada pela faixa de borda mais solicitada. O mapa é de uma só"
+        "combinação, e o M_d adotado é o maior entre todas as últimas."
+      Depois, só se nenhum método de Bastos foi aplicado (momento_bastos None ou
+      `aplicado` False), cada direção cai em no máximo um caso:
+        teto: modelo_do_momento "rigido" e Md_linear < Md_faixa
+          "Exceção na direção {d}: parte da base levanta, e o momento da face foi
+          limitado à carga toda na borda. O M_d adotado não é o pico do mapa."
+        modelo: modelo_do_momento "elastico" ou "grelha", com ou sem teto
+          "Exceção na direção {d}: o M_d adotado vem do modelo de reação do solo, e
+          não do mapa."
+      As duas direções no mesmo caso: uma frase, "Exceção nas direções X e Y: ...".
+      Com método aplicado, o texto de hoje, sem exceção. O quadro tem de caber 9
+      linhas (duas exceções e o aviso de método recusado); hoje cabem 8.
+      Aceite: 3 × 2 × 0,90 m, pilar 0,20 × 0,50, N 1000, WX com My 250 e WY com
+      Mx 150: mapa 322,4 e M_d em Y 335,2 kN·m, sem exceção. 3 × 1 × 1,10 m, pilar
+      0,40 × 0,30, G 1000 com Mx 428,7 e My 939,1, "grelha" e armadura por flexão:
+      em X M_d 1.915,5 contra teto de 1.820; sai a do modelo, não a do teto.
 
   - id: REQ-UI-PROCESSAR-01-calculo-so-pelo-botao
     prioridade: ALTA
