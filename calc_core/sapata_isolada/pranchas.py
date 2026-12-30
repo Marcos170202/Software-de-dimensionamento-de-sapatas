@@ -16,7 +16,7 @@ from typing import Optional, Sequence
 from .momentos import (CampoMomentos, campo_momentos, cor_isovalor,
                        curvas_nivel, niveis_uteis)
 from .pdf import A3_PAISAGEM, PDF, largura_texto
-from .relatorio import memorial
+from .relatorio import FRASES_DO_RECALQUE, memorial, parcelas_do_recalque
 
 # ------------------------------------------------------------------ paleta
 PRETO = (0.10, 0.12, 0.14)
@@ -444,7 +444,7 @@ def prancha_momentos(pdf: PDF, res, campo: CampoMomentos, obra: str,
     pdf.retangulo(215, 50, 172, 44, (0.97, 0.97, 0.96), PRETO, 0.35)
     pdf.texto(218, 87, "COMO LER", 7.5, PRETO, negrito=True)
     for i, linha in enumerate(_como_ler(res)):
-        pdf.texto(218, 80 - i * 4.4, linha, 6.2, CINZA)
+        pdf.texto(218, 80 - i * 4.1, linha, 6.2, CINZA)
 
     if campo.alertas:
         for i, a in enumerate(campo.alertas):
@@ -461,6 +461,12 @@ def _como_ler(res) -> list[str]:
         "valor é mantido no patamar da face, e não cresce. A armadura é",
         "dimensionada pela faixa de borda mais solicitada, por isso o M_d",
         "adotado corresponde ao pico do mapa integrado na largura da sapata."]
+    limitadas = [ar.direcao for ar in res.armaduras if ar.Md_linear < ar.Md_faixa]
+    if limitadas:
+        linhas.append(
+            f"{'Direções' if limitadas[1:] else 'Direção'} {' e '.join(limitadas)}: parte "
+            "da base levanta, e o momento da face foi limitado à carga toda na borda. "
+            "Fica abaixo do pico do mapa.")
     mb = res.momento_bastos
     if mb is None:
         return linhas
@@ -537,6 +543,10 @@ def _mapa(pdf: PDF, cx: float, cy: float, campo: CampoMomentos, direcao: str,
         pdf.linha(ex + 5, yy, ex + 6.5, yy, 0.2, CINZA)
         pdf.texto(ex + 7.5, yy - 1, f"{vmax * t:.0f}", 6, PRETO)
     pdf.texto(ex, ey1 + 2.5, "kN·m/m", 6, CINZA)
+
+
+#: Fatias que cabem na tabela de recalque; as outras entram somadas numa linha.
+FATIAS_NA_TABELA = 12
 
 
 # =========================================================================== #
@@ -629,29 +639,39 @@ def prancha_perfil(pdf: PDF, res, mod: dict, obra: str, projetista: str,
                   6.5, CINZA)
 
         # tabela de contribuições
-        linhas = []
-        for pc in p.parcelas[:14]:
-            d = pc if isinstance(pc, dict) else pc.__dict__
-            linhas.append((d["camada"][:24],
-                           f"{d['z_topo']:.2f}–{d['z_base']:.2f}",
-                           f"{d['sigma_v0']:.0f}", f"{d['delta_sigma']:.0f}",
-                           f"{d['recalque_mm']:.2f}"))
+        fatias = [*p.parcelas, *p.parcelas_profundas]
+        inteiras = fatias if len(fatias) <= FATIAS_NA_TABELA else (
+            fatias[:FATIAS_NA_TABELA - 1])
+        linhas = [(pc.camada[:24], f"{pc.z_topo:.2f}–{pc.z_base:.2f}",
+                   f"{pc.sigma_v0:.0f}", f"{pc.delta_sigma:.0f}",
+                   f"{pc.recalque_mm:.2f}") for pc in inteiras]
+        resto = fatias[len(inteiras):]
+        if resto:
+            linhas.append((f"Outras {len(resto)} fatias",
+                           f"{resto[0].z_topo:.2f}–{resto[-1].z_base:.2f}", "", "",
+                           f"{sum(pc.recalque_mm for pc in resto):.2f}"))
+        # o que não vem das fatias, para a coluna fechar com o total
+        linhas += [(nome, "", "", "", f"{valor:.2f}")
+                   for nome, valor in (
+                       ("Complemento elástico", p.recalque_complemento_elastico_mm),
+                       ("Secundário", p.recalque_secundario_mm)) if valor]
+        linhas.append(("Total", "", "", "", f"{p.recalque_total_mm:.2f}"))
         tabela(pdf, 258, 210, [50, 30, 22, 22, 26],
                ["Camada", "z (m)", "σ'v0", "Δσ", "rec. (mm)"], linhas,
                "CONTRIBUIÇÃO POR SUBCAMADA", tam=6.2)
 
-        quadro(pdf, 258, 100, 150, [
+        itens = [
             ("Tensão líquida na base", f"{p.q_liquido:.1f} kPa"),
             ("Profundidade de influência", f"{p.profundidade_influencia:.2f} m"),
-            ("Recalque imediato", f"{p.recalque_imediato_mm:.1f} mm"),
-            ("Adensamento primário", f"{p.recalque_adensamento_mm:.1f} mm"),
-            ("Compressão secundária", f"{p.recalque_secundario_mm:.1f} mm"),
-            ("TOTAL estimado", f"{p.recalque_total_mm:.1f} mm  "
+            *((nome, f"{valor:.2f} mm") for nome, valor in parcelas_do_recalque(p)),
+            ("TOTAL estimado", f"{p.recalque_total_mm:.2f} mm  "
                                f"(limite {p.limite_mm:.0f} mm)"),
             ("Elástico global (I_w)", f"{p.recalque_elastico_global_mm:.1f} mm"),
         ] + ([("Schmertmann (1978)", f"{p.recalque_schmertmann_mm:.1f} mm")]
-             if p.recalque_schmertmann_mm is not None else []),
-            "RECALQUES")
+             if p.recalque_schmertmann_mm is not None else [])
+        quadro(pdf, 258, 114, 150, itens, "RECALQUES")
+        for i, frase in enumerate(FRASES_DO_RECALQUE):
+            pdf.texto(260.5, 111 - 5.0 * len(itens) - 3.6 * i, frase, 6, CINZA)
     else:
         pdf.texto(xs + 40, 200, "Recalques não calculados.", 9, CINZA)
 

@@ -10,14 +10,16 @@ import pytest
 pytest.importorskip("tkinter")
 openpyxl = pytest.importorskip("openpyxl")
 
+from calc_core.sapata_isolada.acoes import CasoCarga, Esforcos, gerar_combinacoes
 from calc_core.sapata_isolada.momentos_bastos import NOMES_METODO
-from calc_core.sapata_isolada.sapata import OpcoesProjeto
+from calc_core.sapata_isolada.sapata import GeometriaImposta, OpcoesProjeto, Sapata
 from tests.test_momentos_bastos import EX1, EX3, sapata
 from ui.completo import conferencia, exemplo, leitura, projeto
 from ui.completo.documento import Conta, Contas, Identificacao, Lista, Paragrafo
 from ui.completo.excel_export import exportar_relatorio_excel
 from ui.completo.formulario import MODELOS_MOMENTO, PainelEntrada, ajuda_do_momento
 from ui.completo.memorial_conteudo import montar
+from ui.completo.texto_numeros import n
 
 FACE = "Calculado na face do pilar: o método escolhido não foi aplicado"
 
@@ -160,12 +162,38 @@ def test_com_bielas_o_texto_diz_que_e_comparacao():
 
 
 @pytest.mark.parametrize("modelo", ["rigido", "elastico", "grelha", "envoltoria"])
-def test_reacao_por_molas_sempre_avisa_que_o_momento_pode_ser_menor(modelo):
+def test_modelo_do_solo_nao_reduz_o_momento_e_o_texto_diz_quem_governa(modelo):
+    """REQ-UI-BASE-01."""
     _, res = _calcular(EX3, 0.45, None, modelo_reacao=modelo)
-    por_molas = modelo in ("elastico", "grelha")
-    assert any("contra a segurança. Para ficar com o maior" in a
-               for a in res.alertas) == por_molas
-    assert leitura.nota_do_mapa(res) == (leitura.NOTA_DAS_MOLAS if por_molas else "")
+    assert not any("contra a segurança" in a for a in res.alertas)
+    frases = leitura.comparacao_de_momentos(res)
+    if modelo == "rigido":
+        assert frases == [] and leitura.nota_do_mapa(res) == ""
+        return
+    for ar, frase in zip(res.armaduras, frases, strict=False):
+        assert ar.Md == max(ar.Md_linear, ar.Md_modelo)
+        assert n(ar.Md_linear, 1) in frase and n(ar.Md_modelo, 1) in frase
+        assert ("o modelo não reduz a armadura" in frase) == (
+            ar.Md_linear >= ar.Md_modelo)
+        assert ("Só comparação" in frase) == (ar.modelo == "bielas")
+    assert "foi resolvido só na combinação" in frases[-1]
+    assert (leitura.nota_do_mapa(res) == leitura.NOTA_DO_MAPA) == any(
+        ar.Md_modelo > ar.Md_linear for ar in res.armaduras)
+
+
+def test_momento_limitado_avisa_no_mapa_e_nos_alertas():
+    """REQ-BASE-02 (v26), com os números de REQ-BASE-07."""
+    pilar, solo, concreto, aco, cob, _ = exemplo.dados()
+    solo.sigma_adm = 5000.0
+    pilar.ap = pilar.bp = 0.4
+    s = Sapata(pilar, solo, concreto, aco, gerar_combinacoes(
+        [CasoCarga("G", Esforcos(1000 / 1.4, 600 / 1.4, 900 / 1.4, 0.0, 0.0))]),
+        cobrimento=cob, opcoes=OpcoesProjeto(
+            geometria_imposta=GeometriaImposta(3.0, 2.0, 0.9, 0.9)))
+    res = conferencia.dimensionar(s)
+    assert res.rigida and all(a.Md_linear < a.Md_faixa for a in res.armaduras)
+    assert leitura.nota_do_mapa(res) == leitura.NOTA_DO_MAPA
+    assert sum("O momento foi limitado a" in a for a in res.alertas) == 2
 
 
 BLOCO = (1500, 0, 0, 1.60, 1.60, 0.60, 0.60)

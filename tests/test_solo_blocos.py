@@ -423,19 +423,14 @@ def test_avisos_da_combinacao():
         "A pressão média não passa do alívio da escavação (27.0 kPa)."]
 
 
-MEYERHOF = ("A verificação de tensão na base usa a área efetiva de Meyerhof e "
-            "mostra outro valor.")
-
-
 def test_nota_de_meyerhof():
+    """v25: a frase saiu. Com REQ-BASE-04, o pico da rara é o da verificação da
+    base, também com excentricidade nas duas direções."""
     so_97 = ("Só 97.3 % da base encosta no solo. A pressão foi refeita sem tração; "
              "o pico é de 596.4 kPa.")
     an = analise([(*C4[2:], RARA), (*C4[2:], QP)], 2.2, 2.0)
     assert an.campo(0).avisos == an.campo(1).avisos == [so_97]
-    assert (an.campo(0).notas, an.campo(1).notas) == ([MEYERHOF], [])
-    # abaixo de 6e/L = 0,02 o núcleo trata como flexão numa direção só
-    an = analise([(1000, 6.6, 750, RARA), (1000, 6.7, 750, RARA)])
-    assert [an.campo(i).notas for i in (0, 1)] == [[], [MEYERHOF]]
+    assert an.campo(0).notas == an.campo(1).notas == []
 
 
 def test_fracao_menor_que_um_nunca_sai_como_100():
@@ -1409,8 +1404,9 @@ def test_so_biblioteca_padrao_e_modulos_autorizados():
         elif isinstance(n, ast.ImportFrom):
             (internos if n.level else externos).add(n.module.split(".")[0])
     assert externos <= set(sys.stdlib_module_names)
-    assert internos == {"acoes", "geotecnia", "momentos", "momentos_bastos",
-                        "pintura", "recalques"}
+    # plano_sem_tracao mudou de momentos_bastos para pressoes (v24, REQ-BASE)
+    assert internos == {"acoes", "geotecnia", "momentos", "pintura", "pressoes",
+                        "recalques"}
 
 
 def test_docstrings_citam_a_pratica_e_nunca_regra():

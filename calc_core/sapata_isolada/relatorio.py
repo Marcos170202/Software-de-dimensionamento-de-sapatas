@@ -9,9 +9,34 @@ import json
 from typing import Optional
 
 from .momentos_bastos import EQUACOES_METODO
+from .recalques import ResultadoRecalque
 from .sapata import ArmaduraDirecao, ResultadoSapata, Sapata
 
 LARG = 82
+
+NOME_DO_MODELO = {"elastico": "de molas de Winkler", "grelha": "de grelha"}
+
+
+FRASES_DO_RECALQUE = (
+    "Recalque no centro da base, como carga flexível.",
+    "A sapata rígida recalca cerca de 20 % menos em solo elástico.",
+    "Fórmula elástica não normativa; E_s é o módulo de Young do solo.")
+
+
+def parcelas_do_recalque(r: ResultadoRecalque) -> list[tuple[str, float]]:
+    """
+    Nome e valor [mm] das parcelas não nulas; a soma delas é o recalque total.
+
+    Ref.: ABNT NBR 6122:2022, item 7.4, p. 23.
+    [pratica: PC-RECALQUE-ELASTICO-centro-flexivel]
+    [req: REQ-RECALQUE-01-parcelas-e-expressao]
+    """
+    return [(nome, valor) for nome, valor in (
+        ("Imediato, até 2B", r.recalque_imediato_mm),
+        ("Complemento elástico", r.recalque_complemento_elastico_mm),
+        ("Adensamento, até 2B", r.recalque_adensamento_mm),
+        ("Adensamento abaixo de 2B", r.recalque_adensamento_profundo_mm),
+        ("Secundário", r.recalque_secundario_mm)) if valor]
 
 
 def _linha(c: str = "-") -> str:
@@ -139,7 +164,8 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
             L.append(f"    Pressão máxima: discretizada {r.p_max:.1f} kPa | "
                      f"modelo rígido {r.p_max_linear:.1f} kPa")
             L.append(f"    Momento na face: discretizado {r.momento_face:.1f} | "
-                     f"rígido {r.momento_face_linear:.1f} kN.m/m ({razao:.2f}x)")
+                     f"rígido, média na largura {r.momento_face_linear:.1f} kN.m/m "
+                     f"({razao:.2f}x)")
             L.append(f"    Recalque da peça: máx {max(r.recalque)*1000:.2f} mm | "
                      f"diferencial "
                      f"{abs(r.recalque[len(r.recalque)//2]-r.recalque[0])*1000:.2f} mm")
@@ -217,10 +243,17 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
         L.append("  a reação é distribuída e vale a compressão diagonal do item 19.5.")
 
     L.append(_sec("6. ARMADURAS DE FLEXÃO (Passos 4 e 5)"))
+    if res.combinacao_do_modelo:
+        modelos = dict.fromkeys(ar.modelo_comparado for ar in res.armaduras
+                                if ar.Md_modelo is not None)
+        for modelo in modelos:
+            L.append(f"  O modelo {NOME_DO_MODELO[modelo]} foi resolvido só na "
+                     f"combinação {res.combinacao_do_modelo}.")
     for ar in res.armaduras:
         L.append(f"  Direção {ar.direcao}:")
         L.extend(_linhas_momento_bastos(res, ar))
         L.append(f"    M_d ................. {ar.Md:.1f} kN.m")
+        L.extend(_linhas_do_modelo(ar))
         L.append(f"    d ................... {ar.d:.3f} m   (x/d = {ar.x_d:.3f}"
                  f"{'' if ar.dominio_ok else '  *** ACIMA DO LIMITE DE DUCTILIDADE'})")
         if ar.d_flexao < ar.d:
@@ -257,13 +290,13 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
         L.append(_sec("7. ANÁLISE DE RECALQUES POR SUBSTRATO (NBR 6122, 6.2)"))
         L.append(f"  Tensão líquida na base .......... {r.q_liquido:.1f} kPa")
         L.append(f"  Profundidade de influência ...... {r.profundidade_influencia:.2f} m")
-        L.append(f"  Recalque imediato (elástico) .... {r.recalque_imediato_mm:.1f} mm")
-        L.append(f"  Recalque por adensamento ........ {r.recalque_adensamento_mm:.1f} mm")
-        L.append(f"  Compressão secundária ........... {r.recalque_secundario_mm:.1f} mm")
-        L.append(f"  {'RECALQUE TOTAL ESTIMADO':<32} {r.recalque_total_mm:.1f} mm "
+        for nome, valor in parcelas_do_recalque(r):
+            L.append(f"  {nome + ' ':.<33} {valor:.2f} mm")
+        L.append(f"  {'RECALQUE TOTAL ESTIMADO':<33} {r.recalque_total_mm:.2f} mm "
                  f"(limite: {r.limite_mm:.0f} mm)  "
                  f"{'OK' if r.aprovado else '*** NÃO OK'}")
-        L.append(f"\n  Referências cruzadas:")
+        L.extend(f"  {frase}" for frase in FRASES_DO_RECALQUE)
+        L.append("\n  Referências cruzadas:")
         L.append(f"    Elástico global (I_w rígido) .. "
                  f"{r.recalque_elastico_global_mm:.1f} mm")
         if r.recalque_schmertmann_mm is not None:
@@ -271,7 +304,7 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
                      f"{r.recalque_schmertmann_mm:.1f} mm")
         L.append(f"\n  {'Camada':<18}{'z [m]':>13}{'s_v0':>9}{'Ds':>9}"
                  f"{'rec.[mm]':>10}  método")
-        for pc in r.parcelas:
+        for pc in [*r.parcelas, *r.parcelas_profundas]:
             L.append(f"  {pc.camada[:17]:<18}"
                      f"{f'{pc.z_topo:.2f}-{pc.z_base:.2f}':>13}"
                      f"{pc.sigma_v0:>9.1f}{pc.delta_sigma:>9.1f}"
@@ -303,6 +336,27 @@ def memorial(res: ResultadoSapata, sapata: Optional[Sapata] = None,
             L.append(f"  [!] {al}")
     L.append(_linha("="))
     return "\n".join(L)
+
+
+def _linhas_do_modelo(ar: ArmaduraDirecao) -> list[str]:
+    """
+    Momento da pressão linear, o do modelo de reação e qual dos dois governa.
+    [deriv: DER-NBR6118-22.6.1-piso-linear-das-molas]
+    """
+    if ar.Md_modelo is None:
+        return []
+    nome = NOME_DO_MODELO[ar.modelo_comparado]
+    if ar.modelo_do_momento == "rigido":
+        linhas = [f"    A pressão linear dá {ar.Md_linear:.1f} kN.m e o modelo {nome}, "
+                  f"{ar.Md_modelo:.1f}.",
+                  "    Foi adotado o maior: o modelo não reduz a armadura."]
+    else:
+        linhas = [f"    O modelo {nome} dá {ar.Md_modelo:.1f} kN.m, mais que os "
+                  f"{ar.Md_linear:.1f} da pressão linear.",
+                  "    Foi adotado o maior."]
+    if ar.modelo == "bielas":
+        linhas.append("    Só comparação: a armadura vem das bielas.")
+    return linhas
 
 
 def _linhas_momento_bastos(res: ResultadoSapata, ar: ArmaduraDirecao) -> list[str]:

@@ -48,7 +48,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .momentos import plano_tensoes
+from .pressoes import plano_equilibrado, reacao_do_lado
 
 
 @dataclass
@@ -87,15 +87,19 @@ def bielas_sapata(N: float, Mx: float, My: float, a: float, b: float,
     dx, dy     alturas úteis de cada direção [m]
     coef_braco multiplica d para obter o braço interno z (1,0 = Blévot)
 
-    Devolve {"X": ResultadoBielas, "Y": ResultadoBielas}.
+    Devolve {"X": ResultadoBielas, "Y": ResultadoBielas}; vazio com N <= 0.
+
+    A pressão é a do plano em equilíbrio sem tração no solo, em toda a largura:
+    as reações dos dois lados somam N e governa o maior T.
+    Ref.: ABNT NBR 6118:2023, itens 22.6.3 e 22.6.2.2-a), p. 192, e 14.3.1,
+    p. 83; ABNT NBR 6122:2022, item 7.6.2, p. 23.
+    [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
+    Levanta `SemEquilibrioError` se não há equilíbrio com o solo só comprimido.
     """
     if N <= 0:
         return {}
 
-    sm, kx, ky = plano_tensoes(N, Mx, My, a, b)
-
-    def sigma(x, y):
-        return max(0.0, sm + kx * x + ky * y)
+    plano = plano_equilibrado(N, Mx, My, a, b)
 
     fcd = concreto.fcd * 1000.0                     # kPa
     alpha_v2 = concreto.alpha_v
@@ -104,32 +108,15 @@ def bielas_sapata(N: float, Mx: float, My: float, a: float, b: float,
     fyd = aco.fyd * 1000.0
 
     saida: dict[str, ResultadoBielas] = {}
-    n = 60
 
-    for direcao, dim, largura, dim_p, d in (("X", a, b, ap, dx),
-                                            ("Y", b, a, bp, dy)):
+    for direcao, dim_p, d in (("X", ap, dx), ("Y", bp, dy)):
         z = coef_braco * d
         melhor: Optional[ResultadoBielas] = None
 
         for lado in (-1.0, 1.0):
-            # resultante da reação do solo na metade correspondente e seu c.g.
-            passo = (dim / 2.0) / n
-            soma, momento = 0.0, 0.0
-            for i in range(n):
-                c = lado * (i + 0.5) * passo            # coordenada no eixo
-                # média da pressão na faixa transversal
-                p = 0.0
-                m = 8
-                for j in range(m):
-                    t = -largura / 2.0 + (j + 0.5) * largura / m
-                    p += sigma(c, t) if direcao == "X" else sigma(t, c)
-                p /= m
-                forca = p * passo * largura
-                soma += forca
-                momento += forca * abs(c)
+            soma, x_R = reacao_do_lado(plano, a, b, direcao, lado)
             if soma <= 1e-9:
                 continue
-            x_R = momento / soma
             x_p = dim_p / 4.0
             braco = max(x_R - x_p, 1e-6)
             T = soma * braco / z

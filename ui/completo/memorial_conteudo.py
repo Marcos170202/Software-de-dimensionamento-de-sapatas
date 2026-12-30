@@ -22,7 +22,11 @@ from calc_core.sapata_isolada.momentos_bastos import (
     EQUACOES_METODO,
     ResultadoMomentoBastos,
 )
-from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
+from calc_core.sapata_isolada.sapata import (
+    ResultadoSapata,
+    Sapata,
+    VerificacaoPuncao,
+)
 
 from .conferencia import aprovado
 from .documento import (
@@ -44,11 +48,14 @@ from .documento import (
 from .envio_memorial import anexos, esforcos, tabela_de_utilizacao
 from .leitura import (
     METODO_RECUSADO,
+    NOTAS_DO_RECALQUE,
     _contorno_curto,
     _pior_estabilidade,
     _pior_tensao,
     _piores_por_contorno,
     armadura_transversal,
+    comparacao_de_momentos,
+    parcelas_do_recalque,
 )
 from .solo_em_blocos import COLUNAS, TEXTOS, SoloEmBlocos, linhas_por_camada
 from .texto_numeros import combinacao, decimais, inteira, n, u
@@ -103,7 +110,9 @@ def montar(identificacao: Identificacao, sapata: Sapata, res: ResultadoSapata,
         capitulos.append(Capitulo("camadas", TITULO_CAMADAS,
                                   _camadas(sapata, res)))
     capitulos.append(Capitulo("conclusao", "Considerações finais",
-                              _conclusao(sapata, res)))
+                              _conclusao(sapata, res, () if "recalques" in retirados
+                                         or res.recalques is None
+                                         else res.recalques.alertas)))
     return Documento(identificacao, capitulos,
                      anexos(enviados, sapata, res, casos), aprovado(res))
 
@@ -253,14 +262,17 @@ def _geometria(sapata: Sapata, res: ResultadoSapata) -> list:
             "Como leitura complementar, o parâmetro de Hetényi vale λ·L = "
             f"{n(max(c.lambda_L_x, c.lambda_L_y))}, faixa {c.classe_hetenyi}, e a "
             f"rigidez relativa de Meyerhof vale K_r = {n(c.rigidez_relativa)}. O "
-            f"modelo de reação do solo adotado foi {_REACAO[res.modelo_reacao]}."),
+            f"modelo de reação do solo adotado foi {_REACAO[res.modelo_reacao]}."
+            + ("" if res.modelo_reacao == "rigido" else
+               " Na flexão vale o maior entre o momento dele e o da pressão "
+               "linear.")),
     ]
     linhas = [(f"Direção {r.direcao}", n(r.kv, 0), n(r.p_max, 1),
                n(r.p_max_linear, 1), n(r.momento_face, 1),
                n(r.momento_face_linear, 1)) for r in res.reacoes.values()]
     if linhas:
         blocos.append(Tabela(
-            "Reação do solo sobre molas, comparada com a distribuição linear",
+            "Reação do solo sobre molas e distribuição linear média na largura",
             ("", "k_v [kN/m³]", "p_máx molas [kPa]", "p_máx linear [kPa]",
              "M molas [kN·m/m]", "M linear [kN·m/m]"), linhas,
             (22, 22, 26, 26, 26, 26)))
@@ -294,7 +306,7 @@ def _tensoes(sapata: Sapata, res: ResultadoSapata) -> list:
               u(t.ex, 3, "m")),
         Conta("e_y", "|M_x| / N", f"{n(abs(t.Mx_base))} / {n(t.N_total, 1)}",
               u(t.ey, 3, "m"))]
-    limite = f"{'≤' if t.sigma_max <= t.limite else '>'} {u(t.limite, 1, 'kPa')}"
+    limite = f"{'≤' if t.pico_ok else '>'} {u(t.limite, 1, 'kPa')}"
     valores = {"N": n(t.N_total, 1), "a": n(res.a), "b": n(res.b),
                "ex": n(t.ex, 3), "ey": n(t.ey, 3)}
     minimo: list[Conta] = []
@@ -310,26 +322,31 @@ def _tensoes(sapata: Sapata, res: ResultadoSapata) -> list:
     else:
         maximo = (
             ("2·N/[3·b·(a/2 − e_x)]", "2·{N}/[3·{b}·({a}/2 − {ex})]")
-            if "uniaxial X" in t.metodo else
+            if not t.ey else
             ("2·N/[3·a·(b/2 − e_y)]", "2·{N}/[3·{a}·({b}/2 − {ey})]")
-            if "uniaxial Y" in t.metodo else
-            ("N/[(a − 2·e_x)·(b − 2·e_y)]",
-             "{N}/[({a} − 2·{ex})·({b} − 2·{ey})]"))
-        texto = ("A resultante cai fora do núcleo central: parte da base "
-                 f"descola ({t.metodo.split(' - ')[-1]}). A área comprimida é de "
-                 f"{u(t.area_comprimida, 2, 'm²')}.")
+            if not t.ex else ("", ""))
+        texto = ("A resultante cai fora do núcleo central: parte da base levanta, e a "
+                 "pressão plana foi refeita sem tração, em equilíbrio com N, M_x e "
+                 f"M_y. {u(t.fracao_comprimida * 100, 0, '%')} da base encosta no "
+                 "solo.")
+        if t.ex and t.ey:
+            texto += (" Com excentricidade nas duas direções, a área comprimida do "
+                      "critério de 2/3 é a área efetiva de Meyerhof.")
         if s.coef_sigma_max_excentrico != 1.0:
             texto += (" O limite da tensão máxima foi multiplicado por "
                       f"{n(s.coef_sigma_max_excentrico)}.")
+        minimo.append(Conta(
+            "A_c", "área comprimida", "", u(t.area_comprimida, 2, "m²"),
+            f"{'≥' if t.area_ok else '<'} {u(t.area_exigida, 2, 'm²')}", t.area_ok))
     linhas += [
         Conta("σ_máx", maximo[0], maximo[1].format(**valores),
-              u(t.sigma_max, 1, "kPa"), limite, t.sigma_max <= t.limite * 1.000001),
+              u(t.sigma_max, 1, "kPa"), limite, t.pico_ok),
         *minimo,
         Conta("σ_méd", "N/(a·b)", "{N}/({a}·{b})".format(**valores),
               u(t.sigma_media, 1, "kPa"),
-              f"{'≤' if t.sigma_media <= s.sigma_adm else '>'} σ_adm = "
+              f"{'≤' if t.media_ok else '>'} σ_adm = "
               f"{u(s.sigma_adm, 1, 'kPa')}",
-              t.sigma_media <= s.sigma_adm * 1.000001)]
+              t.media_ok)]
     return [*blocos, Contas(linhas), Paragrafo(texto), Veredito(
         "As tensões no solo atendem ao limite em todas as combinações."
         if all(x.ok for x in res.tensoes) else
@@ -442,25 +459,40 @@ def _puncao(sapata: Sapata, res: ResultadoSapata) -> list:
                 Paragrafo(decimais(_frase(p.observacao)))]
         else:
             direcao = nome.split()[1]
-            dim, lado_pilar = ((res.a, pilar.ap) if direcao == "X"
-                               else (res.b, pilar.bp))
-            letra = "a" if direcao == "X" else "b"
             blocos += [
                 Subtitulo(f"Cisalhamento na direção {direcao}, a uma distância d "
                           "do pilar (NBR 6118:2023, 19.4.1)"),
                 Contas((
                     Conta("V_Rd1", "0,25·f_ctd·k·(1,2 + 40·ρ_1)·d", "",
                           u(p.tau_rd, 1, "kN/m")),
-                    Conta("V_Sd", f"F_Sd/(a·b)·[({letra} − {letra}_p)/2 − d]",
-                          "" if carga is None else
-                          f"{n(carga, 1)}/({n(res.a)}·{n(res.b)})·"
-                          f"[({n(dim)} − {n(lado_pilar)})/2 − {n(res.d, 3)}]",
-                          u(p.tau_sd, 1, "kN/m"),
+                    *_pressao_do_corte(p),
+                    Conta("V_Sd", *_forca_do_corte(p), u(p.tau_sd, 1, "kN/m"),
                           f"{sinal} V_Rd1 = {u(p.tau_rd, 1, 'kN/m')}", p.ok)))]
     texto = armadura_transversal(res)
     if texto:
         blocos.append(Veredito(texto, all(p.ok for p in res.puncao)))
     return blocos
+
+
+def _pressao_do_corte(p: VerificacaoPuncao) -> list[Conta]:
+    """A pressão que empurra o trecho além da seção, do lado que governa."""
+    if p.p_secao is None or p.p_borda is None or p.trecho is None:
+        return []
+    return [Conta("p_d", "pressão a d da face", "", u(p.p_secao, 1, "kPa")),
+            Conta("p_b", "pressão na borda", "", u(p.p_borda, 1, "kPa")),
+            Conta("c_d", "da seção até a borda", "", u(p.trecho, 3, "m"))]
+
+
+def _forca_do_corte(p: VerificacaoPuncao) -> tuple[str, str]:
+    """Fórmula e substituição de V_Sd; o trecho sem contato não conta."""
+    if p.p_secao is None or p.p_borda is None or p.trecho is None:
+        return "", ""
+    pd, pb, c = n(p.p_secao, 1), n(p.p_borda, 1), n(p.trecho, 3)
+    if min(p.p_secao, p.p_borda) >= 0:
+        return "(p_d + p_b)/2·c_d", f"({pd} + {pb})/2·{c}"
+    if p.p_borda > 0:
+        return "p_b²·c_d/[2·(p_b − p_d)]", f"{pb}²·{c}/[2·({pb} − ({pd}))]"
+    return "p_d²·c_d/[2·(p_d − p_b)]", f"{pd}²·{c}/[2·({pd} − ({pb}))]"
 
 
 def _frase(texto: str) -> str:
@@ -556,6 +588,8 @@ def _flexao(sapata: Sapata, res: ResultadoSapata) -> list:
     elif mb is not None:
         blocos.append(Aviso("Momento fletor", decimais(
             f"{METODO_RECUSADO}. Motivo: {'; '.join(mb.motivos)}.")))
+    if comparacao := comparacao_de_momentos(res):
+        blocos.append(Lista(comparacao))
     for a in res.armaduras:
         largura = res.b if a.direcao == "X" else res.a
         contas = [
@@ -633,24 +667,29 @@ def _recalques(_sapata: Sapata, res: ResultadoSapata) -> list:
     r = res.recalques
     if r is None:
         return []
+    parcelas = parcelas_do_recalque(r)
     blocos: list = [
         Paragrafo(
-            "O recalque é a soma das parcelas de cada camada até a profundidade "
-            f"de influência de {u(r.profundidade_influencia, 2, 'm')}, para a "
-            f"pressão líquida de {u(r.q_liquido, 1, 'kPa')} na base, na "
-            "combinação quase permanente."),
+            f"A pressão líquida na base é de {u(r.q_liquido, 1, 'kPa')}, na combinação "
+            "quase permanente. O solo foi dividido em fatias até 2B "
+            f"({u(r.profundidade_influencia, 2, 'm')} abaixo da base); o que fica mais "
+            "fundo entra em parcelas próprias."),
         Tabela("Recalque por camada",
                ("Camada", "De [m]", "Até [m]", "σ'_v0 [kPa]", "Δσ [kPa]",
                 "Recalque [mm]"),
                [(p.camada, n(p.z_topo), n(p.z_base), n(p.sigma_v0, 1),
-                 n(p.delta_sigma, 1), n(p.recalque_mm)) for p in r.parcelas],
+                 n(p.delta_sigma, 1), n(p.recalque_mm))
+                for p in (*r.parcelas, *r.parcelas_profundas)],
                (44, 20, 20, 25, 25, 28)),
         Contas((
-            Conta("ρ", "ρ_imediato + ρ_adensamento + ρ_secundário",
-                  f"{n(r.recalque_imediato_mm)} + {n(r.recalque_adensamento_mm)} + "
-                  f"{n(r.recalque_secundario_mm)}", u(r.recalque_total_mm, 2, "mm"),
+            *(Conta(simbolo, nome, "", u(valor, 2, "mm"))
+              for nome, simbolo, valor in parcelas),
+            Conta("ρ", " + ".join(s for _, s, _ in parcelas),
+                  " + ".join(n(v) for *_, v in parcelas),
+                  u(r.recalque_total_mm, 2, "mm"),
                   f"{'≤' if r.aprovado else '>'} {u(r.limite_mm, 1, 'mm')}",
-                  r.aprovado),)),
+                  r.aprovado))),
+        *map(Nota, NOTAS_DO_RECALQUE),
     ]
     outros = [u(r.recalque_elastico_global_mm, 1, "mm")
               + " pela solução elástica global"]
@@ -703,8 +742,11 @@ _CAPITULOS = {"geometria": _geometria, "tensoes": _tensoes,
 # --------------------------------------------------------------------------- #
 #  Considerações finais
 # --------------------------------------------------------------------------- #
-def _conclusao(sapata: Sapata, res: ResultadoSapata) -> list:
+def _conclusao(sapata: Sapata, res: ResultadoSapata,
+               ja_escritos: Collection[str] = ()) -> list:
+    """`ja_escritos`: alertas que um capítulo do memorial já trouxe."""
     ok = aprovado(res)
+    alertas = [decimais(a) for a in res.alertas if a not in ja_escritos]
     barras = " e ".join(
         f"{a.n_barras} Ø {n(a.phi_mm, 1)} c/ {n(a.espacamento * 100, 0)} cm na "
         f"direção {a.direcao}" for a in res.armaduras)
@@ -718,9 +760,9 @@ def _conclusao(sapata: Sapata, res: ResultadoSapata) -> list:
     if res.reprovacoes:
         blocos += [Subtitulo("Verificações não atendidas"),
                    Lista([decimais(r) for r in res.reprovacoes])]
-    if res.alertas:
+    if alertas:
         blocos += [Subtitulo("Pontos de atenção e critérios alterados"),
-                   Lista([decimais(a) for a in res.alertas])]
+                   Lista(alertas)]
     return [*blocos, Aviso("Limites deste memorial", ESCOPO),
             Paragrafo("A cota de apoio e as condições do solo devem ser "
                       "confirmadas na abertura da cava."),

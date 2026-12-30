@@ -37,8 +37,8 @@ from .geotecnia import (
     acrescimo_tensao_2v1h,
 )
 from .momentos import curvas_nivel
-from .momentos_bastos import _recortar, _retangulo, plano_sem_tracao
 from .pintura import encadear_segmentos
+from .pressoes import _recortar, _retangulo, plano_sem_tracao
 from .recalques import recalque_adensamento
 
 # --- malha (REQ-BLOCOS-03)
@@ -76,8 +76,6 @@ ISOBARA_TOPO_B = 0.001            # em z = 0 a tensão salta na borda da base
 
 _TOL_BORDA = 1e-9                 # [m] ponto na borda conta como dentro
 _TOL_EMPATE = 1e-9                # relativo
-# Mesmo corte de Sapata._estado_tensao entre flexão uniaxial e Meyerhof.
-_EXCENTRICIDADE_DESPREZIVEL = 0.02
 
 _TIPOS_SERVICO = (TipoCombinacao.ELS_RARA, TipoCombinacao.ELS_QP)
 
@@ -974,25 +972,16 @@ class AnaliseBlocos:
 
     def _avisar(self, campo: CampoCombinacao, p: PressaoLiquida) -> None:
         """
-        Avisos e notas sobre a pressão na base.
+        Avisos sobre a pressão na base.
         [req: REQ-BLOCOS-02-combinacoes-e-carga-na-base]
         """
-        carga = campo.carga
         if p.fracao_comprimida < 1.0:
             pico = p.q0 + abs(p.kx) * p.a / 2.0 + abs(p.ky) * p.b / 2.0
             parte = min(99.9, 100.0 * p.fracao_comprimida)
             campo.avisos.append(
                 f"Só {parte:.1f} % da base encosta no solo. A pressão foi "
                 f"refeita sem tração; o pico é de {pico:.1f} kPa.")
-            # O núcleo não verifica a quase permanente na base.
-            if carga.tipo is TipoCombinacao.ELS_RARA and min(
-                    6.0 * abs(carga.My) / (carga.N * p.a),
-                    6.0 * abs(carga.Mx) / (carga.N * p.b)
-                    ) >= _EXCENTRICIDADE_DESPREZIVEL:
-                campo.notas.append(
-                    "A verificação de tensão na base usa a área efetiva de "
-                    "Meyerhof e mostra outro valor.")
-        if carga.N / (p.a * p.b) <= p.alivio:
+        if campo.carga.N / (p.a * p.b) <= p.alivio:
             campo.avisos.append("A pressão média não passa do alívio da escavação "
                                 f"({p.alivio:.1f} kPa).")
 

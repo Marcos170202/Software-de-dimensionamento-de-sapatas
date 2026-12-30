@@ -27,6 +27,22 @@ def _recolhidas(widget: tk.Misc) -> tk.BooleanVar:
     return raiz._opcoes_recolhidas
 
 
+def quebrar_na_largura(quadro: tk.Misc, rotulo) -> None:
+    """Quebra o texto na largura do quadro.
+
+    A folga e o passo evitam um laço sem fim: nova quebra muda a largura que o
+    rótulo pede, que muda o quadro em 1 px, que pediria outra quebra."""
+    atual = [0]
+
+    def ajustar(evento) -> None:
+        largura = max(evento.width - 40, 200) // 16 * 16
+        if largura != atual[0]:
+            atual[0] = largura
+            rotulo.configure(wraplength=largura)
+
+    quadro.bind("<Configure>", ajustar, add="+")
+
+
 class Pagina(ttk.Frame):
     FOLGA = (8, 6)
     """Espaço antes e depois de cada grupo de opções."""

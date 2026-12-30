@@ -334,5 +334,4 @@ def test_reacao_do_solo_mostra_molas_e_os_numeros_do_nucleo(app):
     for valor in (f"{r.pressao[0]:.0f} kPa", f"{r.pressao_linear[-1]:.0f} kPa",
                   f"{r.recalque[-1] * 1000:.1f} mm", f"{r.momento_face:.1f}"):
         assert valor in tudo
-    assert "Em uso no cálculo: distribuição linear" in (
-        app.geotecnia.aba_winkler.em_uso.cget("text"))
+    assert "pela linear, média na largura." in tudo

@@ -7,12 +7,16 @@ from unittest import mock
 
 import pytest
 
+from calc_core.sapata_isolada.acoes import CasoCarga, Esforcos, gerar_combinacoes
+from calc_core.sapata_isolada.sapata import GeometriaImposta, Sapata
 from calc_core.sapata_isolada.solo_mef import analisar_solo, conferir_com_boussinesq
 from ui.completo import elementos_finitos as mef
 from ui.completo import geotecnia
-from ui.completo.cena_pressao import CenaPressao, resumo
+from ui.completo.cena_pressao import ULTIMA, CenaPressao
+from ui.completo.conferencia import aprovado, dimensionar
+from ui.completo.memorial_opcoes import OpcoesMemorial, gerar
 from ui.completo.pagina import OCULTAR
-from ui.completo.texto_numeros import n
+from ui.completo.texto_numeros import combinacao, n
 
 
 @pytest.fixture
@@ -51,7 +55,8 @@ def test_uma_pagina_por_modelo_sem_escolha_dentro_da_pagina(app):
 
 def test_placa_rigida_e_grelha_mostram_cada_uma_a_sua_pressao(app):
     g, res = app.geotecnia, app._resultado
-    rigida, da_grelha = geotecnia.grades(app._sapata, res)
+    p = geotecnia.pressoes(app._sapata, res)
+    rigida, da_grelha = p["rigida"].grade, p["grelha"].grade
     assert da_grelha.valores is res.grelha.pressao
     for nome, pagina, grade in (("rigida", g.aba_rigida, rigida),
                                 ("grelha", g.aba_grelha, da_grelha)):
@@ -61,9 +66,50 @@ def test_placa_rigida_e_grelha_mostram_cada_uma_a_sua_pressao(app):
         assert all(e in pagina.linha.cget("text") for e in extremos)
         tudo = _escritos(pagina.cena.pool, pagina.cena.desenhar)
         assert all(f"{e} kPa" in tudo for e in extremos)
-        assert "distribuição linear" in pagina.em_uso.cget("text")
     assert g.aba_rigida.linha.cget("text") != g.aba_grelha.linha.cget("text")
-    assert "não comparar com a tensão admissível" in resumo(rigida)
+
+
+@pytest.mark.parametrize("armadura", ["bielas", "flexao"])
+@pytest.mark.parametrize(("reacao", "winkler", "grelha"), [
+    ("rigido", False, False), ("elastico", True, False),
+    ("grelha", False, True), ("envoltoria", True, True)])
+def test_cada_pagina_diz_se_o_calculo_usa_o_modelo(app, reacao, winkler, grelha,
+                                                   armadura):
+    """REQ-UI-REACAO-01, textos exatos."""
+    app._sapata.op.modelo_reacao = reacao
+    app._sapata.op.modelo_armadura_rigida = armadura
+    res = app._sapata.dimensionar()
+    assert {a.modelo for a in res.armaduras} == {armadura}
+    app.geotecnia.atualizar(app._sapata, res, app._modelo)
+    fim = "\nA armadura desta sapata vem das bielas, com a pressão da placa rígida." * (
+        armadura == "bielas")
+    usa = "Em uso na flexão, junto com a placa rígida: vale o maior momento."
+    nao = "Só para comparar. O cálculo não usa este modelo."
+    g = app.geotecnia
+    assert g.aba_rigida.uso.cget("text") == (
+        "Em uso no cálculo, em todas as combinações últimas." + fim)
+    for pagina, em_uso in ((g.aba_winkler, winkler), (g.aba_grelha, grelha)):
+        esperado = usa if em_uso and armadura == "flexao" else nao
+        assert pagina.uso.cget("text") == esperado + fim
+        assert (f"{combinacao(res.combinacao_do_modelo)}, {ULTIMA}"
+                in pagina.linha.cget("text"))
+    assert "não comparar com a tensão admissível" in g.aba_rigida.linha.cget("text")
+
+
+def test_base_que_levanta_avisa_nos_tres_modelos(app):
+    """Placa rígida: quanto da base encosta. Molas e grelha: puxam a sapata."""
+    s = app._sapata
+    s.op.geometria_imposta = GeometriaImposta(2.0, 2.0, 0.6, 0.6)
+    s.combinacoes = gerar_combinacoes([
+        CasoCarga("G", Esforcos(300.0, 0.0, 180.0, 0.0, 0.0))])
+    s = Sapata(s.pilar, s.solo, s.concreto, s.aco, s.combinacoes,
+               cobrimento=s.cobrimento, opcoes=s.op)
+    p = geotecnia.pressoes(s, s.dimensionar())
+    # e/a = 0,30: em uma direção encostam 3·(0,5 − 0,3) = 60 %.
+    assert ("Só 60,0 % da base encosta no solo. A pressão foi refeita sem tração."
+            in p["rigida"].resultado)
+    assert geotecnia.PUXAM in p["winkler"].resultado
+    assert geotecnia.PUXAM in p["grelha"].resultado
 
 
 def test_sem_grelha_a_pagina_diz_e_nao_mostra_outro_modelo(app):
@@ -127,6 +173,59 @@ def test_elementos_finitos_mostram_os_numeros_do_nucleo(app):
         maior = max(pagina.cena._valor(grandeza, j, i)
                     for j in range(len(malha.z) - 1) for i in range(len(malha.r) - 1))
         assert maior <= pagina.cena.escalas[grandeza]
+    # Compressão positiva na cor; desviadora do núcleo; afundamento em mm.
+    cena = pagina.cena
+    assert cena._valor("dsigma", 0, 0) == -malha.dsigma_z[0][0] > 0
+    assert cena._valor("desviadora", 1, 0) == malha.desviadora(1, 0)
+    assert cena._valor("recalque", 0, 0) == malha.recalque[0][0] * 1000
+    assert f"a {n(malha.z[-1] - malha.z[0], 1)} m da base" in pagina.sobre.cget("text")
+
+
+def test_cada_curva_do_grafico_e_desenhada_com_o_seu_calculo(app):
+    app._mostrar_desenho("mef")
+    app.update()
+    cena = app.geotecnia.aba_mef.cena
+    linhas: dict[tuple, list[float]] = {}
+    original = cena.pool.polilinha
+    with mock.patch.object(cena.pool, "polilinha", side_effect=lambda *a, **k: (
+            linhas.setdefault(tuple(a[1:]), a[0]), original(*a, **k))):
+        cena.desenhar()
+    curva = cena.dados.curva
+    xs = [linhas[cor, 2.2, traco][::2] for _, cor, traco in mef.CURVAS]
+    # A mesma escala nas duas: x − x0 é proporcional ao valor.
+    i = max(range(len(curva)), key=lambda k: curva[k][1])
+    j = min(range(len(curva)), key=lambda k: curva[k][1])
+    por_kpa = (xs[0][i] - xs[0][j]) / (curva[i][1] - curva[j][1])
+    for coluna, x in enumerate(xs, 1):
+        assert x[i] - x[j] == pytest.approx(
+            por_kpa * (curva[i][coluna] - curva[j][coluna]), abs=0.01)
+    assert xs[0] != xs[1]
+
+
+def test_cinza_so_se_explica_na_cor_do_acrescimo(app):
+    app._mostrar_desenho("mef")
+    app.update()
+    pagina = app.geotecnia.aba_mef
+    malha = pagina.cena.dados.malha
+    malha.dsigma_z[-1][-1] = 1.0        # um elemento aliviado
+    for grandeza, explica in (("dsigma", True), ("recalque", False),
+                              ("desviadora", False), ("dsigma", True)):
+        pagina.v_grandeza.set(grandeza)
+        pagina._mudar_grandeza()
+        assert (mef.TEXTOS["cinza"] in pagina.sobre.cget("text")) == explica
+
+
+def test_outro_projeto_nao_deixa_nada_da_sapata_anterior(app):
+    app._mostrar_desenho("mef")
+    app.update()
+    g = app.geotecnia
+    with mock.patch.object(g, "limpar", wraps=g.limpar) as limpar:
+        app._invalidar_resultado("Projeto carregado")
+        assert limpar.called
+    app.update()
+    for pagina in (g.aba_rigida, g.aba_winkler, g.aba_grelha):
+        assert not (pagina.uso.cget("text") + pagina.linha.cget("text")).strip()
+    assert g.aba_rigida.cena.grade is None and g.aba_mef.cena.dados is None
 
 
 def test_aviso_de_que_esta_em_conferencia_fica_sempre_a_vista(app):
@@ -140,6 +239,11 @@ def test_aviso_de_que_esta_em_conferencia_fica_sempre_a_vista(app):
 
 def test_sem_perfil_ou_sem_recalque_diz_o_motivo(app):
     s, res = app._sapata, app._resultado
+    aliviada = replace(res, recalques=replace(res.recalques, q_liquido=0.0))
+    assert mef.resolver(s, aliviada).motivo == mef.TEXTOS["sem_carga"]
+    with mock.patch.object(mef, "analisar_solo", side_effect=ValueError("motivo")):
+        assert mef.resolver(s, res).motivo == (
+            "Os elementos finitos não puderam ser resolvidos: motivo")
     assert mef.resolver(s, replace(res, recalques=None)).motivo == (
         mef.TEXTOS["sem_recalque"])
     guardado, s.solo.perfil = s.solo.perfil, None
@@ -166,6 +270,25 @@ def test_camada_sem_modulo_aparece_e_rocha_sem_modulo_nao_se_desenha(app):
         assert f"{media.nome}, {compacta.nome}" in mef.fixos(d)
         assert mef.TEXTOS["linha_fixa"] in mef.fixos(d)
         assert not any("15 MPa" in t for t in mef.textos(d))
+        app._mostrar_desenho("mef")
+        app.geotecnia.aba_mef.atualizar(s, res)
+        app.update()
+        aviso = app.geotecnia.aba_mef.fixos
+        assert aviso.cget("text") == mef.fixos(d)
+        # Nome longo quebra a linha: o "15 MPa" não pode sair da tela.
+        s.solo.perfil.camadas = [guardadas[0], *(replace(
+            media, **sem, nome=f"Argila siltosa com matéria orgânica {k}",
+            espessura=1.0) for k in range(6)), compacta]
+        app.geotecnia.aba_mef.atualizar(s, res)
+        app.update()
+        assert "orgânica 5" in aviso.cget("text")
+        assert aviso.winfo_width() >= aviso.winfo_reqwidth()
+        # Mesmo nome, acima e abaixo da base: decide a profundidade.
+        s.solo.perfil.camadas = [replace(guardadas[0], **sem, nome="Areia"),
+                                 replace(media, nome="Areia"), compacta]
+        assert mef.resolver(s, res).sem_modulo == ()
+        s.solo.perfil.camadas = [guardadas[0], replace(media, nu=0.5), compacta]
+        assert mef.TEXTOS["sem_volume"] in mef.resolver(s, res).motivo
         s.solo.perfil.camadas = [*guardadas[:2], replace(
             compacta, **sem, tipo=type(compacta.tipo).ROCHA)]
         d = mef.resolver(s, res)
@@ -228,3 +351,28 @@ def test_mais_opcoes_comeca_fechado_e_cabe_na_janela_pequena(app):
     assert p.menu.winfo_ismapped()
     fim = p.opcoes.winfo_rooty() + p.opcoes.winfo_height()
     assert p.menu.winfo_rooty() + p.menu.winfo_height() <= fim
+
+
+@pytest.mark.parametrize("cargas", [
+    pytest.param((120.0, 0.0, 200.0, 0.0, 0.0), id="cai_fora_da_base"),
+    pytest.param((-300.0, 0.0, 0.0, 0.0, 0.0), id="arranca_a_sapata")])
+def test_carga_sem_apoio_nao_trava_nenhuma_tela(app, cargas):
+    """O núcleo não resolve o caso; toda página, o PDF e o Word dizem isso."""
+    s = app._sapata
+    s.op.geometria_imposta = GeometriaImposta(1.4, 1.4, 0.6, 0.6)
+    casos = [CasoCarga("G", Esforcos(*cargas))]
+    s = Sapata(s.pilar, s.solo, s.concreto, s.aco, gerar_combinacoes(casos),
+               cobrimento=s.cobrimento, opcoes=s.op)
+    res = dimensionar(s)
+    assert res.reprovacoes and not aprovado(res)
+    erros: list[object] = []
+    app.report_callback_exception = lambda *a: erros.append(a[1])
+    app._aplicar(s, casos, res)
+    for painel in (app.geotecnia, app.visualizacao):
+        for nome in painel.ORDEM:
+            app._mostrar_desenho(nome)
+            app.update()
+    assert app.geotecnia.aba_rigida.linha.cget("text") == geotecnia.SEM_RESULTADO
+    memorial = gerar(OpcoesMemorial(), s, res, app._modelo, casos, None, ())
+    assert memorial.pdf() and memorial.docx()
+    assert not erros

@@ -41,6 +41,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
+from .pressoes import esforcos_do_lado, plano_equilibrado
+
 
 # =========================================================================== #
 #  Coeficiente de reação vertical
@@ -248,6 +250,13 @@ def reacao_base_elastica(N: float, M: float, dim: float, largura: float,
     eixo. Espalhar o momento como pressão linear dentro da projeção geraria
     valores absurdos (o momento de inércia da faixa do pilar é minúsculo) e
     contaminaria a flexão local, embora seja estaticamente equivalente.
+
+    `pressao_linear` e `momento_face_linear` são os da placa rígida, em
+    equilíbrio e sem tração no solo, com a pressão média da largura.
+    Ref.: ABNT NBR 6122:2022, item 7.6.2, p. 23; ABNT NBR 6118:2023, itens
+    14.3.1, p. 83, e 22.6.1, p. 191.
+    [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
+    Levanta `SemEquilibrioError` se não há equilíbrio com o solo só comprimido.
     """
     n = max(8, int(n_elementos))
     if n % 2:
@@ -324,21 +333,16 @@ def reacao_base_elastica(N: float, M: float, dim: float, largura: float,
         momento.append(-EI * curv / largura)
 
     # distribuição do modelo rígido, para comparação direta
-    A = dim * largura
-    Iw = largura * dim ** 3 / 12.0
-    linear = [max(0.0, N / A + M * x / Iw) for x in xs]
+    plano = plano_equilibrado(N, 0.0, M, dim, largura)
+    linear = [plano.pressao(x, 0.0) for x in xs]
 
     face = dim_pilar / 2.0
     i_face = min(range(n + 1), key=lambda i: abs(abs(xs[i]) - face))
     mom_face = max(abs(momento[i_face]), abs(momento[n - i_face]))
 
-    # momento do modelo rígido no balanço, integrando a pressão linear
-    lado = 1.0 if M >= 0 else -1.0
-    borda, xf = lado * dim / 2.0, lado * face
-    Lb = abs(borda - xf)
-    s_face = max(0.0, N / A + M * xf / Iw)
-    s_borda = max(0.0, N / A + M * borda / Iw)
-    mom_linear = s_face * Lb ** 2 / 2.0 + (s_borda - s_face) * Lb ** 2 / 3.0
+    # momento do modelo rígido no balanço, com a pressão média da largura
+    mom_linear = max(esforcos_do_lado(plano, dim, largura, "X", lado,
+                                      dim / 2.0 - face)[0] for lado in (1.0, -1.0))
 
     return ReacaoDiscretizada(
         direcao="", x=xs, pressao=pressao, recalque=w, momento=momento,

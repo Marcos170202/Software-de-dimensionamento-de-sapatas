@@ -452,15 +452,28 @@ def test_recalque_total_inalterado_apos_a_consolidacao():
 
         usar_boussinesq=True  -> 50,3067622248 mm  (6,3490226763 imediato)
         usar_boussinesq=False -> 45,3365549841 mm  (4,5384594134 imediato)
+
+    Desde o ruleset v24 (REQ-RECALQUE-01) o total soma também o complemento
+    elástico e o adensamento abaixo de 2B. As parcelas até 2B não mudam:
+
+        usar_boussinesq=True  -> 53,4410203643 mm  (0      + 3,1342581395)
+        usar_boussinesq=False -> 50,1580491929 mm  (1,5779341886 + 3,2435600201)
     """
-    esperado = {True: (50.3067622248, 6.3490226763, 43.9577395485),
-                False: (45.3365549841, 4.5384594134, 40.7980955707)}
-    for usar_b, (total, imediato, adensamento) in esperado.items():
+    esperado = {True: (53.4410203643, 6.3490226763, 43.9577395485,
+                       0.0, 3.1342581395),
+                False: (50.1580491929, 4.5384594134, 40.7980955707,
+                        1.5779341886, 3.2435600201)}
+    for usar_b, (total, imediato, adensamento, complemento,
+                 profundo) in esperado.items():
         r = AnaliseRecalque(_perfil(), 2.0, 2.0, 1.5, 200.0,
                             usar_boussinesq=usar_b).executar()
         assert r.recalque_total_mm == pytest.approx(total, abs=1e-9)
         assert r.recalque_imediato_mm == pytest.approx(imediato, abs=1e-9)
         assert r.recalque_adensamento_mm == pytest.approx(adensamento, abs=1e-9)
+        assert r.recalque_complemento_elastico_mm == pytest.approx(
+            complemento, abs=1e-9)
+        assert r.recalque_adensamento_profundo_mm == pytest.approx(profundo,
+                                                                   abs=1e-9)
 
 
 def test_delta_sigma_por_fatia_inalterado_apos_a_consolidacao():

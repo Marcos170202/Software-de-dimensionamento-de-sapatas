@@ -75,7 +75,7 @@ from ui.completo import (
 )
 from ui.completo import elementos_finitos as mef
 from ui.completo.cena_blocos import CenaBlocos
-from ui.completo.cena_pressao import ULTIMA, CenaPressao, resumo
+from ui.completo.cena_pressao import CenaPressao
 from ui.completo.esquemas import (
     desenhar_esforcos,
     desenhar_geometria,
@@ -85,7 +85,6 @@ from ui.completo.folhas import Area, Circulo, Imagem, Linha, Texto, png
 from ui.completo.indices import partes
 from ui.completo.memorial_conteudo import CAPITULOS, TITULO_CAMADAS
 from ui.completo.modelo import construir_modelo_visual
-from ui.completo.molas import em_uso
 from ui.completo.peca import Peca
 from ui.completo.solo_em_blocos import (
     ANIMAR,
@@ -210,7 +209,7 @@ def iniciar() -> str:
         "textos_blocos": {k: TEXTOS_BLOCOS[k] for k in (
             "abre_gaveta", "topo", "linha_fixa", "perfil_em_corte")},
         "modelos_de_pressao": _html(geotecnia.DESCRICAO),
-        "pressao_ultima": ULTIMA.capitalize(),
+        "notas_recalque": _html(leitura.NOTAS_DO_RECALQUE),
         "grandezas_mef": [[_html(t), v] for t, v in mef.GRANDEZAS],
         "fixos_mef": mef.fixos(None),
         "fontes_espraiamento": [["Boussinesq", FONTE_BOUSSINESQ],
@@ -293,6 +292,7 @@ class _Atual:
     sapata: Sapata | None = None
     res: Any = None
     modelo: dict | None = None
+    pressoes: dict = {}     # noqa: RUF012 — idem `casos`
     casos: list = []        # noqa: RUF012 — trocada inteira, nunca alterada
     memorial: Any = None
     versao = 0
@@ -323,6 +323,7 @@ def calcular(texto: str) -> str:
         return _json({"erro": _html(f"{nome}{erro}")})
     _Atual.sapata, _Atual.res, _Atual.modelo = sapata, res, modelo
     _Atual.casos, _Atual.memorial = p["casos"], None
+    _Atual.pressoes = geotecnia.pressoes(sapata, res)
     _Atual.versao += 1
     ok = conferencia.aprovado(res)
     if res.tensoes:
@@ -353,6 +354,7 @@ def calcular(texto: str) -> str:
         "transversal": _br(leitura.armadura_transversal(res)),
         "quadro_armaduras": _br([asdict(x) for x in
                                    leitura.quadro_de_armaduras(res)]),
+        "comparacao_momentos": leitura.comparacao_de_momentos(res),
         "direcoes": [f"Direção {ar.direcao}" for ar in res.armaduras],
         "recalque": None if res.recalques is None else {
             "resumo": _br(leitura.resumo_do_recalque(res)),
@@ -498,26 +500,27 @@ class _DoNucleo(_Desenho):
         formas = super().mostrar(pedido)
         if self.nome != "winkler":
             return formas
-        return {"formas": formas, "estado": {"em_uso": em_uso(_Atual.modelo)}}
+        return {"formas": formas, "estado": _textos_da_pressao("winkler")}
+
+
+def _textos_da_pressao(modelo: str) -> dict[str, str]:
+    p = _Atual.pressoes[modelo]
+    return {"uso": _html(p.uso), "resultado": _html(p.resultado)}
 
 
 class _Pressao(_Cena):
     """A pressão na base pela placa rígida ou pela grelha."""
 
-    def __init__(self, qual: int) -> None:
+    def __init__(self, qual: str) -> None:
         super().__init__(CenaPressao)
         self.qual = qual
 
     def atualizar(self) -> None:
-        self.cena.definir(_Atual.modelo,
-                          geotecnia.grades(_Atual.sapata, _Atual.res)[self.qual])
+        self.cena.definir(_Atual.modelo, _Atual.pressoes[self.qual].grade)
 
     def mostrar(self, pedido: dict) -> dict:
-        formas, grade = super().mostrar(pedido), self.cena.grade
-        return {"formas": formas, "estado": {
-            "resultado": _html(geotecnia.SEM_RESULTADO if grade is None
-                               else resumo(grade)),
-            "em_uso": em_uso(_Atual.modelo)}}
+        return {"formas": super().mostrar(pedido),
+                "estado": _textos_da_pressao(self.qual)}
 
 
 class _Mef(_Desenho):
@@ -532,7 +535,7 @@ class _Mef(_Desenho):
 
     def mostrar(self, pedido: dict) -> dict:
         formas, dados = super().mostrar(pedido), self.cena.dados
-        primeiro, *outros = mef.textos(dados)
+        primeiro, *outros = mef.textos(dados, self.cena.grandeza)
         return {"formas": formas, "estado": {
             "resultado": "" if dados.malha is None else _html(primeiro),
             "fixos": _html(mef.fixos(dados)), "sobre": _html("\n\n".join(outros))}}
@@ -656,7 +659,8 @@ _CRIAR = {
     "modelo3d": lambda: _Cena(cena3d.Cena3D),
     "corteX": lambda: _Corte("X"), "corteY": lambda: _Corte("Y"),
     "posicoes": _Posicoes, "blocos": _Blocos, "mef": _Mef,
-    "rigida": lambda: _Pressao(0), "grelha": lambda: _Pressao(1),
+    "rigida": lambda: _Pressao("rigida"),
+    "grelha": lambda: _Pressao("grelha"),
     **{n: (lambda n=n: _DoNucleo(n)) for n in (
         "momentos2d", "momentos3d", "winkler", "perfil")},
     **{n: (lambda n=n: _Entrada(n)) for n in ("croqui", "esforcos", "terreno")}}

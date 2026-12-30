@@ -111,7 +111,7 @@ Em 2026-12-29:
   anexo (`ui/completo/envio_memorial.py`), acompanha os dados e fica salvo no
   `.s7proj` (chave opcional `memorial`).
 - Rótulo que quebra conforme a largura do próprio quadro: usar
-  `_quebrar_na_largura` em `resultado.py`. Ligar `wraplength` direto ao
+  `quebrar_na_largura` em `pagina.py`. Ligar `wraplength` direto ao
   `<Configure>` já travou a janela num laço sem fim.
 
 ### Organização das telas (2026-12-29, à noite)
@@ -222,10 +222,14 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
   `relatorios/` a rodada da v22.
 - Miudeza aberta: na mesa, o perfil em corte usa ponto decimal, porque o desenho
   vem do núcleo (`pranchas`/`perfil`); na web a vírgula já sai certa.
-- Correções do núcleo em andamento (ruleset v24: REQ-BASE e REQ-RECALQUE): base
-  que levanta, cortante como laje, piso do momento das molas e recalque no centro.
-  Depois delas trocam-se os textos de uso de cada modelo (REQ-UI-REACAO-01) e os
-  de REQ-UI-BASE-01.
+- **Correções do núcleo** (ruleset v26, REQ-BASE e REQ-RECALQUE): `pressoes.py`
+  refaz a pressão quando a base levanta; cortante como laje com a pressão do lado
+  mais comprimido; molas e grelha nunca reduzem o momento; teto N·c na sapata
+  rígida; recalque no centro, com o solo abaixo de 2B. Os textos estão em
+  `leitura.py` e no memorial.
+- **Resultado vencido** (REQ-UI-PROCESSAR-01): na web, a faixa `#vencido` marca as
+  telas de resultado e nenhuma mensagem passageira a apaga; abrir outro projeto
+  apaga o resultado anterior.
 - Sapata excêntrica (divisa e canto): levantamento em `kb/pendencias.md`, V43 a
   V54. Falta o Marcos decidir quem resiste ao momento N·e.
 
@@ -244,8 +248,7 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
    - Contorno C (19.5.3.1, p. 167): τ_Sd sem a parcela K·M/(W_p·d) de 19.5.2.2.
      Contra a segurança. No exemplo, 1225 kPa viram 1799 (+47 %); o limite é
      5091. Medido com C1 na direção da excentricidade.
-   - Cisalhamento (19.4.1): V_Sd usa a pressão média, sem o momento. Contra a
-     segurança.
+   - Cisalhamento (19.4.1): corrigido na v26.
    - τ_Rd de 19.4.1 (p. 161) sem o teto de f_ck = 60 MPa. Contra a segurança
      acima de C60.
    - ρ_mín da Tabela 17.3 (p. 131) usado para qualquer aço e γ; só vale para
@@ -258,7 +261,10 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
 5. Feito: método de Bastos (acima).
 6. Feito: Geotecnia, "Molas de Winkler", mostra a sapata apoiada nas molas de Winkler
    (`ui/completo/molas.py`), ao lado da distribuição linear.
-7. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
+7. Pilarete: o Marcos pediu dimensionar barras e estribos, com cortante, torção e
+   estribos concentrados no topo (fendilhamento). Levantamento em
+   `kb/pendencias.md`, V55 a V67. Hoje a janela só confere a armadura digitada.
+8. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 
 ## Testes

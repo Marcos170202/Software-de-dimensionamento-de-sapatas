@@ -17,14 +17,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from typing import NamedTuple, Optional, Sequence
 
 from .acoes import (Combinacao, Esforcos, Pilar, TipoCombinacao, filtrar)
 from .bielas import ResultadoBielas, bielas_sapata
 from .geotecnia import Solo
 from .materiais import (BITOLAS_COMERCIAIS, Aco, Concreto, area_barra,
                         comprimento_ancoragem_basico, massa_linear)
-from .momentos import momento_unitario
+from .momentos import MomentoDaDirecao, maior_momento, momento_da_direcao
+from .pressoes import (PlanoPressoes, esforcos_no_balanco, plano_sem_tracao,
+                       pressoes_do_lado)
 from .momentos_bastos import (METODO_PADRAO, NOMES_METODO, CargaBase,
                               ResultadoMomentoBastos, avaliar_metodo,
                               recusar_sem_calculo)
@@ -34,6 +36,8 @@ from .rigidez import (Classificacao, ReacaoDiscretizada, classificar,
                       kv_por_tensao_admissivel, reacao_base_elastica)
 
 KPA = 1000.0  # MPa -> kPa
+#: 6e/L abaixo do qual a excentricidade na direção não conta no critério de área.
+EXC_DESPREZIVEL = 0.02
 
 
 # --------------------------------------------------------------------------- #
@@ -109,7 +113,8 @@ class OpcoesProjeto:
     geometria_imposta: Optional[GeometriaImposta] = None
     armaduras_impostas: dict = field(default_factory=dict)   # "X"/"Y" -> ArmaduraImposta
     # --- reação do solo: "rigido" (linear), "elastico" (Winkler discretizado)
-    #     "grelha" (barras em X e Y ligadas, sobre molas) ou "envoltoria"
+    #     "grelha" (barras em X e Y ligadas, sobre molas) ou "envoltoria". O
+    #     momento linear é sempre o piso.
     modelo_reacao: str = "rigido"
     divisoes_grelha: int = 14
     # --- armadura de sapata RÍGIDA: "bielas" (Blévot), "flexao" ou "envoltoria".
@@ -143,6 +148,22 @@ class EstadoTensao:
     metodo: str
     limite: float
     ok: bool
+    fracao_comprimida: float = 1.0    # área em contato com o solo / área da base
+    plano: Optional[PlanoPressoes] = None    # só com parte da base levantada
+    limite_media: float = math.inf    # tensão média admitida [kPa]
+    area_exigida: float = 0.0         # área comprimida mínima [m²]
+
+    @property
+    def pico_ok(self) -> bool:
+        return self.sigma_max <= self.limite * (1.0 + 1e-6)
+
+    @property
+    def media_ok(self) -> bool:
+        return self.sigma_media <= self.limite_media * (1.0 + 1e-6)
+
+    @property
+    def area_ok(self) -> bool:
+        return self.area_comprimida >= self.area_exigida - 1e-9
 
 
 @dataclass
@@ -156,6 +177,10 @@ class VerificacaoEstabilidade:
 
 @dataclass
 class VerificacaoPuncao:
+    """Punção [kPa] ou cortante como laje [kN/m]. `p_secao`, `p_borda` [kPa] e
+    `trecho` [m] só existem no cortante: a pressão do plano, sem corte, a d da
+    face e na borda do lado que governa, e a distância entre as duas."""
+
     combinacao: str
     contorno: str
     tau_sd: float
@@ -163,6 +188,19 @@ class VerificacaoPuncao:
     aproveitamento: float
     ok: bool
     observacao: str = ""
+    p_secao: Optional[float] = None
+    p_borda: Optional[float] = None
+    trecho: Optional[float] = None
+
+
+class MomentoDeProjeto(NamedTuple):
+    """Momento adotado numa direção e de onde ele vem [kN·m]."""
+
+    Md: float
+    linear: float
+    modelo: Optional[float] = None    # None: modelo não usado ou não resolvido
+    comparado: str = ""               # "elastico" ou "grelha": a origem de `modelo`
+    governa: str = "rigido"           # "rigido", "elastico" ou "grelha"
 
 
 @dataclass
@@ -194,6 +232,12 @@ class ArmaduraDirecao:
     as_suficiente: bool = True        # A_s efetiva >= A_s necessária
     espacamento_ok: bool = True       # dentro dos limites da NBR 6118, 20.1
     d_flexao: float = 0.0             # altura útil usada em A_s [m]
+    # --- momento da pressão linear e do modelo de reação do solo [kN·m]
+    Md_linear: float = 0.0
+    Md_faixa: float = 0.0             # o linear antes do teto N·c da sapata rígida
+    Md_modelo: Optional[float] = None    # None: modelo não usado ou não resolvido
+    modelo_comparado: str = ""           # de onde vem Md_modelo
+    modelo_do_momento: str = "rigido"    # o que deu o maior dos dois
 
 
 @dataclass
@@ -240,6 +284,9 @@ class ResultadoSapata:
     reacoes: dict = field(default_factory=dict)   # "X"/"Y" -> ReacaoDiscretizada
     grelha: Optional[ResultadoGrelha] = None
     modelo_reacao: str = "rigido"
+    combinacao_do_modelo: str = ""    # única em que molas e grelha são resolvidas
+    # combinações últimas em que não há equilíbrio com o solo só comprimido
+    sem_equilibrio: list[str] = field(default_factory=list)
     bielas: dict = field(default_factory=dict)   # "X"/"Y" -> ResultadoBielas
     metodo_momento: str = METODO_PADRAO
     momento_bastos: Optional[ResultadoMomentoBastos] = None   # None no padrão
@@ -254,6 +301,7 @@ class ResultadoSapata:
                 and self.rigida
                 and (self.recalques is None or self.recalques.aprovado)
                 and self.convergiu
+                and not self.sem_equilibrio
                 and (self.momento_bastos is None or self.momento_bastos.aplicado))
 
     def para_dicionario(self) -> dict:
@@ -304,6 +352,9 @@ class Sapata:
         self.momento_bastos: Optional[ResultadoMomentoBastos] = None
         self.classificacao: Optional[Classificacao] = None
         self.alertas: list[str] = []
+        self.sem_equilibrio: list[str] = []
+        self.avisos_do_teto: list[str] = []
+        self.combinacao_do_modelo = ""
 
     # ===================================================================== #
     #  PASSO 1 - Dimensionamento geotécnico (planta)
@@ -389,6 +440,13 @@ class Sapata:
         Momentos na BASE: Mx,base = Mx + Hy*h ; My,base = My + Hx*h
         Excentricidades:  e_x = My,base / N ; e_y = Mx,base / N
         Núcleo central de inércia (retângulo):  6*e_x/a + 6*e_y/b <= 1
+
+        Fora do núcleo, sigma_max é o pico do plano em equilíbrio sem tração no
+        solo, em uma ou nas duas direções. `area_comprimida` continua sendo a do
+        critério de 2/3 e `fracao_comprimida` é o contato real.
+        Ref.: ABNT NBR 6122:2022, item 7.6.2, p. 23 e 24.
+        [deriv: DER-NBR6122-7.6.2-tensao-maxima-de-borda]
+        [rule: NBR6122-7.6.2-area-comprimida]
         """
         e = comb.esforcos
         pp = self._peso_proprio(a, b, h, h0) if incluir_peso else 0.0
@@ -400,7 +458,8 @@ class Sapata:
         if N <= 1e-6:
             return EstadoTensao(comb.nome, N, Mx, My, math.inf, math.inf,
                                 math.inf, 0.0, 0.0, False, 0.0,
-                                "TRAÇÃO / levantamento", self.solo.sigma_adm, False)
+                                "TRAÇÃO / levantamento", self.solo.sigma_adm, False,
+                                0.0)
 
         ex, ey = abs(My) / N, abs(Mx) / N
         k = 6.0 * ex / a + 6.0 * ey / b
@@ -410,44 +469,31 @@ class Sapata:
             smax = sigma_media * (1.0 + k)
             smin = sigma_media * (1.0 - k)
             area_c, metodo, dentro = A, "seção integralmente comprimida", True
-            limite = self.solo.sigma_adm
+            limite, fracao, plano = self.solo.sigma_adm, 1.0, None
         else:
             dentro = False
             limite = self.solo.sigma_adm * self.solo.coef_sigma_max_excentrico
-            if 6.0 * ey / b < 0.02:                      # flexão praticamente uniaxial
-                braco = a / 2.0 - ex
-                if braco <= 0:
-                    return EstadoTensao(comb.nome, N, Mx, My, ex, ey, math.inf, 0.0,
-                                        sigma_media, False, 0.0,
-                                        "resultante fora da base", limite, False)
-                smax = 2.0 * N / (3.0 * b * braco)
-                area_c = 3.0 * braco * b
-                metodo = "parcialmente comprimida - diagrama triangular (uniaxial X)"
-            elif 6.0 * ex / a < 0.02:
-                braco = b / 2.0 - ey
-                if braco <= 0:
-                    return EstadoTensao(comb.nome, N, Mx, My, ex, ey, math.inf, 0.0,
-                                        sigma_media, False, 0.0,
-                                        "resultante fora da base", limite, False)
-                smax = 2.0 * N / (3.0 * a * braco)
-                area_c = 3.0 * braco * a
-                metodo = "parcialmente comprimida - diagrama triangular (uniaxial Y)"
-            else:                                         # flexão oblíqua
-                a_ef, b_ef = a - 2.0 * ex, b - 2.0 * ey
-                if a_ef <= 0 or b_ef <= 0:
-                    return EstadoTensao(comb.nome, N, Mx, My, ex, ey, math.inf, 0.0,
-                                        sigma_media, False, 0.0,
-                                        "resultante fora da base", limite, False)
-                smax = N / (a_ef * b_ef)
-                area_c = a_ef * b_ef
-                metodo = "parcialmente comprimida - área efetiva de Meyerhof"
-            smin = 0.0
+            plano = plano_sem_tracao(N, Mx, My, a, b)
+            if plano is None:
+                return EstadoTensao(comb.nome, N, Mx, My, ex, ey, math.inf, 0.0,
+                                    sigma_media, False, 0.0,
+                                    "resultante fora da base", limite, False, 0.0)
+            smax, smin = plano.pico(a, b), 0.0
+            fracao = plano.fracao_comprimida
+            metodo = "parcialmente comprimida, pressão refeita sem tração"
+            # área do critério de 2/3: triângulo em uma direção, Meyerhof em duas
+            if 6.0 * ey / b < EXC_DESPREZIVEL:
+                area_c = 3.0 * (a / 2.0 - ex) * b
+            elif 6.0 * ex / a < EXC_DESPREZIVEL:
+                area_c = 3.0 * (b / 2.0 - ey) * a
+            else:
+                area_c = (a - 2.0 * ex) * (b - 2.0 * ey)
 
-        ok = (smax <= limite * (1.0 + 1e-6)
-              and sigma_media <= self.solo.sigma_adm * (1.0 + 1e-6)
-              and area_c >= self.op.area_comprimida_minima * A - 1e-9)
-        return EstadoTensao(comb.nome, N, Mx, My, ex, ey, smax, smin, sigma_media,
-                            dentro, area_c, metodo, limite, ok)
+        estado = EstadoTensao(comb.nome, N, Mx, My, ex, ey, smax, smin, sigma_media,
+                              dentro, area_c, metodo, limite, False, fracao, plano,
+                              self.solo.sigma_adm, self.op.area_comprimida_minima * A)
+        estado.ok = estado.pico_ok and estado.media_ok and estado.area_ok
+        return estado
 
     def _dimensionar_planta(self) -> None:
         """
@@ -463,7 +509,6 @@ class Sapata:
         """
         a, b = self._planta_inicial()
         h, h0 = self._alturas(a, b)
-        m = self.op.modulo_dim
 
         for _ in range(self.op.max_iteracoes):
             estados = [self._estado_tensao(c, a, b, h, h0) for c in self.combs_els]
@@ -483,19 +528,23 @@ class Sapata:
 
             # (ii) correção pela tensão de pico / área comprimida
             pior = max(estados, key=lambda t: t.sigma_max / max(t.limite, 1e-9))
-            if self.op.travar_a:
-                b = round(b + m, 4)
-            elif self.op.travar_b:
-                a = round(a + m, 4)
-            elif pior.ex / a >= pior.ey / b:
-                a = round(a + m, 4)
-            else:
-                b = round(b + m, 4)
+            a, b = self._crescer_planta(a, b, pior.ex / a, pior.ey / b)
             h, h0 = self._alturas(a, b)
 
         self.a, self.b = a, b
         self.alertas.append("Não houve convergência do dimensionamento em planta; "
                             "revise sigma_adm, esforços ou trave dimensões.")
+
+    def _crescer_planta(self, a: float, b: float, ex_a: float, ey_b: float
+                        ) -> tuple[float, float]:
+        """Um módulo a mais no lado de maior excentricidade relativa, ou no que
+        não está travado."""
+        m = self.op.modulo_dim
+        if self.op.travar_b and not self.op.travar_a:
+            em_x = True
+        else:
+            em_x = not self.op.travar_a and ex_a >= ey_b
+        return (round(a + m, 4), b) if em_x else (a, round(b + m, 4))
 
     # ===================================================================== #
     #  PASSO 2 - Geometria tridimensional
@@ -583,7 +632,7 @@ class Sapata:
                         "contorno cai fora da base — governa o cisalhamento.")
             verificacoes.append(VerificacaoPuncao(
                 "-", "C' (2d)", 0.0, tau_rd1, 0.0, True, nota))
-            verificacoes.extend(self._verificar_cisalhamento(a, b, d, rho))
+            verificacoes.extend(self._verificar_cisalhamento(a, b, h, d, rho))
             return verificacoes
 
         u1 = u0 + 4.0 * math.pi * d
@@ -614,21 +663,47 @@ class Sapata:
                 tau_sd, tau_rd1, tau_sd / tau_rd1, tau_sd <= tau_rd1, obs))
         return verificacoes
 
-    def _verificar_cisalhamento(self, a: float, b: float, d: float,
+    # ------------------------------------------------------ esforços na base
+    @staticmethod
+    def _na_base(comb: Combinacao, h: float) -> tuple[float, float, float]:
+        """N, Mx e My na base, sem o peso próprio [kN, kN·m]."""
+        e = comb.esforcos
+        return e.N, e.Mx + e.Hy * h, e.My + e.Hx * h
+
+    def _plano_elu(self, comb: Combinacao, a: float, b: float, h: float
+                   ) -> Optional[PlanoPressoes]:
+        """Pressão da combinação última, ou None sem compressão ou equilíbrio.
+        [req: REQ-BASE-01-um-plano-so]"""
+        return plano_sem_tracao(*self._na_base(comb, h), a, b)
+
+    def _combs_sem_equilibrio(self, a: float, b: float, h: float
+                              ) -> list[Combinacao]:
+        """Combinações últimas com compressão em que a base não se equilibra.
+        [req: REQ-BASE-01-um-plano-so]"""
+        return [c for c in self.combs_elu if c.esforcos.N > 0
+                and self._plano_elu(c, a, b, h) is None]
+
+    def _verificar_cisalhamento(self, a: float, b: float, h: float, d: float,
                                 rho: float) -> list[VerificacaoPuncao]:
         """
         Cisalhamento como laje sem armadura transversal (NBR 6118, 19.4.1),
         seção de referência a uma distância d da face do pilar.
             V_Rd1 = [tau_Rd * k * (1,2 + 40*rho1)] * b_w * d
             tau_Rd = 0,25 * f_ctd
+        [rule: NBR6118-19.4.1-cisalhamento-VRd1]
+
+        V_Sd é a resultante, por metro, da pressão entre essa seção e a borda, na
+        faixa mais comprimida; vale o maior dos dois lados.
+        Ref.: ABNT NBR 6122:2022, item 7.6.2, p. 23; ABNT NBR 6118:2023, item
+        14.3.1, p. 83. [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
         """
         out: list[VerificacaoPuncao] = []
         tau_rd = 0.25 * self.concreto.fctd * KPA
         k = max(1.0, 1.6 - d)
         vrd1 = tau_rd * k * (1.2 + 40.0 * rho) * d      # kN/m (por metro de largura)
 
-        for direcao, dim, dim_p, larg in (("X", a, self.pilar.ap, b),
-                                          ("Y", b, self.pilar.bp, a)):
+        for direcao, dim, dim_p in (("X", a, self.pilar.ap),
+                                    ("Y", b, self.pilar.bp)):
             balanco = (dim - dim_p) / 2.0
             trecho = balanco - d
             if trecho <= 0:
@@ -637,68 +712,90 @@ class Sapata:
                     "seção de referência fora do balanço - não crítica"))
                 continue
             for comb in self.combs_elu:
-                Fsd = comb.esforcos.N
-                if Fsd <= 0:
+                plano = self._plano_elu(comb, a, b, h)
+                if plano is None:
                     continue
-                sigma_d = Fsd / (a * b)
-                vsd = sigma_d * trecho                   # kN/m
+                vsd, p_f, p_b = max(
+                    (esforcos_no_balanco(p_f, p_b, trecho)[1], p_f, p_b)
+                    for p_f, p_b in (pressoes_do_lado(plano, a, b, direcao, lado,
+                                                      trecho)
+                                     for lado in (1.0, -1.0)))       # kN/m
                 out.append(VerificacaoPuncao(
                     comb.nome, f"cisalhamento dir. {direcao} - seção a d da face [kN/m]",
-                    vsd, vrd1, vsd / vrd1, vsd <= vrd1))
+                    vsd, vrd1, vsd / vrd1, vsd <= vrd1,
+                    p_secao=p_f, p_borda=p_b, trecho=trecho))
         return out
 
     # ===================================================================== #
     #  PASSO 4 - Flexão
     # ===================================================================== #
     def _momento_balanco(self, comb: Combinacao, a: float, b: float, h: float,
-                         direcao: str) -> float:
+                         direcao: str) -> MomentoDaDirecao:
         """
         Momento fletor de cálculo na seção de referência (face do pilar),
-        integrando o diagrama real de pressões do solo na faixa de borda mais
-        solicitada. A seção de referência na face do pilar é prática de
+        integrando a pressão do solo, em equilíbrio e sem tração, na faixa de
+        borda mais solicitada. A seção de referência na face do pilar é prática de
         engenharia consagrada, não item normativo específico: a NBR 6118:2023,
         22.6, não define a posição dessa seção. Decisão de engenharia.
 
-        O cálculo por unidade de largura fica em `momentos.momento_unitario`,
-        compartilhado com o mapa de isovalores para que os dois não divirjam.
+        O cálculo fica em `momentos.momento_da_direcao`, compartilhado com o mapa
+        de isovalores para que os dois não divirjam. Na sapata rígida, na geometria
+        corrente, o momento não passa de N·c.
+        [deriv: DER-NBR6122-7.6.2-esforcos-no-balanco-sem-tracao]
         O peso próprio não entra: ele é equilibrado diretamente pelo solo sob a
         própria sapata e não produz flexão no balanço.
         """
-        e = comb.esforcos
-        mx = e.Mx + e.Hy * h
-        my = e.My + e.Hx * h
-        largura = b if direcao == "X" else a
-        return momento_unitario(e.N, mx, my, a, b, self.pilar.ap, self.pilar.bp,
-                                direcao) * largura
+        return momento_da_direcao(*self._na_base(comb, h), a, b, self.pilar.ap,
+                                  self.pilar.bp, direcao,
+                                  self.classificacao.rigida_nbr)
 
-    def _momento_projeto(self, direcao: str, m_linear: float) -> float:
+    @staticmethod
+    def _aviso_do_teto(direcao: str, comb: str, plano: PlanoPressoes,
+                       m: MomentoDaDirecao, rigida: bool) -> str:
         """
-        Momento adotado no dimensionamento, conforme o modelo de reação.
+        Aviso de que o momento da faixa mais comprimida passa de N·c.
+        [req: REQ-BASE-02-momento-no-balanco]
+        """
+        inicio = (f"Direção {direcao}: em {comb}, só "
+                  f"{min(99.9, plano.fracao_comprimida * 100):.1f} % da base encosta "
+                  "no solo. ")
+        if rigida:
+            return inicio + (f"O momento foi limitado a {m.total:.1f} kN·m, a carga "
+                             "toda na borda da sapata.")
+        return inicio + (f"O momento de {m.total:.1f} kN·m passa do máximo possível, "
+                         f"{m.maximo:.1f} kN·m. É conservador e, por ser sapata "
+                         "flexível, não foi limitado.")
 
-        O modelo elástico costuma dar momento MENOR que o linear em sapata
-        flexível, porque a pressão se concentra sob o pilar. Como k_v carrega
-        incerteza grande, o padrão continua sendo o linear (conservador) e a
-        envoltória fica disponível para quem quiser o pior dos dois.
+    def _momento_projeto(self, direcao: str, m_linear: float) -> MomentoDeProjeto:
+        """
+        Momento adotado no dimensionamento, conforme o modelo de reação:
+
+            M_d = máx( M_linear ; M_modelo )
+
+        Ref.: ABNT NBR 6118:2023, item 22.6.1, p. 191.
+        [deriv: DER-NBR6118-22.6.1-piso-linear-das-molas]
+
+        O momento da pressão linear, maior entre todas as combinações últimas, é
+        o piso. As molas e a grelha são resolvidas em uma só combinação, com k_v
+        estimado e contato que aceita tração: servem para aumentar M_d, nunca para
+        reduzir. "envoltoria" usa os dois modelos. Modelo não resolvido: vale o
+        linear.
         """
         modelo = self.op.modelo_reacao
-        if modelo == "rigido":
-            return m_linear
         largura = self.b if direcao == "X" else self.a
-        if modelo == "grelha" and self.grelha:
-            m = (self.grelha.mx_face if direcao == "X"
-                 else self.grelha.my_face) * largura
-            return m
-        r = self.reacoes.get(direcao)
-        if not r:
-            return m_linear
-        m_elastico = r.momento_face * largura
-        if modelo == "envoltoria":
-            candidatos = [m_linear, m_elastico]
-            if self.grelha:
-                candidatos.append((self.grelha.mx_face if direcao == "X"
-                                   else self.grelha.my_face) * largura)
-            return max(candidatos)
-        return m_elastico
+        candidatos: dict[str, float] = {}
+        if modelo in ("elastico", "envoltoria") and direcao in self.reacoes:
+            candidatos["elastico"] = self.reacoes[direcao].momento_face * largura
+        if modelo in ("grelha", "envoltoria") and self.grelha:
+            candidatos["grelha"] = (self.grelha.mx_face if direcao == "X"
+                                    else self.grelha.my_face) * largura
+        if not candidatos:
+            return MomentoDeProjeto(m_linear, m_linear)
+        nome = max(candidatos, key=candidatos.__getitem__)
+        m_modelo = candidatos[nome]
+        if m_modelo > m_linear:
+            return MomentoDeProjeto(m_modelo, m_linear, m_modelo, nome, nome)
+        return MomentoDeProjeto(m_linear, m_linear, m_modelo, nome)
 
     def _armadura_flexao_simples(self, Md: float, bw: float, d: float
                                  ) -> tuple[float, float, bool]:
@@ -825,25 +922,25 @@ class Sapata:
         return kv_por_tensao_admissivel(self.solo.sigma_adm,
                                         self.op.recalque_referencia_kv)
 
-    def _comb_elu_governante(self) -> Combinacao:
-        return max(self.combs_elu,
-                   key=lambda c: max(self._momento_balanco(c, self.a, self.b,
-                                                           self.h, "X"),
-                                     self._momento_balanco(c, self.a, self.b,
-                                                           self.h, "Y")))
+    def _comb_elu_governante(self) -> Optional[Combinacao]:
+        """Combinação última de maior momento na face, entre as que têm
+        equilíbrio; None se nenhuma tem."""
+        validas = [c for c in self.combs_elu
+                   if self._plano_elu(c, self.a, self.b, self.h) is not None]
+        return max(validas, default=None,
+                   key=lambda c: maior_momento(
+                       *self._na_base(c, self.h), self.a, self.b, self.pilar.ap,
+                       self.pilar.bp, self.classificacao.rigida_nbr))
 
     def _resolver_bielas(self, dx: float, dy: float) -> dict:
-        """Modelo de bielas para a combinação última de maior carga axial."""
-        combs = [c for c in self.combs_elu if c.esforcos.N > 0]
-        if not combs:
-            return {}
+        """Modelo de bielas, com o maior tirante entre as combinações últimas."""
         melhor = {}
-        for comb in combs:
-            e = comb.esforcos
-            r = bielas_sapata(e.N, e.Mx + e.Hy * self.h, e.My + e.Hx * self.h,
-                              self.a, self.b, self.pilar.ap, self.pilar.bp,
-                              dx, dy, self.concreto, self.aco,
-                              self.op.coef_braco_bielas,
+        for comb in self.combs_elu:
+            if self._plano_elu(comb, self.a, self.b, self.h) is None:
+                continue
+            r = bielas_sapata(*self._na_base(comb, self.h), self.a, self.b,
+                              self.pilar.ap, self.pilar.bp, dx, dy, self.concreto,
+                              self.aco, self.op.coef_braco_bielas,
                               self.op.theta_minimo_biela)
             for direcao, val in r.items():
                 if direcao not in melhor or val.T > melhor[direcao].T:
@@ -855,11 +952,10 @@ class Sapata:
         if self.op.modelo_reacao == "rigido" and not self.op.divisoes_grelha:
             return None
         comb = self._comb_elu_governante()
-        e = comb.esforcos
-        if e.N <= 0:
+        if comb is None:
             return None
         try:
-            g = resolver_grelha(e.N, e.Mx + e.Hy * self.h, e.My + e.Hx * self.h,
+            g = resolver_grelha(*self._na_base(comb, self.h),
                                 self.a, self.b, self.pilar.ap, self.pilar.bp,
                                 self.h, self.h0, self.concreto.Ecs, self._kv(),
                                 divisoes=self.op.divisoes_grelha)
@@ -872,6 +968,7 @@ class Sapata:
                 "não confiável, reveja o refinamento.")
         for a in g.alertas:
             self.alertas.append(a)
+        self.combinacao_do_modelo = comb.nome
         return g
 
     def _discretizar_reacao(self) -> dict:
@@ -880,18 +977,16 @@ class Sapata:
         distribuição real de pressões com a linear do modelo rígido.
         """
         comb = self._comb_elu_governante()
-        e = comb.esforcos
-        if e.N <= 0:
+        if comb is None:
             return {}
-        mx = e.Mx + e.Hy * self.h
-        my = e.My + e.Hx * self.h
+        N, mx, my = self._na_base(comb, self.h)
         kv = self._kv()
         saida = {}
         for direcao, dim, largura, dim_p, momento in (
                 ("X", self.a, self.b, self.pilar.ap, my),
                 ("Y", self.b, self.a, self.pilar.bp, mx)):
             try:
-                r = reacao_base_elastica(e.N, momento, dim, largura, dim_p,
+                r = reacao_base_elastica(N, momento, dim, largura, dim_p,
                                          self.h, self.h0,
                                          self.concreto.Ecs, kv)
             except ValueError as erro:
@@ -900,6 +995,7 @@ class Sapata:
                 continue
             r.direcao = direcao
             saida[direcao] = r
+            self.combinacao_do_modelo = comb.nome
         return saida
 
     # ===================================================================== #
@@ -967,9 +1063,21 @@ class Sapata:
                                          self._kv())
         phi = self.phi_estimado_mm
         dx, dy, d = self._altura_util(h, phi)
+        soltas = self._combs_sem_equilibrio(a, b, h)
+        # combinações iguais em nome dariam a mesma frase
+        self.sem_equilibrio = list(dict.fromkeys(c.nome for c in soltas))
+        self.bielas = {}
+        self.avisos_do_teto = []
         if d <= 0.05:
             if self.op.metodo_momento != METODO_PADRAO:
                 self.momento_bastos = recusar_sem_calculo(self.op.metodo_momento)
+            return None, False, [], False, d
+        if soltas and len(soltas) == sum(c.esforcos.N > 0 for c in self.combs_elu):
+            # nenhum momento a calcular: não há armadura, e não armadura mínima
+            if self.op.metodo_momento != METODO_PADRAO:
+                self.momento_bastos = self._avaliar_momento_bastos(
+                    a, b, h, {"X": 0.0, "Y": 0.0}, {"X": dx, "Y": dy})
+                self.momento_bastos.direcoes = {}
             return None, False, [], False, d
         self.bielas = (self._resolver_bielas(dx, dy)
                        if (self.classificacao.rigida_nbr
@@ -981,7 +1089,8 @@ class Sapata:
         # muito armadas, o que é o sentido inseguro do erro).
         rho = min(0.02, math.sqrt(max(rho_x, 1e-6) * max(rho_y, 1e-6)))
         puncao = self._verificar_puncao(a, b, h, d, rho)
-        return armaduras, ok_flexao, puncao, all(p.ok for p in puncao), d
+        return (armaduras, ok_flexao and not self.sem_equilibrio, puncao,
+                all(p.ok for p in puncao), d)
 
     def dimensionar(self) -> ResultadoSapata:
         """
@@ -989,6 +1098,8 @@ class Sapata:
         Com geometria imposta, apenas verifica e relata o que não fecha.
         """
         self.alertas = []
+        # o modelo de reação só entra na última passada, com a geometria final
+        self.reacoes, self.grelha, self.combinacao_do_modelo = {}, None, ""
         imposta = self.op.geometria_imposta
         modo_verificacao = imposta is not None
 
@@ -1000,11 +1111,12 @@ class Sapata:
             self.h0 = min(self.h0, self.h)
             # duas passadas: a primeira fixa a bitola estimada usada na altura útil
             for _ in range(2):
-                armaduras, _, puncao, _, _ = self._avaliar(
+                armaduras, _, puncao, _, d = self._avaliar(
                     self.a, self.b, self.h, self.h0)
                 if armaduras is None:
-                    self.alertas.append(
-                        "Altura útil nula ou negativa: reveja h e o cobrimento.")
+                    if d <= 0.05:
+                        self.alertas.append(
+                            "Altura útil nula ou negativa: reveja h e o cobrimento.")
                     armaduras, puncao = [], []
                     break
             convergiu = True
@@ -1018,6 +1130,18 @@ class Sapata:
                 if armaduras is not None and ok_flexao and ok_puncao:
                     convergiu = True
                     break
+                if self.sem_equilibrio:
+                    # mais altura não devolve o equilíbrio, só mais base
+                    ex_a, ey_b = max(
+                        ((abs(My) / N / self.a, abs(Mx) / N / self.b)
+                         for N, Mx, My in (self._na_base(c, self.h)
+                                           for c in self._combs_sem_equilibrio(
+                                               self.a, self.b, self.h))),
+                        key=max)
+                    self.a, self.b = self._crescer_planta(self.a, self.b, ex_a, ey_b)
+                    self.h, self.h0 = self._alturas(
+                        self.a, self.b, max(self.h, self._alturas(self.a, self.b)[0]))
+                    continue
                 self.h = self._arredondar(self.h + self.op.modulo_dim)
                 self.h, self.h0 = self._alturas(self.a, self.b, self.h)
             if not convergiu:
@@ -1032,7 +1156,9 @@ class Sapata:
         self.grelha = self._resolver_grelha()
         if self.op.modelo_reacao != "rigido" and (self.reacoes or self.grelha):
             # o modelo mudou os momentos: refaz flexão e punção uma vez
-            armaduras, _, puncao, _, _ = self._avaliar(a, b, h, h0)
+            armaduras, ok_flexao, puncao, ok_puncao, _ = self._avaliar(a, b, h, h0)
+            if not modo_verificacao:
+                convergiu = convergiu and ok_flexao and ok_puncao
         for obs in self.classificacao.observacoes:
             self.alertas.append(obs)
         for bl in self.bielas.values():
@@ -1040,6 +1166,7 @@ class Sapata:
                 if al not in self.alertas:
                     self.alertas.append(al)
 
+        self.alertas.extend(self.avisos_do_teto)
         if self.momento_bastos:
             self.alertas.extend(av for av in self.momento_bastos.avisos
                                 if av not in self.alertas)
@@ -1076,22 +1203,73 @@ class Sapata:
             modo_verificacao=modo_verificacao,
             classificacao=self.classificacao, reacoes=self.reacoes,
             grelha=self.grelha, modelo_reacao=self.op.modelo_reacao,
+            combinacao_do_modelo=self.combinacao_do_modelo,
+            sem_equilibrio=self.sem_equilibrio,
             bielas=self.bielas, metodo_momento=self.op.metodo_momento,
             momento_bastos=self.momento_bastos)
         resultado.reprovacoes = self._listar_reprovacoes(resultado)
         return resultado
 
     @staticmethod
-    def _listar_reprovacoes(res: ResultadoSapata) -> list[str]:
-        """Resumo objetivo do que não atendeu, para avisar o projetista."""
-        falhas: list[str] = []
-        piores = [t for t in res.tensoes if not t.ok]
-        if piores:
-            pior = max(piores, key=lambda t: t.sigma_max if math.isfinite(t.sigma_max)
-                       else 1e9)
+    def _reprovacoes_da_tensao(res: ResultadoSapata) -> list[str]:
+        """
+        Uma linha por critério da tensão no solo que falha, com a pior combinação
+        dele. Ref.: ABNT NBR 6122:2022, item 7.6.2, p. 23 e 24.
+        [req: REQ-BASE-04-tensao-maxima-no-solo]
+        """
+        def porcento(fracao: float) -> str:
+            valor = 100.0 * fracao
+            return f"{min(99.9, valor) if fracao < 1.0 else valor:.1f}".replace(".", ",")
+
+        A = res.a * res.b
+        falhas = []
+        tracao = [t for t in res.tensoes if t.N_total <= 0.0]
+        if tracao:
+            pior = min(tracao, key=lambda t: t.N_total)
+            falhas.append(f"{pior.combinacao}: a carga total arranca a sapata, sem "
+                          "compressão no solo.")
+        fora = [t for t in res.tensoes if t.N_total > 0.0 and math.isinf(t.sigma_max)]
+        if fora:
+            pior = max(fora, key=lambda t: max(t.ex / res.a, t.ey / res.b))
+            falhas.append(f"{pior.combinacao}: a carga cai fora da base.")
+
+        apoiadas = [t for t in res.tensoes
+                    if t.N_total > 0.0 and math.isfinite(t.sigma_max)]
+        pico = [t for t in apoiadas if not t.pico_ok]
+        if pico:
+            pior = max(pico, key=lambda t: t.sigma_max / t.limite)
             falhas.append(
                 f"Tensão no solo: σ_máx = {pior.sigma_max:.0f} kPa contra "
                 f"{pior.limite:.0f} kPa admitidos ({pior.combinacao}).")
+        media = [t for t in apoiadas if not t.media_ok]
+        if media:
+            pior = max(media, key=lambda t: t.sigma_media)
+            falhas.append(
+                f"Tensão média no solo: {pior.sigma_media:.0f} kPa contra "
+                f"{pior.limite_media:.0f} kPa admitidos ({pior.combinacao}).")
+        area = [t for t in apoiadas if not t.area_ok]
+        if area:
+            pior = min(area, key=lambda t: t.area_comprimida)
+            parte = porcento(pior.area_comprimida / A)
+            exigido = f"{porcento(pior.area_exigida / A)} % exigidos"
+            if min(6.0 * pior.ex / res.a, 6.0 * pior.ey / res.b) >= EXC_DESPREZIVEL:
+                falhas.append(
+                    f"Base comprimida: {parte} % pela área efetiva de Meyerhof, "
+                    f"contra {exigido} ({pior.combinacao}). O contato real é de "
+                    f"{porcento(pior.fracao_comprimida)} %.")
+            else:
+                falhas.append(f"Base comprimida: {parte} % contra {exigido} "
+                              f"({pior.combinacao}).")
+        return falhas
+
+    @staticmethod
+    def _listar_reprovacoes(res: ResultadoSapata) -> list[str]:
+        """Resumo objetivo do que não atendeu, para avisar o projetista."""
+        falhas: list[str] = [
+            f"{comb}: sem contar o peso próprio, a carga cai fora da base ou quase "
+            "toda ela levanta. Momento, bielas e cortante não foram calculados nesta "
+            "combinação." for comb in res.sem_equilibrio]
+        falhas.extend(Sapata._reprovacoes_da_tensao(res))
         for e in res.estabilidade:
             if not e.ok:
                 falhas.append(
@@ -1144,10 +1322,7 @@ class Sapata:
         levados à base como em `_momento_balanco`.
         [req: REQ-BASTOS-02-ordem-do-calculo]
         """
-        cargas = [CargaBase(c.nome, c.esforcos.N,
-                            c.esforcos.Mx + c.esforcos.Hy * h,
-                            c.esforcos.My + c.esforcos.Hx * h)
-                  for c in self.combs_elu]
+        cargas = [CargaBase(c.nome, *self._na_base(c, h)) for c in self.combs_elu]
         return avaliar_metodo(
             self.op.metodo_momento, cargas, a, b, h, self.pilar.ap, self.pilar.bp,
             M_padrao, d, self.classificacao.rigida_nbr,
@@ -1165,7 +1340,8 @@ class Sapata:
         nenhuma condição de entrada, e cada direção recebe o momento no próprio
         balanço, a própria armadura mínima integral e o próprio arranjo de
         barras. É PROIBIDO introduzir aqui redutor, teto ou dispensa de
-        armadura numa direção dita "secundária", assim como qualquer
+        armadura numa direção dita "secundária" (o teto N·c da sapata rígida é o
+        mesmo nas duas direções e vem do equilíbrio), assim como qualquer
         classificação uni/bidirecional da sapata a partir da razão entre lados.
         As duas alíneas citadas são incondicionais quanto às duas direções, e o
         piso de 20 % de 20.1/Tabela 19.1 é MÍNIMO DE LAJE, nunca uma redução da
@@ -1180,11 +1356,21 @@ class Sapata:
         ok_total = True
         taxas = {}
 
-        momentos = {
-            direcao: self._momento_projeto(
-                direcao, max((self._momento_balanco(c, a, b, h, direcao)
-                              for c in self.combs_elu), default=0.0))
-            for direcao in ("X", "Y")}
+        planos = [(c, plano) for c in self.combs_elu
+                  if (plano := self._plano_elu(c, a, b, h)) is not None]
+        lineares = {direcao: MomentoDaDirecao(0.0, 0.0, 0.0) for direcao in "XY"}
+        avisos_do_teto = {}
+        for direcao in "XY" if planos else "":
+            m, comb, plano = max(
+                ((self._momento_balanco(c, a, b, h, direcao), c, plano)
+                 for c, plano in planos), key=lambda t: t[0])
+            lineares[direcao] = m
+            if m.da_faixa > m.maximo:
+                avisos_do_teto[direcao] = self._aviso_do_teto(
+                    direcao, comb.nome, plano, m, self.classificacao.rigida_nbr)
+        de_projeto = {direcao: self._momento_projeto(direcao, m.total)
+                      for direcao, m in lineares.items()}
+        momentos = {direcao: m.Md for direcao, m in de_projeto.items()}
         self.momento_bastos = None
         if self.op.metodo_momento != METODO_PADRAO:
             self.momento_bastos = self._avaliar_momento_bastos(
@@ -1197,6 +1383,8 @@ class Sapata:
             if self.momento_bastos:
                 Md = self.momento_bastos.direcoes[direcao].M_d
                 d_flexao = self.momento_bastos.direcoes[direcao].d_flexao
+            if direcao in avisos_do_teto and Md == lineares[direcao].total:
+                self.avisos_do_teto.append(avisos_do_teto[direcao])
             As, xd, dominio_ok = self._armadura_flexao_simples(Md, largura, d_flexao)
             As_flexao = As if math.isfinite(As) else 0.0
 
@@ -1261,7 +1449,12 @@ class Sapata:
                 comprimento_reto=reto, gancho=gancho, comprimento_barra=comp,
                 peso_total=peso, imposta=imposta, as_suficiente=as_suficiente,
                 espacamento_ok=espacamento_ok, modelo=modelo_as,
-                As_flexao=As_flexao, As_bielas=As_bielas, d_flexao=d_flexao))
+                As_flexao=As_flexao, As_bielas=As_bielas, d_flexao=d_flexao,
+                Md_linear=de_projeto[direcao].linear,
+                Md_faixa=lineares[direcao].da_faixa,
+                Md_modelo=de_projeto[direcao].modelo,
+                modelo_comparado=de_projeto[direcao].comparado,
+                modelo_do_momento=de_projeto[direcao].governa))
             taxas[direcao] = As_ef / (largura * d_ef) if d_ef > 0 else 0.0
             ok_total = ok_total and dominio_ok and as_suficiente
 

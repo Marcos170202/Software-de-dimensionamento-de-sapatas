@@ -15,13 +15,7 @@ from .peca import CORES_ARMADURA, misturar
 
 MOLAS = 15
 AFUNDA = 14             # pixels do maior recalque desenhado
-NOMES = {"rigido": "distribuição linear", "elastico": "molas de Winkler",
-         "grelha": "grelha sobre molas", "envoltoria": "envoltória dos modelos"}
 AZUL = CORES_ARMADURA["Y"]
-
-
-def em_uso(modelo: dict) -> str:
-    return f"Em uso no cálculo: {NOMES[modelo['modelo_reacao']]}."
 
 
 def _no(r, x: float) -> int:
@@ -76,7 +70,7 @@ class DesenhoMolas(ReacaoSolo):
         self._seta(meio, topo - 50, topo - 27, tema.VERMELHO, 2.4)
         self._pressoes(r, px, base + AFUNDA + 58, alt - (46 if larg >= 640 else 74))
         pelas_molas = f"Momento na face do pilar: {r.momento_face:.1f} pelas molas e"
-        pela_linear = f"{r.momento_face_linear:.1f} kN·m/m pela linear."
+        pela_linear = f"{r.momento_face_linear:.1f} kN·m/m pela linear, média na largura."
         frases = [pelas_molas, pela_linear]
         if larg >= 640:
             frases = [" ".join(frases)]

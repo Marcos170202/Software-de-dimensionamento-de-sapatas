@@ -47,7 +47,8 @@ h1{font-size:19px;font-weight:600;color:var(--petroleo);margin:0;width:108px;fle
 #paginas p{margin:auto 0;color:var(--fraco)}
 #b-enviar{flex:none;margin-left:10px}
 #b-enviar.feito{color:var(--verde);border-color:#9fc2a0;background:#f3f8f1}
-#conteudo{overflow:auto;position:relative;container-type:size}
+#meio{display:flex;flex-direction:column;min-height:0}#vencido{margin:0;padding:8px 18px;background:#f6e3b4;color:var(--amarelo);font-weight:600;font-size:14px}#vencido[hidden]{display:none}
+#conteudo{flex:1;min-height:0;overflow:auto;position:relative;container-type:size}
 #rodape{display:flex;gap:12px;align-items:center;background:#F5EAD2;color:var(--ouro-texto);border-top:1px solid var(--borda);padding:5px 14px;font-size:12.5px;line-height:1.35}
 #rodape p{margin:0;flex:1}
 #rodape button{background:none;border:0;text-decoration:underline;font-size:13px;flex:none;padding:0 4px;color:inherit}
@@ -114,7 +115,7 @@ input[type=range]{width:100%;height:34px;accent-color:var(--petroleo)}
 .legenda i{width:14px;height:14px;border-radius:2px;flex:none;border:1px solid #0002}
 
 .com-textos{display:flex;flex-direction:column;min-height:0;height:100%}.com-textos .tela{flex:1 1 0;height:auto}.com-textos .nota{margin:0;padding:6px 14px 10px;white-space:pre-line}
-.resultado{margin:0;padding:8px 14px 2px;min-height:50px;font-size:14px;font-weight:600;line-height:20px;color:var(--petroleo);white-space:pre-line}.opcoes .nota{margin:0;font-size:13px}.opcoes .linhas{white-space:pre-line}.em-uso{margin:8px 0 0;font-size:13.5px}
+.resultado{margin:0;padding:8px 14px 2px;min-height:50px;font-size:14px;font-weight:600;line-height:20px;color:var(--petroleo);white-space:pre-line}.opcoes .nota{margin:0;font-size:13px}.opcoes .linhas{white-space:pre-line}.uso-do-modelo{margin:0;padding:8px 14px 0;font-size:14px;line-height:20px;white-space:pre-line}.uso-do-modelo+.resultado{padding-top:2px}
 .blocos{display:grid;grid-template-rows:27px 22px minmax(0,1fr) 54px 36px 38px auto auto;min-height:0;height:100%}
 .blocos p{margin:0}#bl-titulo{padding:7px 14px 0;font-weight:600;color:var(--petroleo);font-size:14.5px;white-space:nowrap;overflow:hidden}
 #bl-linha{padding:1px 14px;font-size:14px;white-space:nowrap;overflow-x:auto;font-variant-numeric:tabular-nums}
@@ -179,8 +180,8 @@ dialog::backdrop{background:#1b3c4299}
  #cabecalho{height:auto;flex-wrap:wrap;padding:6px 10px 0}h1{flex:1}#paginas{order:3;width:100%;flex:none;height:46px}
  .alta .tela{min-height:470px}
  #b-enviar{font-size:14px;padding:0 10px}
- #estado.ok{font-size:0}#estado.ok::before{font-size:18px}
- #faixa{flex-wrap:nowrap;gap:2px}#faixa button{padding:0 9px;font-size:14px}
+ #estado{flex:1 1 100%;margin:0;min-height:20px;text-align:left}
+ #faixa{gap:2px}#faixa button{padding:0 9px;font-size:14px}
  #rodape{font-size:11.5px;padding:4px 10px}#rodape p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .campo{grid-template-columns:minmax(0,1fr) 26px 88px 40px}.crit{grid-template-columns:minmax(0,1fr) 84px 56px}.crit small{grid-column:1/-1}
  .grade{padding:10px}.veredito .marca-op{margin:0}.campo.sem-u{grid-template-columns:minmax(0,1fr)}

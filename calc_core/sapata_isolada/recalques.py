@@ -9,6 +9,10 @@ automaticamente em função do SUBSTRATO de cada camada:
                + compressão secundária (opcional) + evolução no tempo
     ROCHA    : desprezível
 
+O recalque é o do CENTRO da base, como carga flexível. As fatias vão até 2B; o
+que fica abaixo entra em parcelas próprias: o complemento elástico e o
+adensamento profundo (REQ-RECALQUE-01).
+
 Referências
 -----------
 ABNT NBR 6122:2022, itens 6.2.2.2 e 7.4 (deslocamentos e sua verificação)
@@ -22,7 +26,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .geotecnia import (PerfilGeotecnico, TipoSubstrato,
+from .geotecnia import (Camada, PerfilGeotecnico, TipoSubstrato,
                         acrescimo_tensao_2v1h, acrescimo_tensao_centro)
 
 # --------------------------------------------------------------------------- #
@@ -38,6 +42,20 @@ TABELA_IW = {
     10.0: (2.54, 1.27, 2.25, 2.10),
 }
 _INDICE_IW = {"centro": 0, "canto": 1, "medio": 2, "rigido": 3}
+
+# --------------------------------------------------------------------------- #
+#  Constantes de REQ-RECALQUE-01
+# --------------------------------------------------------------------------- #
+#: Fração de q em que o adensamento deixa de ser somado (Δσz = 0,10·q no eixo).
+FRACAO_FIM_ADENSAMENTO = 0.10
+#: Espessura máxima [m] das fatias de adensamento abaixo de 2B.
+FATIA_MAXIMA_PROFUNDA_M = 0.50
+#: Maior coeficiente de Poisson de um meio elástico (sem variação de volume).
+NU_MAXIMO = 0.50
+#: Precisão da bisseção de z_10, em fração do menor lado da base.
+_PRECISAO_Z10 = 1e-12
+#: Espessura [m] abaixo da qual um trecho de camada é só arredondamento.
+_ESPESSURA_NULA_M = 1e-9
 
 
 def fator_influencia_iw(razao_LB: float, condicao: str = "rigido") -> float:
@@ -68,6 +86,125 @@ def recalque_elastico(q_liq: float, B: float, L: float, Es: float,
         raise ValueError("Módulo de deformabilidade nulo ou negativo.")
     Iw = fator_influencia_iw(max(L, B) / min(L, B), condicao)
     return q_liq * min(B, L) * (1.0 - nu ** 2) * Iw / Es
+
+
+def deslocamento_elastico_centro(a: float, b: float, z: float,
+                                 nu: float) -> float:
+    """Deslocamento vertical W [m] sob o centro da base, à profundidade z, para
+    q = 1 e E_s = 1 na mesma unidade.
+
+    Ref.: a NBR 6122:2022, item 7.4, p. 23, exige verificar o recalque, mas não
+    dá fórmula. Esta é prática de cálculo, não norma.
+    [pratica: PC-RECALQUE-ELASTICO-centro-flexivel]
+
+        l = a/2 ; c = b/2 ; R = √(l² + c² + z²) ; θ = atan2(l·c ; z·R)
+        V(z) = c·ln[(l + R)/√(c² + z²)] + l·ln[(c + R)/√(l² + z²)] − z·θ
+        W(z; ν) = 2(1 + ν)/π · [z·θ + 2(1 − ν)·V(z)]
+
+    Área flexível com pressão uniforme, em semiespaço homogêneo. A sapata
+    rígida recalca menos. z [m] é medido da base para baixo; W → 0 com z → ∞.
+
+    Levanta ValueError se a ou b <= 0, z < 0, ou ν fora de 0 a 0,50.
+    """
+    if not (a > 0.0 and b > 0.0 and z >= 0.0):
+        raise ValueError(f"Base ou profundidade inválida para o recalque: "
+                         f"a = {a} m, b = {b} m, z = {z} m.")
+    if not 0.0 <= nu <= NU_MAXIMO:
+        raise ValueError(f"Coeficiente de Poisson fora de 0 a 0,50: {nu}.")
+    meio_a, meio_b = a / 2.0, b / 2.0
+    R = math.sqrt(meio_a ** 2 + meio_b ** 2 + z ** 2)
+    z_theta = z * math.atan2(meio_a * meio_b, z * R)
+    V = (meio_b * math.log((meio_a + R) / math.hypot(meio_b, z))
+         + meio_a * math.log((meio_b + R) / math.hypot(meio_a, z)) - z_theta)
+    return 2.0 * (1.0 + nu) / math.pi * (z_theta + 2.0 * (1.0 - nu) * V)
+
+
+def recalque_elastico_por_camada(
+        perfil: PerfilGeotecnico, a: float, b: float, z_base: float,
+        q_liq: float) -> list[tuple[Camada, float | None]]:
+    """Parcela [m] de cada camada no recalque elástico ρ_el do centro da base.
+
+    Ref.: NBR 6122:2022, item 7.4, p. 23 (exige a verificação, não dá fórmula).
+    [pratica: PC-RECALQUE-ELASTICO-centro-flexivel]
+    [req: REQ-RECALQUE-01-parcelas-e-expressao]
+
+        ρ_el = q_líq · Σ_j [W(z_topo,j; ν_j) − W(z_fundo,j; ν_j)] / E_s,j
+
+    Vai até a primeira rocha. Se a última camada do perfil é elástica, ela
+    segue sem fim (W = 0 no fundo). Camada coesiva com Cc e e0 não entra: o
+    recalque dela é de adensamento. Exato só em meio homogêneo.
+
+    A parcela é None quando a camada não tem E_s positivo nem N_SPT: não há o
+    que calcular, e quem chama tem de avisar.
+
+    Levanta ValueError, com o nome da camada, se ν sair de 0 a 0,50.
+    """
+    trechos, ate_o_fim = _camadas_ate_a_rocha(perfil, z_base)
+    parcelas: list[tuple[Camada, float | None]] = []
+    for i, (z_topo, z_fundo, camada) in enumerate(trechos):
+        if _tem_adensamento(camada):
+            continue
+        Es = camada.modulo_deformabilidade_opcional()
+        if Es is None or Es <= 0.0:
+            parcelas.append((camada, None))
+            continue
+        if not 0.0 <= camada.nu <= NU_MAXIMO:
+            raise ValueError(f"Camada '{camada.nome}': coeficiente de Poisson "
+                             f"{camada.nu:g} fora de 0 a 0,50.")
+        sem_fim = ate_o_fim and i == len(trechos) - 1
+        W_topo = deslocamento_elastico_centro(a, b, z_topo - z_base, camada.nu)
+        W_fundo = (0.0 if sem_fim else
+                   deslocamento_elastico_centro(a, b, z_fundo - z_base, camada.nu))
+        parcelas.append((camada, q_liq * (W_topo - W_fundo) / Es))
+    return parcelas
+
+
+def profundidade_fim_adensamento(a: float, b: float) -> float:
+    """Profundidade z_10 [m], abaixo da base, em que o acréscimo de tensão no
+    eixo cai a 10 % da pressão líquida.
+
+    Ref.: NBR 6122:2022, item 7.4, p. 23 (exige a verificação, não fixa a
+    profundidade).
+    [pratica: PC-BOUSSINESQ-NEWMARK-canto-retangulo]
+    [req: REQ-RECALQUE-01-parcelas-e-expressao]
+
+    Bisseção em `acrescimo_tensao_centro`, que só diminui com a profundidade.
+    Não depende do valor da pressão.
+
+    Levanta ValueError se a <= 0 ou b <= 0.
+    """
+    menor = min(a, b)
+    raso, fundo = 0.0, menor
+    while acrescimo_tensao_centro(1.0, a, b, fundo) > FRACAO_FIM_ADENSAMENTO:
+        raso, fundo = fundo, 2.0 * fundo
+    while fundo - raso > _PRECISAO_Z10 * fundo:
+        meio = 0.5 * (raso + fundo)
+        if acrescimo_tensao_centro(1.0, a, b, meio) > FRACAO_FIM_ADENSAMENTO:
+            raso = meio
+        else:
+            fundo = meio
+    return 0.5 * (raso + fundo)
+
+
+def _tem_adensamento(camada: Camada) -> bool:
+    """Camada coesiva com Cc e e0: recalca por adensamento, não por E_s."""
+    return (camada.tipo is TipoSubstrato.COESIVO
+            and camada.Cc is not None and camada.e0 is not None)
+
+
+def _camadas_ate_a_rocha(
+        perfil: PerfilGeotecnico, z_base: float
+        ) -> tuple[list[tuple[float, float, Camada]], bool]:
+    """Trechos (z_topo, z_fundo, camada) abaixo da base, até a primeira rocha, e
+    se eles chegam ao fim do perfil sem encontrar rocha."""
+    trechos: list[tuple[float, float, Camada]] = []
+    for z0, z1, camada in perfil.limites():
+        if z1 <= z_base + _ESPESSURA_NULA_M:
+            continue
+        if camada.tipo is TipoSubstrato.ROCHA:
+            return trechos, False
+        trechos.append((max(z0, z_base), z1, camada))
+    return trechos, bool(trechos)
 
 
 # --------------------------------------------------------------------------- #
@@ -125,7 +262,7 @@ def grau_adensamento(Tv: float) -> float:
     U = 2.0 * math.sqrt(Tv / math.pi)
     if U <= 0.60:
         return U
-    return 1.0 - 10.0 ** (-(Tv + 0.085) / 0.933)
+    return 1.0 - math.pow(10.0, -(Tv + 0.085) / 0.933)
 
 
 def tempo_para_grau(U: float, cv: float, Hd: float) -> float:
@@ -140,7 +277,7 @@ def tempo_para_grau(U: float, cv: float, Hd: float) -> float:
 # --------------------------------------------------------------------------- #
 def recalque_schmertmann(perfil: PerfilGeotecnico, q_liq: float, B: float,
                          L: float, z_base: float, t_anos: float = 10.0,
-                         n_fatias: int = 40) -> dict:
+                         n_fatias: int = 40) -> dict[str, float]:
     """
     Recalque em solo granular pelo método do fator de deformação de Schmertmann:
 
@@ -221,6 +358,12 @@ class ResultadoRecalque:
     limite_mm: float = 25.0
     aprovado: bool = True
     alertas: list[str] = field(default_factory=list)
+    #: O que falta para o imediato chegar ao recalque elástico completo [mm].
+    recalque_complemento_elastico_mm: float = 0.0
+    #: Adensamento abaixo de 2B, até Δσz = 10 % da pressão líquida [mm].
+    recalque_adensamento_profundo_mm: float = 0.0
+    #: Fatias do adensamento abaixo de 2B. `parcelas` para em 2B.
+    parcelas_profundas: list[ParcelaRecalque] = field(default_factory=list)
 
 
 class AnaliseRecalque:
@@ -280,6 +423,19 @@ class AnaliseRecalque:
 
     # -------------------------------------------------------------- execução
     def executar(self) -> ResultadoRecalque:
+        """Recalque no centro da base, somado em cinco parcelas.
+
+        Ref.: NBR 6122:2022, itens 6.2.2.1, p. 20, e 7.4, p. 23.
+        [pratica: PC-RECALQUE-ELASTICO-centro-flexivel]
+        [req: REQ-RECALQUE-01-parcelas-e-expressao]
+
+            total = imediato até 2B + complemento elástico
+                    + adensamento até 2B + adensamento abaixo de 2B
+                    + compressão secundária
+
+        O complemento é máx(0 ; ρ_el − imediato): completa o recalque elástico
+        e nunca reduz a soma das fatias.
+        """
         alertas: list[str] = []
         parcelas: list[ParcelaRecalque] = []
         tempos: list[tuple[str, float, float]] = []
@@ -295,11 +451,6 @@ class AnaliseRecalque:
                            "da sapata; recalques não avaliados.")
             return ResultadoRecalque(self.q_liquido, 0, 0, 0, 0, 0, None,
                                      self.z_influencia, alertas=alertas)
-        if self.z_base + self.z_influencia > z_max_perfil + 1e-6:
-            alertas.append(f"Sondagem termina em {z_max_perfil:.2f} m, antes do "
-                           f"bulbo de tensões (2B = {self.z_influencia:.2f} m "
-                           "abaixo da base). Recalques podem estar subestimados.")
-
         n = max(1, int(math.ceil((z_fim - self.z_base) / self.dz)))
         dz = (z_fim - self.z_base) / n
 
@@ -333,13 +484,7 @@ class AnaliseRecalque:
                     metodo = ("adensamento primário - "
                               + ("NA" if camada.OCR <= 1.0 else f"PA (OCR={camada.OCR:g})"))
                     adensamento += rho
-                    if camada.C_alpha:
-                        Hd = (camada.espessura / 2.0 if camada.drenagem_dupla
-                              else camada.espessura)
-                        tp = tempo_para_grau(0.95, camada.cv or 1.0, Hd)
-                        rho_sec = recalque_secundario(dz, camada.e0, camada.C_alpha,
-                                                      self.vida_util, max(tp, 0.1))
-                        secundario += rho_sec
+                    secundario += self._secundario_da_fatia(camada, dz)
             else:
                 Es = camada.modulo_deformabilidade()
                 rho = ds * dz / Es      # deformação confinada equivalente
@@ -352,11 +497,28 @@ class AnaliseRecalque:
             parcelas.append(ParcelaRecalque(camada.nome, camada.tipo.value, z0, z1,
                                             s_v0, ds, rho * 1000.0, metodo))
 
+        # --- o que as fatias até 2B não alcançam ------------------------------
+        elasticas = recalque_elastico_por_camada(
+            self.perfil, self.a, self.b, self.z_base, self.q_liquido)
+        rho_el = sum(rho for _, rho in elasticas if rho is not None)
+        complemento = max(0.0, rho_el - imediato)
+        z_10 = self.z_base + profundidade_fim_adensamento(self.a, self.b)
+        profundas, secundario_profundo = self._adensamento_profundo(z_fim, z_10)
+        adensamento_profundo_mm = sum((p.recalque_mm for p in profundas), 0.0)
+        secundario += secundario_profundo
+        sem_modulo = [c.nome for c, rho in elasticas if rho is None]
+        if sem_modulo:
+            alertas.append(f"Sem E_s nem N_SPT: {', '.join(sem_modulo)}. Ficou "
+                           "fora do recalque elástico, que está subestimado.")
+        alertas.extend(self._alertas_do_fim_da_sondagem(z_10))
+
         # --- tempos de adensamento por camada coesiva -------------------------
+        # Abaixo de 2B, só as camadas cujo adensamento entrou no total.
+        topos_profundos = {p.z_topo for p in profundas}
         for z0, z1, c in self.perfil.limites():
             if c.tipo is not TipoSubstrato.COESIVO or not c.cv:
                 continue
-            if z1 <= self.z_base or z0 >= z_fim:
+            if z1 <= self.z_base or (z0 >= z_fim and z0 not in topos_profundos):
                 continue
             Hd = c.espessura / 2.0 if c.drenagem_dupla else c.espessura
             tempos.append((c.nome,
@@ -375,7 +537,8 @@ class AnaliseRecalque:
                                                self.B, self.L, self.z_base,
                                                self.vida_util)["recalque"] * 1000.0
 
-        total = (imediato + adensamento + secundario) * 1000.0
+        total = ((imediato + complemento + adensamento + secundario) * 1000.0
+                 + adensamento_profundo_mm)
         resultado = ResultadoRecalque(
             q_liquido=self.q_liquido,
             recalque_total_mm=total,
@@ -390,6 +553,9 @@ class AnaliseRecalque:
             limite_mm=self.limite_mm,
             aprovado=total <= self.limite_mm,
             alertas=alertas,
+            recalque_complemento_elastico_mm=complemento * 1000.0,
+            recalque_adensamento_profundo_mm=adensamento_profundo_mm,
+            parcelas_profundas=profundas,
         )
         if not resultado.aprovado:
             resultado.alertas.append(
@@ -399,6 +565,64 @@ class AnaliseRecalque:
         return resultado
 
     # ------------------------------------------------------------------ aux
+    def _secundario_da_fatia(self, camada: Camada, dz: float) -> float:
+        """Compressão secundária [m] de uma fatia; zero sem C_alpha."""
+        if not camada.C_alpha or camada.e0 is None:
+            return 0.0
+        Hd = (camada.espessura / 2.0 if camada.drenagem_dupla
+              else camada.espessura)
+        tp = tempo_para_grau(0.95, camada.cv or 1.0, Hd)
+        return recalque_secundario(dz, camada.e0, camada.C_alpha,
+                                   self.vida_util, max(tp, 0.1))
+
+    def _adensamento_profundo(
+            self, z_inicio: float, z_10: float
+            ) -> tuple[list[ParcelaRecalque], float]:
+        """Fatias de adensamento entre z_inicio (2B) e z_10, em profundidades
+        do terreno, e a compressão secundária delas [m]."""
+        fatias: list[ParcelaRecalque] = []
+        secundario = 0.0
+        for z0, z1, camada in _camadas_ate_a_rocha(self.perfil, self.z_base)[0]:
+            topo, fundo = max(z0, z_inicio), min(z1, z_10)
+            if (camada.Cc is None or camada.e0 is None
+                    or not _tem_adensamento(camada)
+                    or fundo - topo <= _ESPESSURA_NULA_M):
+                continue
+            n = math.ceil((fundo - topo) / FATIA_MAXIMA_PROFUNDA_M
+                          - _ESPESSURA_NULA_M)
+            dz = (fundo - topo) / n
+            for i in range(n):
+                zm = topo + (i + 0.5) * dz
+                s_v0 = self.perfil.tensao_vertical_efetiva(zm)
+                ds = self._delta_sigma(zm - self.z_base)
+                rho = recalque_adensamento(dz, camada.e0, camada.Cc,
+                                           camada.indice_recompressao(),
+                                           s_v0, ds, camada.OCR * s_v0)
+                secundario += self._secundario_da_fatia(camada, dz)
+                fatias.append(ParcelaRecalque(
+                    camada.nome, camada.tipo.value, topo + i * dz,
+                    topo + (i + 1) * dz, s_v0, ds, rho * 1000.0,
+                    "adensamento primário, abaixo de 2B"))
+        return fatias, secundario
+
+    def _alertas_do_fim_da_sondagem(self, z_10: float) -> list[str]:
+        """O que o cálculo supõe, ou deixa de fora, abaixo do fim do perfil."""
+        if not _camadas_ate_a_rocha(self.perfil, self.z_base)[1]:
+            return []       # a rocha encerra o cálculo antes do fim do perfil
+        ultima = self.perfil.camadas[-1]
+        z_fim_perfil = self.perfil.profundidade_total
+        if not _tem_adensamento(ultima):
+            if not (ultima.modulo_deformabilidade_opcional() or 0.0) > 0.0:
+                return []       # não foi calculada: o alerta de E_s já diz
+            return [(f"Abaixo de {z_fim_perfil:.2f} m, o cálculo repete a camada "
+                     f"'{ultima.nome}' sem fim. Se houver solo mais mole embaixo, "
+                     "o recalque é maior.")]
+        if z_fim_perfil < z_10 - _ESPESSURA_NULA_M:
+            return [(f"A sondagem termina em {z_fim_perfil:.2f} m, dentro da "
+                     "argila. O adensamento abaixo disso não foi calculado, e o "
+                     "recalque está subestimado.")]
+        return []
+
     def _modulo_equivalente(self, z_fim: float) -> Optional[float]:
         """Módulo ponderado (média harmônica por espessura) no bulbo."""
         soma_h, soma = 0.0, 0.0
@@ -419,7 +643,7 @@ class AnaliseRecalque:
             zi, zf = max(z0, self.z_base), min(z1, z_fim)
             if zf > zi:
                 acumulado[c.tipo] = acumulado.get(c.tipo, 0.0) + (zf - zi)
-        return max(acumulado, key=acumulado.get) if acumulado else TipoSubstrato.GRANULAR
+        return max(acumulado, key=lambda t: acumulado[t]) if acumulado else TipoSubstrato.GRANULAR
 
 
 # --------------------------------------------------------------------------- #

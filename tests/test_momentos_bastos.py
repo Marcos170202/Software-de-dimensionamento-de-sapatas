@@ -46,7 +46,8 @@ EX1 = (1750, 0, 0, 2.65, 2.05, 0.80, 0.20)
 EX3 = (2240, 0, 140, 3.00, 2.20, 1.00, 0.20)
 EX4 = (1144, 209, 308, 2.20, 2.00, 0.60, 0.40)
 TRACAO = (1000, 0, 750, 3.00, 2.00, 0.40, 0.30)
-UM_QUINTO = (1000, 0, 900, 2.80, 1.00, 0.40, 0.40)
+ESTREITA = (1000, 0, 900, 2.80, 1.00, 0.40, 0.40)
+UM_QUINTO = (1000, 0, 500, 2.80, 1.00, 0.40, 0.40)
 CENTRADA = (2240, 0, 0, 3.00, 2.20, 1.00, 0.20)
 MY_448 = (2240, 0, 448, 3.00, 2.20, 1.00, 0.20)
 
@@ -114,13 +115,15 @@ def sortear(rng, limite):
      ("metodo", "metodo")),
     (EX3, 0.70, (539.678, 540.095), (409.630, 572.727), (539.678, 572.727),
      ("metodo", "face")),
-    (EX4, 0.55, (316.924, 294.713), (350.162, 391.008), (350.162, 391.008),
+    (EX4, 0.55, (316.924, 294.713), (351.807, 392.799), (351.807, 392.799),
      ("face", "face")),
-    (TRACAO, 0.90, (656.418, 200.256), (582.111, 451.562), (656.418, 451.562),
+    (TRACAO, 0.90, (656.418, 200.256), (606.453, 481.667), (656.418, 481.667),
      ("metodo", "face")),
-    (UM_QUINTO, 0.60, (762.048, 64.800), (611.370, 131.786), (762.048, 152.410),
+    (ESTREITA, 0.60, (762.048, 64.800), (704.000, 168.000), (762.048, 168.000),
+     ("metodo", "face")),
+    (UM_QUINTO, 0.60, (496.533, 64.800), (454.321, 93.333), (496.533, 99.307),
      ("metodo", "um_quinto")),
-], ids=["exemplo1", "exemplo3", "exemplo4", "tracao", "um_quinto"])
+], ids=["exemplo1", "exemplo3", "exemplo4", "tracao", "estreita", "um_quinto"])
 def test_ceb70(caso, h, metodo, da_face, adotado, governa):
     res = sapata(caso, h, "bastos_ceb70").dimensionar()
     direcoes = por_direcao(res)
@@ -373,7 +376,7 @@ def test_avisos_do_metodo_aplicado():
 
 def test_aviso_de_um_quinto():
     avisos = sapata(UM_QUINTO, 0.60, "bastos_ceb70").dimensionar().momento_bastos.avisos
-    assert ("Direção Y: o momento subiu para 152.4 kN·m, 1/5 do da outra direção "
+    assert ("Direção Y: o momento subiu para 99.3 kN·m, 1/5 do da outra direção "
             "(Bastos, 1.6.5.1).") in avisos
     assert not any("Foi adotado o da face" in av for av in avisos)
 
@@ -593,17 +596,18 @@ def test_padrao_omitido_igual_ao_explicito(geometria, reacao, armadura):
     ([CasoCarga("G", Esforcos(N=600, Mx=15, My=8)),
       CasoCarga.acidental("Q", Esforcos(N=180, Mx=6)),
       CasoCarga.vento("W", Esforcos(My=45, Hx=18))], {}, (2.15, 2.0, 0.65),
-     [(258.1367516350761, 0.0010711901804345831, 16),
-      (186.98363372093021, 0.0008501377860696521, 18)]),
+     [(258.1367516350761, 0.0010711980268971208, 16),
+      (186.98363372093021, 0.0008501417910447761, 18)]),
     ([CasoCarga("G", Esforcos(N=500, Mx=60, My=260, Hx=20))],
      {"geometria_imposta": GeometriaImposta(3.0, 2.2, 0.55),
       "modelo_reacao": "envoltoria", "modelo_armadura_rigida": "flexao"},
      (3.0, 2.2, 0.55),
-     [(443.5512136363636, 0.002093103936822434, 18),
-      (267.4699342599549, 0.0012785276658626964, 21)]),
+     [(450.5675064491201, 0.0021270164907379466, 18),
+      (271.65362624184826, 0.0012987431295824572, 21)]),
 ])
 def test_padrao_igual_ao_de_antes_da_opcao(casos, op, geometria, armaduras):
-    """Números gravados na versão anterior a `metodo_momento`."""
+    """Números da versão anterior a `metodo_momento`, com as correções da v24:
+    bielas integradas sem células e base levantada em equilíbrio."""
     res = Sapata(Pilar(0.30, 0.50), Solo(250.0, 18.0, 1.5, 30.0), Concreto(30),
                  Aco(500), gerar_combinacoes(casos), 0.045,
                  OpcoesProjeto(**op)).dimensionar()
@@ -659,7 +663,7 @@ def test_memorial_mostra_que_um_quinto_governa():
     y = memorial(s.dimensionar(), s).split("6. ARMADURAS")[1].split("Direção Y:")[1]
     assert ("Governa ............. 1/5 do momento da outra direção "
             "(Bastos, 1.6.5.1)") in y
-    assert "M_d ................. 152.4 kN.m" in y
+    assert "M_d ................. 99.3 kN.m" in y
 
 
 # --------------------------------------------------------------------------- #
@@ -735,6 +739,10 @@ def test_folha_de_momentos_explica_o_momento_adotado():
     assert "Governa: direção X, o método; direção Y, a face do pilar." in texto
     assert "direção Y, 1/5 da outra direção." in " ".join(
         como_ler(sapata(UM_QUINTO, 0.60, "bastos_ceb70")))
+    levanta = como_ler(sapata((1000, 700, 1050, 3.0, 2.0, 0.4, 0.3), 0.90))
+    assert levanta[6:] == [(
+        "Direções X e Y: parte da base levanta, e o momento da face foi limitado à carga "
+        "toda na borda. Fica abaixo do pico do mapa.")]
     assert como_ler(sapata(EX1, 0.65, "bastos_trapezios")) == [
         *COMO_LER_PADRAO,
         "Calculado na face do pilar: o método escolhido não foi aplicado."]

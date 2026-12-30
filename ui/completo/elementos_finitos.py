@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from itertools import pairwise
+from textwrap import wrap
 from typing import NamedTuple
 
 from calc_core.sapata_isolada.geotecnia import TipoSubstrato
@@ -48,6 +49,8 @@ TEXTOS = {
                  "acréscimo para mostrar.",
     "rocha_sem_modulo": "A rocha “{camada}” está sem módulo E_s. Informe um para ver "
                         "os elementos finitos.",
+    "sem_volume": "com coeficiente de Poisson de 0,50 o solo não muda de volume, e "
+                  "este modelo não resolve esse caso.",
     "vazio": "Os elementos finitos não puderam ser resolvidos: {motivo}",
 }
 GRANDEZAS = (("Acréscimo Δσ_z", "dsigma"), ("Desviadora σ_1 − σ_3", "desviadora"),
@@ -58,6 +61,7 @@ CURVAS = (("Elementos finitos", tema.PETROLEO, None),
           ("Boussinesq, solo homogêneo", tema.VERMELHO, (6, 4)))
 COR_MALHA = "#A9BFBC"
 VAO = 5
+NOME_CABE = 14          # letras à esquerda da malha
 ALTO, BAIXO, ESQUERDA = 62, 58, 96
 """Pixels para a sapata em cima, a escala embaixo e as camadas à esquerda."""
 
@@ -83,11 +87,16 @@ def resolver(sapata: Sapata, res: ResultadoSapata) -> Dados:
     try:
         malha = analisar_solo(solo.perfil, res.a, res.b, solo.hf,
                               recalques.q_liquido)
-    except (ValueError, ZeroDivisionError) as erro:
+    except ZeroDivisionError:
+        return Dados(None, [], TEXTOS["vazio"].format(motivo=TEXTOS["sem_volume"]))
+    except ValueError as erro:
         return Dados(None, [], TEXTOS["vazio"].format(motivo=erro))
-    na_malha = {linha[0] for linha in malha.camada}
-    sem = [c for c in solo.perfil.camadas
-           if c.nome in na_malha and c.modulo_deformabilidade_opcional() is None]
+    # Pela profundidade, como no núcleo: duas camadas podem ter o mesmo nome.
+    sem = []
+    for za, zb in pairwise(malha.z):
+        c = solo.perfil.camada_em((za + zb) / 2)
+        if c.modulo_deformabilidade_opcional() is None and c not in sem:
+            sem.append(c)
     for c in sem:
         if c.tipo is TipoSubstrato.ROCHA:
             return Dados(None, [], TEXTOS["rocha_sem_modulo"].format(camada=c.nome))
@@ -106,8 +115,9 @@ def fixos(d: Dados | None) -> str:
         TEXTOS["linha_fixa"])
 
 
-def textos(d: Dados) -> list[str]:
-    """Os parágrafos da página, na ordem; o primeiro é o resultado."""
+def textos(d: Dados, grandeza: str = "dsigma") -> list[str]:
+    """Os parágrafos da página, na ordem; o primeiro é o resultado. O cinza só quer
+    dizer alívio na cor Δσ_z."""
     m = d.malha
     if m is None:
         return [d.motivo]
@@ -115,7 +125,7 @@ def textos(d: Dados) -> list[str]:
                                         w=n(m.recalque_superficie * 1000, 1)),
              TEXTOS["circulo"].format(R=n(m.raio_equivalente)),
              TEXTOS["camadas"].format(z=n(m.z[-1] - m.z[0], 1))]
-    if max(map(max, m.dsigma_z)) > 0:
+    if grandeza == "dsigma" and max(map(max, m.dsigma_z)) > 0:
         saida.append(TEXTOS["cinza"])
     # O alerta do núcleo sobre o módulo cita só a primeira camada; vale `fixos`.
     return [*saida, *(decimais(a) for a in m.alertas
@@ -204,7 +214,8 @@ class CenaMef:
                 pool.polilinha([esquerda, ya, direita, ya], COR_INTERFACE, 1.8)
                 pool.polilinha([x_graf, ya, larg - 18, ya], COR_INTERFACE, 1)
             if yb - ya > 14:
-                partes = nome.split(" ", 1) if yb - ya > 34 else [nome]
+                partes = wrap(nome, NOME_CABE, max_lines=2 if yb - ya > 34 else 1,
+                              placeholder="…")
                 for k, parte in enumerate(partes):
                     pool.texto(esquerda - 8, (ya + yb) / 2 + 15 * (
                         k - (len(partes) - 1) / 2), parte, tema.TEXTO, MIUDO, "e")
