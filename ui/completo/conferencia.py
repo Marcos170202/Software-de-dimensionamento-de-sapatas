@@ -20,6 +20,8 @@ from calc_core.sapata_isolada.sapata import (
     Sapata,
 )
 
+from .leitura import POR_MOLAS
+
 
 def aprovado(res: ResultadoSapata) -> bool:
     """`ResultadoSapata.aprovado` não olha a ancoragem dos arranques, que o
@@ -48,6 +50,15 @@ def avisos(sapata: Sapata, res: ResultadoSapata) -> list[str]:
     momento = any(c.esforcos.Mx or c.esforcos.My or c.esforcos.Hx or c.esforcos.Hy
                   for c in sapata.combs_elu)
     corte = any(p.contorno.startswith("cisalhamento") for p in res.puncao)
+    if not res.rigida:
+        textos.append(
+            "A sapata é flexível, e o programa só dá como aprovada a sapata "
+            "rígida (NBR 6118:2023, 22.6.1). Use os números para conferência.")
+    if res.modelo_reacao in POR_MOLAS:
+        textos.append(
+            "A flexão usa o momento da reação por molas de Winkler, que pode ser "
+            "bem menor que o da pressão linear, contra a segurança. Para ficar com "
+            "o maior dos dois, escolha a envoltória em Armaduras.")
     if momento:
         textos.append(
             "Confira à parte: a tensão τ_Sd no contorno C "

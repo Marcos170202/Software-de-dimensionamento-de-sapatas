@@ -120,7 +120,7 @@ from calc_core.sapata_isolada.sapata import (
 # escopo de módulo), então importar suas constantes não exige um display
 # X/Xvfb."""
 from .envio_memorial import MODULOS
-from .formulario import MODELOS_ARMADURA, MODELOS_REACAO
+from .formulario import MODELOS_ARMADURA, MODELOS_MOMENTO, MODELOS_REACAO
 from .memorial_opcoes import OpcoesMemorial
 
 FORMATO = "sapata7-projeto"
@@ -629,6 +629,11 @@ def _dict_para_opcoes(d: dict) -> OpcoesProjeto:
             f"{contexto}.modelo_armadura_rigida: "
             f"{kwargs['modelo_armadura_rigida']!r} desconhecido; use um de "
             f"{MODELOS_ARMADURA!r}.")
+    if ("metodo_momento" in kwargs
+            and kwargs["metodo_momento"] not in MODELOS_MOMENTO):
+        raise ValueError(
+            f"{contexto}.metodo_momento: {kwargs['metodo_momento']!r} "
+            f"desconhecido; use um de {MODELOS_MOMENTO!r}.")
 
     geo = d.get("geometria_imposta")
     if geo is not None:

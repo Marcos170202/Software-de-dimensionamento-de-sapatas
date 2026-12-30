@@ -32,6 +32,18 @@ for nome in p._CRIAR:
                            "na": None, "hf": 1.5}
     antes = p.desenho(json.dumps(pedido))
     s["desenhos"][nome] = json.loads(antes)
+    if nome == "blocos":
+        s["blocos"] = s["desenhos"][nome]["estado"]
+        s["desenhos"][nome] = s["desenhos"][nome]["formas"]
+        s["filme"] = [json.loads(p.desenho(json.dumps({**pedido, "opcoes": {
+            "ordem": s["blocos"]["validas"][:2], "segundos": t}})))["estado"]
+            for t in (0.5, 2.0, 99)]
+        s["tocado"] = json.loads(p.desenho(json.dumps(
+            {**pedido, "toque": [380, 330]})))["estado"]
+        s["sem_deformar"] = json.loads(p.desenho(json.dumps(
+            {**pedido, "opcoes": {"deformar": False}})))["estado"]
+        s["mais_fundo"] = [json.loads(p.desenho(json.dumps(
+            {**pedido, "opcoes": {"vezes": v}})))["formas"] for v in (2, 4)]
     if nome in ("armacao", "modelo3d"):
         giro = p.desenho(json.dumps({**pedido, "gesto": [40, 5, 1]}))
         s["girou_" + nome] = giro != antes
@@ -82,6 +94,20 @@ def test_todo_desenho_sai_e_o_3d_gira(web):
     assert all(len(formas) > 5 for formas in web["desenhos"].values())
     assert web["girou_armacao"] and web["girou_modelo3d"]
     assert sum(f[0] == "b" for f in web["desenhos"]["armacao"]) > 30
+
+
+def test_solo_em_blocos_na_pagina(web):
+    b, (indo, parado, fim) = web["blocos"], web["filme"]
+    assert b["titulo"] in b["validas"] and len(b["camadas"]) == 2
+    assert indo["titulo"] == "Transição, só desenho" and not indo["camadas"]
+    assert indo["avisos"] == [] and "kPa" not in str(indo["notas"]) + indo["leitura"]
+    assert "ampliada" in str(b["notas"])
+    assert "ampliada" not in str(web["sem_deformar"]["notas"])
+    assert web["mais_fundo"][0] != web["mais_fundo"][1]
+    assert parado["titulo"] == b["validas"][0] and parado["camadas"]
+    assert [q["fim"] for q in web["filme"]] == [False, False, True]
+    assert fim["titulo"] == b["validas"][1]
+    assert "Δσ<sub>z</sub> = " in web["tocado"]["leitura"]
 
 
 def test_pe_dos_arranques_na_legenda_e_no_projeto(web):

@@ -20,6 +20,7 @@ from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
 
 from .avisos import AVISO_ESCOPO_COMPLETO
 from .conferencia import aprovado
+from .leitura import GOVERNA, metodo_do_momento
 from .simbolos import celula
 
 _CABECALHO = ("Seção", "Item", "Valor", "Unidade", "Situação")
@@ -134,6 +135,15 @@ def exportar_relatorio_excel(caminho, sapata: Sapata, resultado: ResultadoSapata
              "kPa", _situacao(p.ok))
 
     # ------------------------------------------------------------- armaduras
+    mb = resultado.momento_bastos
+    if mb is not None:
+        linha("Armadura de flexão", "Momento fletor", metodo_do_momento(resultado),
+              "", "" if mb.aplicado else "NÃO OK")
+        for m in mb.direcoes.values() if mb.aplicado else ():
+            linha("Armadura de flexão",
+                  f"Direção {m.direcao} — M do método / na face / adotado",
+                  f"{m.M_metodo:.1f} / {m.M_padrao:.1f} / {m.M_d:.1f}  "
+                  f"(governa {GOVERNA[m.governa]})", "kN·m", "")
     for ar in resultado.armaduras:
         ok_direcao = (ar.as_suficiente and ar.dominio_ok and ar.ancoragem_ok
                      and ar.espacamento_ok)

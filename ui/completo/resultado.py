@@ -393,7 +393,7 @@ class PainelResultado(ttk.Frame):
         if res.reprovacoes:
             inserir(self.texto_alertas,
                     "\n".join(f"Não atende: {r}" for r in res.reprovacoes) + "\n")
-            self.texto_alertas.tag_add("falha", "1.0", "end")
+            self.texto_alertas.tag_add("falha", "1.0", "end-2c")
         if res.alertas:
             inserir(self.texto_alertas, "\n".join(f"• {a}" for a in res.alertas))
         elif not res.reprovacoes:

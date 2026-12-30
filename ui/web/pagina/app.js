@@ -21,7 +21,7 @@ const PAGINAS = {
   geometria: 'Pilar, medidas da sapata e croqui', cargas: 'Ações por caso de carga',
   solo: 'Solo na base e perfil em camadas', armaduras: 'Arranjo das barras e opções do modelo',
   resultados: ['Resumo', 'Solo e estabilidade', 'Punção e cisalhamento', 'Armaduras', 'Recalques', 'Alertas'],
-  desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos', 'Reação do solo', 'Perfil do solo'],
+  desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos', 'Reação do solo', 'Perfil do solo', 'Solo em blocos'],
   memorial: ['Folhas', 'Identificação', 'Conteúdo'],
   criterios: [],
 };
@@ -43,7 +43,9 @@ let vista = {            // opções dos desenhos
   reacao: { tipo: '2d', direcao: 'X', fonte: 'analitico' },
   perfil: { direcao: 'X', mostrar_bulbo: true, mostrar_espraiamento: false, espraiamento: 'boussinesq' },
   planos: [0, 0], cortes: 'os dois',
+  blocos: { nome: null, grandeza: 'dsigma', vezes: 2, deformar: true },
 };
+let filme = { ordem: [], segundos: 0, desde: 0, roda: false, fora: [] };   // animação do solo em blocos
 
 // ------------------------------------------------------------------ programa
 let obreiro, seguinte = 0;
@@ -147,6 +149,7 @@ async function calcular() {
   if (pendente) { pendente = false; return calcular(); }
   if (r.erro) { avisar(r.erro, 'erro', true); return; }
   R = r;
+  filme = { ...filme, ordem: [], segundos: 0, roda: false };
   if (!r.combinacoes) throw new Error('resultado incompleto');
   if (!E.imposta) R.automatico = true; else R.automatico = false;
   if (R.automatico) E.automatico = { geometria: r.geometria, armaduras: r.armaduras };
@@ -188,6 +191,7 @@ function num(caminho, nome, op = {}) {
 }
 const campo = (rotulo, simbolo, caminho, unidade, op) =>
   `<label class="campo"><span style="color:inherit;font-size:inherit">${rotulo}</span><i>${simbolo}</i>${num(caminho, rotulo.replace(/<[^>]+>/g, ''), op)}<span>${unidade}</span></label>`;
+const ajudaMomento = () => { const o = E.projeto.opcoes; return D.ajuda_momento[`${o.metodo_momento}/${o.modelo_armadura_rigida}`] || ''; };
 const lista = (rotulo, caminho, opcoes, op = {}) =>
   `<label class="campo sem-u"><b>${rotulo}</b><select data-lista="${caminho}"${op.desligado ? ' disabled' : ''}>${opcoes.map(o => {
     const [v, t] = Array.isArray(o) ? o : [o, o];
@@ -212,11 +216,15 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   const e = ev.target;
-  if (e.dataset.lista) {
+  if (e.dataset.filme) {
+    filme.fora = e.checked ? filme.fora.filter(t => t !== e.dataset.filme) : [...filme.fora, e.dataset.filme];
+    situarFilme();
+  } else if (e.dataset.lista) {
     const v = e.value, antes = pegar(e.dataset.lista);
     por(e.dataset.lista, v === '' ? null : typeof antes === 'number' || e.dataset.lista.includes('fyk') ? +v : v);
     if (e.dataset.lista === 'projeto.aco.fyk') E.projeto.aco.categoria = `CA-${+v / 10}`;
     depois(e.dataset.lista);
+    if ($('.ajuda-momento')) $('.ajuda-momento').textContent = ajudaMomento();
     mudou();
   } else if (e.dataset.marca) {
     por(e.dataset.marca, e.checked);
@@ -323,6 +331,8 @@ const TELAS = {
     };
     return `<div class="grade">${dir('X')}${dir('Y')}${cartao('Opções do modelo (avançado)', lista('Reação do solo', 'projeto.opcoes.modelo_reacao', D.reacao)
       + lista('Armadura (sapata rígida)', 'projeto.opcoes.modelo_armadura_rigida', D.armadura)
+      + lista('Momento fletor', 'projeto.opcoes.metodo_momento', D.momento)
+      + `<p class="nota ajuda-momento" role="status">${ajudaMomento()}</p>`
       + campo('Coeficiente das molas (vazio = σ<sub>adm</sub> ÷ 1 cm)', 'k<sub>v</sub>', 'projeto.opcoes.kv', 'kN/m³', { vazio: true, estrito: true }))}${cartao('Como funciona', '<p style="margin:0">Sem arranjo imposto, o programa escolhe bitola e espaçamento. Preencha o número de barras ou o espaçamento; se os dois estiverem preenchidos, vale o número de barras.</p><p>Nas molas de Winkler, o solo reage na proporção do quanto cada ponto afunda: pressão = k<sub>v</sub> × recalque. O resultado aparece em Desenhos, Reação do solo.</p>')}</div>`;
   },
   resultados() { return RESULTADO[pagina.resultados](); },
@@ -383,7 +393,7 @@ const DESENHO = [
   () => {
     const v = vista.momentos, plano = v.tipo === '2d';
     return paginaDes(tela(`momentos${v.tipo}`, plano ? '' : 'gira'), tipos('momentos', 'Mapa em planta', 'Superfície 3D') + grupoOp('Momento que arma', radios('momentos', 'direcao', DIRECOES))
-      + grupoOp('Cálculo', radios('momentos', 'fonte', FONTES_CALCULO)) + grupoOp('No mapa', caixa('momentos', 'mostrar_isolinhas', 'Isolinhas', !plano) + caixa('momentos', 'mostrar_grade', 'Grade', !plano)) + camera(plano));
+      + grupoOp('Cálculo', radios('momentos', 'fonte', FONTES_CALCULO)) + grupoOp('No mapa', caixa('momentos', 'mostrar_isolinhas', 'Isolinhas', !plano) + caixa('momentos', 'mostrar_grade', 'Grade', !plano)) + camera(plano) + (R.nota_do_mapa ? `<p class="nota">${R.nota_do_mapa}</p>` : ''));
   },
   () => {
     const v = vista.reacao, plano = v.tipo === '2d';
@@ -392,7 +402,54 @@ const DESENHO = [
   },
   () => paginaDes(tela('perfil'), grupoOp('Corte na direção', radios('perfil', 'direcao', DIRECOES)) + grupoOp('Mostrar', caixa('perfil', 'mostrar_bulbo', 'Bulbo de tensões') + caixa('perfil', 'mostrar_espraiamento', 'Espraiamento por camada'))
     + grupoOp('Método do espraiamento', radios('perfil', 'espraiamento', D.fontes_espraiamento.map(([t, v]) => [v, t]), !vista.perfil.mostrar_espraiamento))),
+  () => {
+    const v = vista.blocos, num = (valor, t) => `<label class="escolha"><input type="radio" name="blocos.vezes" value="${valor}" data-vista="blocos.vezes"${v.vezes === valor ? ' checked' : ''}>${t}</label>`;
+    return paginaDes(`<div class="blocos"><p id="bl-titulo">&nbsp;</p>${tela('blocos', 'gira')}<p id="bl-leitura">&nbsp;</p><div id="bl-tabela"></div><div id="bl-textos"><div id="bl-avisos" tabindex="0" aria-label="Avisos"></div><div id="bl-notas" tabindex="0" aria-label="Sobre o cálculo"></div></div></div>`,
+      grupoOp('Combinação de serviço', '<select id="bl-nome" data-vista="blocos.nome" aria-label="Combinação de serviço"></select>')
+      + grupoOp('Cor dos blocos', radios('blocos', 'grandeza', D.grandezas_blocos.map(([t, k]) => [k, `<span>${t}</span>`])))
+      + grupoOp('Profundidade', `<div class="em-linha">${D.profundidades_blocos.map(([t, k]) => num(k, t)).join('')}</div>`)
+      + camera(false, [['Perspectiva', 'iso'], ['Planta', 'topo'], ['Corte X', 'frente'], ['Corte Y', 'lado']])
+      + grupoOp('Animação', `<div class="vistas"><button id="bl-roda" data-acao="reproduzir">Reproduzir</button><button id="bl-para" data-acao="pausar" disabled>Pausar</button></div>${caixa('blocos', 'deformar', 'Mostrar a deformação')}<p class="nota">Combinações que entram:</p><div id="bl-entram"></div><p class="nota" id="bl-motivo"></p>`)
+      + planos() + dica);
+  },
 ];
+function estadoDosBlocos(s) {
+  const lista = $('#bl-nome');
+  if (!lista) return;
+  const nomes = s.nomes.length ? [...s.nomes, s.envoltoria] : [];
+  if (lista.dataset.nomes !== nomes.join('|')) {
+    lista.dataset.nomes = nomes.join('|');
+    lista.innerHTML = nomes.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    $('#bl-entram').innerHTML = s.validas.map(t => `<label class="escolha"><input type="checkbox" data-filme="${esc(t)}"${filme.fora.includes(t) ? '' : ' checked'}>${esc(t)}</label>`).join('');
+    $('#bl-motivo').innerHTML = s.sem_deformacao;
+    document.querySelectorAll('[name="blocos.grandeza"]').forEach(b => { b.disabled = !s.grandezas.includes(b.value); b.checked = b.value === s.grandeza; b.parentNode.classList.toggle('apagada', b.disabled); });
+  }
+  if (s.fim) { filme = { ...filme, ordem: [], segundos: 0, roda: false }; vista.blocos.nome = s.titulo; }
+  if (!filme.ordem.length) lista.value = s.titulo;
+  situarFilme();
+  $('#bl-titulo').textContent = s.titulo || '\u00a0';
+  $('#bl-leitura').innerHTML = s.leitura || '&nbsp;';
+  const p = textos => textos.map(t => `<p>${t}</p>`).join('');
+  for (const [id, html] of [['#bl-avisos', p(s.avisos)], ['#bl-notas', p(s.notas)], ['#bl-tabela', tabela(D.colunas_blocos, s.camadas)]])
+    if ($(id).dataset.texto !== html) { $(id).dataset.texto = html; $(id).innerHTML = html; }
+}
+const noFilme = () => [...document.querySelectorAll('[data-filme]')].filter(c => c.checked).map(c => c.dataset.filme);
+function situarFilme() {
+  $('#bl-roda').disabled = filme.roda || !noFilme().length;
+  $('#bl-para').disabled = !filme.roda;
+}
+function pararFilme() {
+  if (filme.roda) filme.segundos = (performance.now() - filme.desde) / 1000;
+  filme.roda = false;
+  if ($('#bl-roda')) situarFilme();
+}
+function rodarFilme() {
+  const d = document.querySelector('[data-desenho="blocos"]');
+  if (!filme.roda || !d) return pararFilme();
+  filme.segundos = (performance.now() - filme.desde) / 1000;
+  desenhar(d);
+  setTimeout(() => requestAnimationFrame(rodarFilme), 40);
+}
 function opcoesDe(nome) {
   if (nome === 'armacao') return vista.armacao;
   if (nome === 'modelo3d') return { ...vista.modelo3d, planos: vista.planos };
@@ -404,6 +461,7 @@ function opcoesDe(nome) {
   if (nome === 'reacao2d') return { direcao: vista.reacao.direcao };
   if (nome === 'reacao3d') return { fonte: vista.reacao.fonte };
   if (nome === 'perfil') return vista.perfil;
+  if (nome === 'blocos') return { ...vista.blocos, planos: vista.planos, ordem: filme.ordem, segundos: filme.segundos };
   return {};
 }
 function dadosDe(nome) {
@@ -429,6 +487,7 @@ function desenhar(div, extra = {}) {
   fila.set(div, f);
   const j = f.junto || {};
   if (extra.gesto) j.gesto = j.gesto ? [j.gesto[0] + extra.gesto[0], j.gesto[1] + extra.gesto[1], j.gesto[2] * extra.gesto[2]] : extra.gesto;
+  if (extra.toque) j.toque = extra.toque;
   if (extra.vista) { j.vista = extra.vista; delete j.gesto; }
   f.junto = j;
   if (!f.ocupado) proximo(div, f);
@@ -438,10 +497,13 @@ async function proximo(div, f) {
   if (!div.isConnected || w < 40 || h < 40) { f.junto = null; return; }
   f.junto = null;
   f.ocupado = true;
+  const demora = nome === 'blocos' && setTimeout(() => { if ($('#bl-titulo')) $('#bl-titulo').textContent = 'Calculando…'; }, 300);
   try {
-    const formas = await pedir('desenho', { nome, w, h, opcoes: opcoesDe(nome), dados: dadosDe(nome), ...j });
-    if (div.isConnected) pintar(div.firstElementChild, w, h, formas, D);
+    const r = await pedir('desenho', { nome, w, h, opcoes: opcoesDe(nome), dados: dadosDe(nome), ...j });
+    if (div.isConnected) pintar(div.firstElementChild, w, h, r.formas || r, D);
+    if (div.isConnected && r.estado) estadoDosBlocos(r.estado);
   } catch (e) { avisar(`O desenho falhou: ${e.message}`, 'erro'); }
+  clearTimeout(demora);
   f.ocupado = false;
   if (f.junto) requestAnimationFrame(() => proximo(div, f));
 }
@@ -452,13 +514,19 @@ const medidor = new ResizeObserver(es => es.forEach(e => desenhar(e.target)));
 function ligarGestos(div) {
   const dedos = new Map();
   const centro = () => { const p = [...dedos.values()]; return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length, p.length > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0]; };
-  div.addEventListener('pointerdown', e => { div.setPointerCapture(e.pointerId); dedos.set(e.pointerId, [e.clientX, e.clientY]); });
+  let toque = null;
+  div.addEventListener('pointerdown', e => { toque = dedos.size ? null : [e.clientX, e.clientY]; div.setPointerCapture(e.pointerId); dedos.set(e.pointerId, [e.clientX, e.clientY]); });
   div.addEventListener('pointermove', e => {
     if (!dedos.has(e.pointerId)) return;
+    if (toque && Math.hypot(e.clientX - toque[0], e.clientY - toque[1]) > 5) toque = null;
     const a = centro();
     dedos.set(e.pointerId, [e.clientX, e.clientY]);
     const b = centro();
     desenhar(div, { gesto: dedos.size > 1 ? [0, 0, a[2] ? b[2] / a[2] : 1] : [b[0] - a[0], b[1] - a[1], 1] });
+  });
+  if (div.dataset.desenho === 'blocos') div.addEventListener('pointerup', () => {
+    const r = div.getBoundingClientRect();
+    if (toque) desenhar(div, { toque: [toque[0] - r.left, toque[1] - r.top] });
   });
   for (const t of ['pointerup', 'pointercancel']) div.addEventListener(t, e => dedos.delete(e.pointerId));
   div.addEventListener('wheel', e => { e.preventDefault(); desenhar(div, { gesto: [0, 0, Math.exp(-e.deltaY / 500)] }); }, { passive: false });
@@ -472,7 +540,8 @@ function mudarVista(k, v, e) {
     return redesenhar();
   }
   const [a, b] = k.split('.');
-  vista[a][b] = v;
+  if (k === 'blocos.nome' || k === 'blocos.vezes') filme = { ...filme, ordem: [], segundos: 0, roda: false };
+  vista[a][b] = k === 'blocos.vezes' ? +v : v;
   if (b === 'tipo' || b === 'mostrar_espraiamento') mostrar(true); else redesenhar();
   if (e.type !== 'range') document.querySelector(`[data-vista="${k}"]${e.type === 'radio' ? `[value="${v}"]` : ''}`)?.focus({ preventScroll: true });
 }
@@ -487,7 +556,7 @@ const MEMORIAL = [
   () => {
     const d = E.projeto.documento;
     const c = (k, t) => `<label class="escolha"><input type="checkbox" data-acao="capitulo" data-valor="${k}"${d.retirados.includes(k) ? '' : ' checked'}>${esc(t)}</label>`;
-    return `<div class="grade">${cartao('Capítulos', Object.entries(D.capitulos).map(([k, t]) => c(k, t)).join('') + '<p>Introdução, dados de entrada e considerações finais, com os avisos, sempre entram.</p>')}
+    return `<div class="grade">${cartao('Capítulos', Object.entries(D.capitulos).map(([k, t]) => c(k, t)).join('') + marca(D.titulo_camadas, 'projeto.documento.tensoes_por_camada') + '<p>Introdução, dados de entrada e considerações finais, com os avisos, sempre entram.</p>')}
       ${cartao('Dados das etapas, em anexo', D.modulos.map(m => `<label class="escolha"><input type="checkbox" data-acao="enviarModulo" data-valor="${m}"${E.enviados.includes(m) ? ' checked' : ''}>${m}</label>`).join(''))}
       ${cartao('Formato', marca('Sumário', 'projeto.documento.sumario') + marca('Cada capítulo em folha nova', 'projeto.documento.capitulo_em_folha_nova') + marca('Pranchas A3 no fim (só no PDF)', 'projeto.documento.com_pranchas'))}</div>`;
   },
@@ -585,6 +654,14 @@ const ACOES = {
     mudou();
     derivar();
   },
+  reproduzir() {
+    const ordem = noFilme();
+    if (ordem.join('|') !== filme.ordem.join('|')) filme.segundos = 0;
+    filme = { ...filme, ordem, roda: true, desde: performance.now() - filme.segundos * 1000 };
+    situarFilme();
+    rodarFilme();
+  },
+  pausar: pararFilme,
   camera(v) { document.querySelectorAll('.tela.gira').forEach(d => desenhar(d, { vista: v })); },
   centrar() { vista.planos = [0, 0]; mostrar(true); },
   async trava() {
@@ -689,7 +766,7 @@ function mostrar(mesma) {
 }
 function botaoEnviar() {
   const b = $('#b-enviar'), nome = NOMES[modulo], serve = D.modulos.includes(nome), foi = E.enviados.includes(nome);
-  b.style.visibility = serve ? '' : 'hidden';
+  b.style.display = serve ? '' : 'none';
   b.className = foi ? 'feito' : '';
   b.textContent = foi ? '✓ No memorial' : 'Enviar ao memorial';
   b.setAttribute('aria-pressed', foi);

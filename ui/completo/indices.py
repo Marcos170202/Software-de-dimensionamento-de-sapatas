@@ -19,7 +19,7 @@ _GREGAS = {"gamma": "γ", "sigma": "σ", "theta": "θ", "alpha": "α",
 _NOMES = "|".join(_GREGAS)
 _INDICE = r"\{[^}]*\}|[^\W_]+(?:,[^\W_]+)*"
 _PADRAO = re.compile(
-    rf"(?<!\w)(?P<base>(?:{_NOMES}|FS|pos|[^\W\d_])'?)_(?P<sub>{_INDICE})(?!\w)"
+    rf"(?<!\w)(?P<base>(?:{_NOMES}|FS|pos|Δσ|[^\W\d_])'?)_(?P<sub>{_INDICE})(?!\w)"
     r"|(?<!\w)(?P<base2>FS|σ'|[fhMHSRAI])"
     r"(?P<sub2>(?<=f)(?:ck|cd|ctd|ctm|yk|yd|bd)|(?<=h)0|(?<=FS)g|(?<=')v0"
     r"|(?<=[MH])[xy]|(?<=[SR])d|(?<=A)c|(?<=I)w)(?!\w)"

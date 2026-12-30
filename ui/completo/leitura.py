@@ -206,6 +206,35 @@ class LinhaDeArmadura:
     ok: bool | None = None
 
 
+GOVERNA = {"metodo": "o método", "face": "a face do pilar",
+           "um_quinto": "1/5 da outra direção"}
+METODO_RECUSADO = "Calculado na face do pilar: o método escolhido não foi aplicado"
+"""REQ-UI-BASTOS-02: texto exato do ruleset."""
+NOTA_DO_MAPA = ("O mapa mostra o momento até a face do pilar; o M_d adotado está no "
+                "capítulo de flexão.")
+NOTA_DAS_MOLAS = ("O mapa usa a pressão linear. O M_d adotado vem da reação por molas "
+                  "de Winkler, escolhida em Armaduras.")
+
+
+POR_MOLAS = ("elastico", "grelha")
+"""Reações que trocam o momento da pressão linear pelo delas, maior ou menor."""
+
+
+def metodo_do_momento(res: ResultadoSapata) -> str:
+    """Que método deu o momento; vazio com o padrão."""
+    mb = res.momento_bastos
+    if mb is None:
+        return ""
+    return mb.nome if mb.aplicado else METODO_RECUSADO
+
+
+def nota_do_mapa(res: ResultadoSapata) -> str:
+    mb = res.momento_bastos
+    if mb is not None and mb.aplicado:
+        return NOTA_DO_MAPA
+    return NOTA_DAS_MOLAS if res.modelo_reacao in POR_MOLAS else ""
+
+
 def quadro_de_armaduras(res: ResultadoSapata) -> list[LinhaDeArmadura]:
     """As duas direções lado a lado."""
     ars = res.armaduras
@@ -217,6 +246,22 @@ def quadro_de_armaduras(res: ResultadoSapata) -> list[LinhaDeArmadura]:
         oks = [getattr(ar, campo) for ar in ars]
         return LinhaDeArmadura(rotulo, tuple(map(_status, oks)), all(oks))
 
+    mb = res.momento_bastos
+    momento = [linha("Momento de cálculo [kN·m]", lambda ar: f"{ar.Md:.1f}")]
+    if mb is not None and mb.aplicado:
+        momento = [
+            linha("Momento do método [kN·m]",
+                  lambda ar: f"{mb.direcoes[ar.direcao].M_metodo:.1f}"),
+            linha("Momento na face do pilar [kN·m]",
+                  lambda ar: f"{mb.direcoes[ar.direcao].M_padrao:.1f}"),
+            *momento,
+            linha("Quem governa", lambda ar: GOVERNA[mb.direcoes[ar.direcao].governa])]
+        if any(ar.d_flexao < ar.d for ar in ars):
+            momento.append(linha("Altura útil na flexão [m]",
+                                 lambda ar: f"{ar.d_flexao:.3f}"))
+    elif mb is not None:
+        momento.append(LinhaDeArmadura(METODO_RECUSADO, ("—",) * len(ars), False))
+
     return [
         LinhaDeArmadura("Barras"),
         linha("Detalhamento", lambda ar: (
@@ -226,10 +271,11 @@ def quadro_de_armaduras(res: ResultadoSapata) -> list[LinhaDeArmadura]:
         linha("Peso total [kg]", lambda ar: f"{ar.peso_total:.1f}"),
         veredito("Espaçamento", "espacamento_ok"),
         LinhaDeArmadura("Flexão"),
-        linha("Momento de cálculo [kN·m]", lambda ar: f"{ar.Md:.1f}"),
+        *momento,
         linha("Altura útil d [m]", lambda ar: f"{ar.d:.3f}"),
         linha("Linha neutra x/d", lambda ar: f"{ar.x_d:.3f}"),
-        linha("Modelo adotado", lambda ar: ar.modelo),
+        linha("Modelo adotado",
+              lambda ar: "flexão" if ar.modelo == "flexao" else ar.modelo),
         veredito("Domínio (x/d)", "dominio_ok"),
         LinhaDeArmadura("Área de aço"),
         linha("Armadura calculada [cm²]", lambda ar: f"{ar.As_calc*1e4:.2f}"),

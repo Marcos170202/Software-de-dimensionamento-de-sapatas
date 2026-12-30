@@ -31,12 +31,15 @@ from calc_core.sapata_isolada.visual3d_tensoes import (
 from . import tema
 from .cena3d import Cena3D, CenaArmacao
 from .cortes import ControlePlanos, PainelCortes, Planos
+from .leitura import nota_do_mapa
 from .molas import DesenhoMolas
 from .pagina import Legenda, Pagina
+from .pagina_blocos import PaginaBlocos
 from .papel import fundo_branco
 from .peca import CORES_ARMADURA, Peca
 from .pintura_suave import suavizar, suavizar_canvas
-from .simbolos import com_simbolos
+from .simbolos import com_simbolos, rotular
+from .solo_em_blocos import TITULO as TITULO_BLOCOS
 
 
 def _canvas(pai: ttk.Frame) -> tk.Canvas:
@@ -282,6 +285,9 @@ class AbaMomentos(_PaginaDuasVistas):
             ("Grade", self.v_grade, lambda: self.mapa2d.alternar(
                 "mostrar_grade", self.v_grade.get()))))
         self._da_vista["3d"] = self.camera(self.superficie3d.vista)
+        self.nota = rotular(self.opcoes, dinamico=True, text="", style="PainelFraco.TLabel",
+                            wraplength=190, justify="left")
+        self.nota.pack(anchor="w", padx=10, pady=(10, 0))
         self.trocar_vista()
 
     def _mudar_direcao(self) -> None:
@@ -304,6 +310,7 @@ class AbaMomentos(_PaginaDuasVistas):
             self.v_fonte.set(self.mapa2d.fonte)
         self.superficie3d.definir(campo, campo_grelha, modelo, res.rigida)
         self._mudar_fonte()
+        self.nota.configure(text=nota_do_mapa(res))
 
 
 class AbaReacaoSolo(_PaginaDuasVistas):
@@ -379,7 +386,8 @@ class AbaPerfilGeologico(Pagina):
 class PainelVisualizacao(ttk.Notebook):
     """Módulo Desenhos: uma página por desenho."""
 
-    ORDEM = ("armacao", "modelo3d", "cortes", "momentos", "reacao", "perfil")
+    ORDEM = ("armacao", "modelo3d", "cortes", "momentos", "reacao", "perfil",
+             "blocos")
 
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master, width=650, style="Principal.TNotebook")
@@ -390,12 +398,14 @@ class PainelVisualizacao(ttk.Notebook):
         self.aba_momentos = AbaMomentos(self)
         self.aba_reacao = AbaReacaoSolo(self)
         self.aba_perfil = AbaPerfilGeologico(self)
+        self.aba_blocos = PaginaBlocos(self, self.planos)
         for pagina, titulo in ((self.aba_armacao, "Armação 3D"),
                                (self.aba_3d, "Modelo 3D"),
                                (self.aba_cortes, "Cortes"),
                                (self.aba_momentos, "Momentos"),
                                (self.aba_reacao, "Reação do solo"),
-                               (self.aba_perfil, "Perfil do solo")):
+                               (self.aba_perfil, "Perfil do solo"),
+                               (self.aba_blocos, TITULO_BLOCOS)):
             self.add(pagina, text=titulo)
         self._coberturas: list[tk.Label] = []
 
@@ -414,13 +424,14 @@ class PainelVisualizacao(ttk.Notebook):
         self.aba_momentos.atualizar(res, modelo, campo, campo_grelha)
         self.aba_reacao.atualizar(res, modelo, campo)
         self.aba_perfil.atualizar(modelo)
+        self.aba_blocos.atualizar(sapata, res, modelo)
 
     # ---------------------------------------------------------------- limpar
     def _pintores(self) -> list:
         return [self.aba_armacao.cena, self.aba_3d.visualizador,
                 self.aba_momentos.mapa2d, self.aba_momentos.superficie3d,
                 self.aba_reacao.painel, self.aba_reacao.superficie3d,
-                self.aba_perfil.painel]
+                self.aba_perfil.painel, self.aba_blocos.cena]
 
     def _canvases(self) -> list[tk.Canvas]:
         """Todos os `tk.Canvas` das páginas — usado só por `limpar()`."""
@@ -443,6 +454,7 @@ class PainelVisualizacao(ttk.Notebook):
             cena.modelo = cena.peca = None
         self.aba_armacao.posicoes.mostrar(None)
         self.aba_cortes.limpar()
+        self.aba_blocos.limpar()
         for cobertura in self._coberturas:
             cobertura.destroy()
         self._coberturas.clear()

@@ -10,7 +10,7 @@ import math
 import re
 
 FIXO = "\u00a0"         # espaço que não quebra
-_UNIDADES = r"mm|cm²|cm|m³|m²|m|kPa|MPa|kN/m³|kN·m|kN\.m|kN|kg|°|anos"
+_UNIDADES = r"mm|cm²|cm|m³|m²|m|kPa|MPa|kN/m³|kN·m|kN\.m|kN|kg|°|%|anos"
 _DECIMAL = re.compile(rf"(?<![\d.])(\d+)\.(\d+)(?=\s?(?:{_UNIDADES})(?!\w))"
                       r"|(?:(?<== )|(?<=padrão ))(\d+)\.(\d+)(?![\d.]*\.\d)")
 

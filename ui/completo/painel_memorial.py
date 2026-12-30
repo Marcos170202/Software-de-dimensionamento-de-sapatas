@@ -15,7 +15,7 @@ from . import tema
 from .documento import DO_PROFISSIONAL, ROTULOS, Identificacao
 from .envio_memorial import MODULOS
 from .imagens import imagem
-from .memorial_conteudo import CAPITULOS
+from .memorial_conteudo import CAPITULOS, TITULO_CAMADAS
 from .memorial_opcoes import (
     Memorial,
     OpcoesMemorial,
@@ -47,6 +47,7 @@ class PainelMemorial(ttk.Frame):
         self.v_sumario = tk.BooleanVar(self, True)
         self.v_folha_nova = tk.BooleanVar(self, False)
         self.v_pranchas = tk.BooleanVar(self, False)
+        self.v_camadas = tk.BooleanVar(self, False)
 
         self.abas = ttk.Notebook(self, style="Principal.TNotebook")
         self.abas.pack(fill="both", expand=True)
@@ -107,7 +108,8 @@ class PainelMemorial(ttk.Frame):
     def _montar_conteudo(self, aba: ttk.Frame) -> None:
         aba.columnconfigure((0, 1, 2), weight=1, uniform="ct")
         grupos = (
-            ("Capítulos", [(t, self.capitulos[k]) for k, t in CAPITULOS.items()]),
+            ("Capítulos", [(t, self.capitulos[k]) for k, t in CAPITULOS.items()]
+             + [(TITULO_CAMADAS, self.v_camadas)]),
             ("Dados das etapas, em anexo", list(self.enviados.items())),
             ("Formato", [("Sumário", self.v_sumario),
                          ("Cada capítulo em folha nova", self.v_folha_nova),
@@ -143,7 +145,8 @@ class PainelMemorial(ttk.Frame):
         return OpcoesMemorial(
             self.identificacao,
             {k for k, v in self.capitulos.items() if not v.get()},
-            self.v_sumario.get(), self.v_folha_nova.get(), self.v_pranchas.get())
+            self.v_sumario.get(), self.v_folha_nova.get(), self.v_pranchas.get(),
+            self.v_camadas.get())
 
     def repor_opcoes(self, o: OpcoesMemorial) -> None:
         """As de um projeto aberto; sem responsável, vale o deste computador."""
@@ -155,6 +158,7 @@ class PainelMemorial(ttk.Frame):
         self.v_sumario.set(o.sumario)
         self.v_folha_nova.set(o.capitulo_em_folha_nova)
         self.v_pranchas.set(o.com_pranchas)
+        self.v_camadas.set(o.tensoes_por_camada)
         self.refazer()
 
     def _guardar(self) -> None:

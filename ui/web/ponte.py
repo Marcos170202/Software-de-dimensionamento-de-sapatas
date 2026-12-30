@@ -83,6 +83,7 @@ from ui.completo import (
     projeto,
     visualizacao,
 )
+from ui.completo.cena_blocos import CenaBlocos
 from ui.completo.esquemas import (
     desenhar_esforcos,
     desenhar_geometria,
@@ -90,9 +91,19 @@ from ui.completo.esquemas import (
 )
 from ui.completo.folhas import Area, Circulo, Imagem, Linha, Texto, png
 from ui.completo.indices import partes
-from ui.completo.memorial_conteudo import CAPITULOS
+from ui.completo.memorial_conteudo import CAPITULOS, TITULO_CAMADAS
 from ui.completo.modelo import construir_modelo_visual
 from ui.completo.peca import Peca
+from ui.completo.solo_em_blocos import (
+    COLUNAS,
+    ENVOLTORIA,
+    GRANDEZAS,
+    NOME_ENVOLTORIA,
+    PROFUNDIDADES,
+    SoloEmBlocos,
+    duracao,
+    no_instante,
+)
 from ui.web.pintor import decimal
 
 PASTA = Path(mkdtemp())
@@ -163,13 +174,17 @@ def iniciar() -> str:
         "aviso_destravar": criterios.AVISO_DESTRAVAR,
         "modulos": envio_memorial.MODULOS,
         "paginas_criterios": criterios.SUBABAS,
-        "capitulos": CAPITULOS,
+        "capitulos": CAPITULOS, "titulo_camadas": TITULO_CAMADAS,
         "rotulos": documento.ROTULOS,
         "do_profissional": documento.DO_PROFISSIONAL,
         "tipos_solo": formulario.TIPOS_SUBSTRATO,
         "bitolas": BITOLAS_COMERCIAIS,
         "reacao": list(formulario.MODELOS_REACAO.items()),
         "armadura": list(formulario.MODELOS_ARMADURA.items()),
+        "momento": list(formulario.MODELOS_MOMENTO.items()),
+        "ajuda_momento": {f"{m}/{a}": formulario.ajuda_do_momento(m, a)
+                          for m in formulario.MODELOS_MOMENTO
+                          for a in formulario.MODELOS_ARMADURA},
         "fck": criterios.CLASSES_FCK,
         "fyk": criterios.CATEGORIAS_FYK,
         "agregados": sorted(ALPHA_E_POR_AGREGADO),
@@ -191,6 +206,9 @@ def iniciar() -> str:
                   "puncao": leitura.ITEM_PUNCAO,
                   "armaduras": leitura.ITEM_ARMADURAS,
                   "recalques": leitura.ITEM_RECALQUES}),
+        "grandezas_blocos": [[_html(t), v] for t, v in GRANDEZAS],
+        "profundidades_blocos": PROFUNDIDADES,
+        "colunas_blocos": _html(COLUNAS),
         "fontes_espraiamento": [["Boussinesq", FONTE_BOUSSINESQ],
                                 ["2V:1H", FONTE_2V1H]],
         "imagens": {nome: base64.b64encode(png(nome)).decode()
@@ -337,6 +355,7 @@ def calcular(texto: str) -> str:
             "ok": res.recalques.aprovado,
             "parcelas": _br(leitura.tabela_de_recalque(res))},
         "sem_recalque": leitura.SEM_RECALQUE,
+        "nota_do_mapa": _html(leitura.nota_do_mapa(res)),
         "reprovacoes": _br(res.reprovacoes), "alertas": _br(res.alertas),
         "legenda": _br(Peca(modelo).legenda()),
     })
@@ -479,6 +498,64 @@ class _DoNucleo(_Desenho):
             super().opcao(chave, valor)
 
 
+class _Blocos(_Desenho):
+    """Solo em blocos. Além das formas, devolve o que a página escreve."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cena = CenaBlocos(self.canvas)
+        self.solo: SoloEmBlocos | None = None
+        self.vezes = 2
+
+    def atualizar(self) -> None:
+        self.solo = SoloEmBlocos(_Atual.sapata, _Atual.res, self.vezes)
+        self.cena.definir(_Atual.modelo, self.solo.analise.malha)
+
+    def redimensionar(self) -> None:
+        self.cena.enquadrar()
+        self.cena.desenhar()
+
+    def opcao(self, chave: str, valor: Any) -> None:
+        if chave == "planos":
+            self.cena.mover_corte(*valor)
+
+    def mostrar(self, pedido: dict) -> dict:
+        op = {"nome": None, "grandeza": "dsigma", "vezes": 2, "deformar": True,
+              "planos": [0, 0], "ordem": [], "segundos": 0,
+              **pedido.get("opcoes", {})}
+        if op["vezes"] != self.vezes:
+            self.vezes, self.versao = op["vezes"], -1
+        novo = self.versao != _Atual.versao
+        formas = super().mostrar({**pedido, "opcoes": {"planos": op["planos"]}})
+        solo, fim = self.solo, False
+        qual = solo.inicial
+        if solo.nomes and op["nome"] in (NOME_ENVOLTORIA, *solo.nomes):
+            qual = (ENVOLTORIA if op["nome"] == NOME_ENVOLTORIA
+                    else solo.nomes.index(op["nome"]))
+        if op["ordem"]:
+            ordem = [solo.nomes.index(n) for n in op["ordem"]]
+            fim = op["segundos"] >= duracao(ordem)
+            qual = ordem[-1] if fim else no_instante(ordem, op["segundos"])
+        grandeza = op["grandeza"] if op["grandeza"] in solo.grandezas else "dsigma"
+        agora = (qual, grandeza, op["deformar"])
+        if novo or agora != self.opcoes.get("agora"):
+            self.opcoes["agora"] = agora
+            solo.pintar(self.cena, qual, grandeza, op["deformar"])
+            formas = self.canvas.exportar()
+        if "toque" in pedido:
+            self.cena.tocar(*pedido["toque"])
+            formas = self.canvas.exportar()
+        return {"formas": formas, "estado": {
+            "nomes": solo.nomes, "validas": [solo.nomes[i] for i in solo.validas],
+            "envoltoria": NOME_ENVOLTORIA, "grandezas": solo.grandezas,
+            "grandeza": grandeza, "sem_deformacao": _html(solo.sem_deformacao),
+            "fim": fim, "titulo": solo.titulo(qual) if solo.nomes else "",
+            "leitura": _html(solo.leitura(qual, self.cena.tocado)),
+            "camadas": solo.camadas(qual),
+            "avisos": [_html(t) for t in solo.avisos(qual, grandeza)],
+            "notas": [_html(t) for t in solo.notas(qual, op["deformar"])]}}
+
+
 class _Posicoes(_Desenho):
     def __init__(self) -> None:
         super().__init__(papel=False)
@@ -517,7 +594,7 @@ _CRIAR = {
     "armacao": lambda: _Cena(cena3d.CenaArmacao),
     "modelo3d": lambda: _Cena(cena3d.Cena3D),
     "corteX": lambda: _Corte("X"), "corteY": lambda: _Corte("Y"),
-    "posicoes": _Posicoes,
+    "posicoes": _Posicoes, "blocos": _Blocos,
     **{n: (lambda n=n: _DoNucleo(n)) for n in (
         "momentos2d", "momentos3d", "reacao2d", "reacao3d", "perfil")},
     **{n: (lambda n=n: _Entrada(n)) for n in ("croqui", "esforcos", "terreno")}}
@@ -534,8 +611,12 @@ def desenho(texto: str) -> str:
     if nome not in _desenhos:
         _desenhos[nome] = _CRIAR[nome]()
     formas = _desenhos[nome].mostrar(pedido)
-    return _json([[f[0], [round(v, 1) for v in f[1]], *f[2:]]
-                  if f[0] in "plb" else f for f in formas])
+    estado = None
+    if isinstance(formas, dict):
+        formas, estado = formas["formas"], formas["estado"]
+    formas = [[f[0], [round(v, 1) for v in f[1]], *f[2:]]
+              if f[0] in "plb" else f for f in formas]
+    return _json(formas if estado is None else {"formas": formas, "estado": estado})
 
 
 # --------------------------------------------------------------------------- #

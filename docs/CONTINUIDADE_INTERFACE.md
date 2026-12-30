@@ -1,6 +1,8 @@
 # Continuidade: interface do escopo amplo (`ui/completo/`)
 
-Passagem de trabalho de 2026-12-28, atualizada em 2026-12-29. O ramo
+Passagem de trabalho de 2026-12-28, atualizada em 2026-12-30. O programa chama-se
+**Basis** desde 2026-12-30, nome escolhido pelo Marcos; o formato `.s7proj` e a
+pasta `~/.sapata7` ficaram com o nome antigo para abrir os projetos já salvos. O ramo
 `claude/interface-sapata7` foi incorporado a `claude/sapata7-setup-xff4sb`, onde
 o trabalho continua.
 
@@ -177,7 +179,31 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
 - **Molas de Winkler**: o núcleo já tinha. As listas agora mostram o nome por
   extenso e k_v pode ser digitado (vazio = σ_adm ÷ 1 cm).
 
-`ruleset.yaml` não foi alterado.
+### Método de Bastos e solo em blocos (2026-12-30)
+
+- **Momento segundo Bastos**: opção em Armaduras (`metodo_momento` no `.s7proj`),
+  com núcleo em `calc_core/sapata_isolada/momentos_bastos.py`. O padrão continua
+  o da face do pilar. Quando o método não vale para a sapata, a tela e o memorial
+  mostram o motivo e a sapata não sai aprovada. Retângulos e trapézios só valem
+  para sapata flexível, que o núcleo nunca aprova: se o Marcos quiser liberá-los
+  para sapata rígida, é decisão dele e pede ciclo novo.
+- A apostila tem sinais trocados nas cortantes (eqs. 1.56, 1.57 e 1.60), como o
+  Marcos avisou. Nenhuma delas foi usada.
+- **Página "Solo em blocos"**, em Desenhos: `calc_core/.../solo_blocos.py` faz a
+  conta (Boussinesq), `ui/completo/solo_em_blocos.py` prepara textos e
+  animação, `cena_blocos.py` desenha, `pagina_blocos.py` é a tela de mesa e a
+  classe `_Blocos` de `ponte.py` serve a web. Regras de tela: sem veredito, uma
+  cor só, escala igual para todas as combinações e nenhum número durante a
+  passagem entre combinações.
+- Trocar sapata ou malha sempre por `CenaBlocos.definir`, que apaga as tensões da
+  malha anterior; sem isso o desenho falhava ao mudar a profundidade.
+- O memorial ganhou "Tensões no solo por camada", desligado de início.
+- Os dois passaram por A6 e A7 (ruleset v21; `relatorios/`). Aberto, baixa
+  prioridade: a envoltória e o memorial podem trazer a tensão de uma combinação
+  com quase toda a base descolada sem dizer isso ao lado; o A2 decide o texto.
+- Defeitos antigos do núcleo, à espera de autorização do usuário: V37 e V38 em
+  `kb/pendencias.md`, e a flexão por molas, que usa momento menor que o da
+  pressão linear (a tela avisa).
 
 ## O que falta
 
@@ -205,9 +231,7 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
      regra aprovada no ruleset.
    - O aviso fixo da tela e o ruleset dizem que punção e cisalhamento foram
      auditados; rever quando isto for corrigido.
-5. **Método do Bastos** (momento pela área de trapézios e retângulos), pedido
-   pelo Marcos. A fonte está na raiz, `Sapatas.pdf`. É conta nova: precisa do
-   ciclo A1 → A2 → A5 → A6 → A7 antes de aparecer na tela.
+5. Feito: método de Bastos (acima).
 6. Feito: "Reação do solo" mostra a sapata apoiada nas molas de Winkler
    (`ui/completo/molas.py`), ao lado da distribuição linear.
 7. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi

@@ -28,6 +28,7 @@ class OpcoesMemorial:
     sumario: bool = True
     capitulo_em_folha_nova: bool = False
     com_pranchas: bool = False
+    tensoes_por_camada: bool = False
 
     def para_dict(self) -> dict:
         return {**asdict(self), "retirados": sorted(self.retirados)}
@@ -51,7 +52,8 @@ class OpcoesMemorial:
             raise ValueError("documento.retirados: capítulos entre "
                              + ", ".join(CAPITULOS))
         chaves = {}
-        for nome in ("sumario", "capitulo_em_folha_nova", "com_pranchas"):
+        for nome in ("sumario", "capitulo_em_folha_nova", "com_pranchas",
+                     "tensoes_por_camada"):
             if nome in dados:
                 if not isinstance(dados[nome], bool):
                     raise ValueError(f"documento.{nome}: esperado true ou false")
@@ -89,7 +91,8 @@ def gerar(opcoes: OpcoesMemorial, sapata, res, modelo: dict, casos: Sequence = (
           proveniencia: dict | None = None, enviados: Collection[str] = ()
           ) -> Memorial:
     documento = montar(opcoes.identificacao, sapata, res, casos, proveniencia,
-                       enviados, opcoes.retirados, modelo.get("pe_arranque"))
+                       enviados, opcoes.retirados, modelo.get("pe_arranque"),
+                       opcoes.tensoes_por_camada)
     folhas, paginas = diagramar(documento, sapata, res, modelo, opcoes.sumario,
                                 opcoes.capitulo_em_folha_nova,
                                 opcoes.com_pranchas)

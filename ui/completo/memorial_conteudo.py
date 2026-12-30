@@ -18,6 +18,10 @@ from dataclasses import replace
 from datetime import datetime
 
 from calc_core.sapata_isolada.acoes import CasoCarga, TipoCombinacao
+from calc_core.sapata_isolada.momentos_bastos import (
+    EQUACOES_METODO,
+    ResultadoMomentoBastos,
+)
 from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
 
 from .conferencia import aprovado
@@ -39,12 +43,14 @@ from .documento import (
 )
 from .envio_memorial import anexos, esforcos, tabela_de_utilizacao
 from .leitura import (
+    METODO_RECUSADO,
     _contorno_curto,
     _pior_estabilidade,
     _pior_tensao,
     _piores_por_contorno,
     armadura_transversal,
 )
+from .solo_em_blocos import COLUNAS, TEXTOS, SoloEmBlocos, linhas_por_camada
 from .texto_numeros import combinacao, decimais, inteira, n, u
 
 CAPITULOS = {
@@ -59,11 +65,15 @@ CAPITULOS = {
 }
 """Capítulos que podem ser retirados. Introdução, dados de entrada e
 considerações finais (com os avisos) sempre entram."""
+TITULO_CAMADAS = "Tensões no solo por camada"
+"""Capítulo opcional, que só entra a pedido."""
 _REACAO = {"rigido": "o de distribuição linear (sapata rígida)",
            "elastico": "o de molas de Winkler",
            "grelha": "o de grelha sobre molas de Winkler",
            "envoltoria": "a envoltória entre o linear e o de molas"}
 
+BIBLIOGRAFIA_BASTOS = ("BASTOS, P. S. Sapatas de fundação. Bauru: UNESP, out. "
+                       "2023. Notas de aula.")
 ESCOPO = (
     "Materiais, ancoragem, cisalhamento e punção foram conferidos item a item "
     "com a NBR 6118. Tensões sob carga excêntrica, bielas e tirantes, rigidez e "
@@ -76,7 +86,8 @@ def montar(identificacao: Identificacao, sapata: Sapata, res: ResultadoSapata,
            casos: Sequence[CasoCarga] = (), proveniencia: dict | None = None,
            enviados: Collection[str] = (),
            retirados: Collection[str] = (),
-           pe_arranque: float | None = None) -> Documento:
+           pe_arranque: float | None = None,
+           tensoes_por_camada: bool = False) -> Documento:
     if not identificacao.data.strip():
         identificacao = replace(
             identificacao, data=f"{datetime.now().astimezone():%d/%m/%Y}")
@@ -88,6 +99,9 @@ def montar(identificacao: Identificacao, sapata: Sapata, res: ResultadoSapata,
         blocos = [] if chave in retirados else _CAPITULOS[chave](sapata, res)
         if blocos:
             capitulos.append(Capitulo(chave, titulo, blocos))
+    if tensoes_por_camada:
+        capitulos.append(Capitulo("camadas", TITULO_CAMADAS,
+                                  _camadas(sapata, res)))
     capitulos.append(Capitulo("conclusao", "Considerações finais",
                               _conclusao(sapata, res)))
     return Documento(identificacao, capitulos,
@@ -478,28 +492,80 @@ def _bielas(sapata: Sapata, res: ResultadoSapata) -> list:
         "compressão diagonal, no capítulo de punção.")]
 
 
+_POR_QUE = {
+    "metodo": "governa o método",
+    "face": "governa a face do pilar",
+    "um_quinto": "governa 1/5 da outra direção"}
+
+
+def _momento_do_metodo(mb: ResultadoMomentoBastos, direcao: str) -> list[Conta]:
+    """REQ-UI-BASTOS-03: método, face e adotado, nesta ordem."""
+    m = mb.direcoes[direcao]
+    return [
+        Conta("M_método", "", "", u(m.M_metodo, 1, "kN·m"),
+              EQUACOES_METODO[mb.metodo]),
+        Conta("M_face", "", "", u(m.M_padrao, 1, "kN·m"), "critério do software"),
+        Conta("M_d", "", "", u(m.M_d, 1, "kN·m"), _POR_QUE[m.governa])]
+
+
+def _dados_do_metodo(mb: ResultadoMomentoBastos) -> Tabela:
+    ms = mb.direcoes.values()
+    if mb.metodo == "bastos_ceb70":
+        return Tabela(
+            "Momento na seção S1",
+            ("Direção", "Combinação", "x_S1 [m]", "p_S1 [kPa]", "p_borda [kPa]",
+             "Base comprimida"),
+            [(m.direcao, m.combinacao, n(m.x_S1, 3), n(m.p_S1, 1), n(m.p_borda, 1),
+              u(m.fracao_comprimida * 100, 0, "%")) for m in ms],
+            (18, 60, 20, 23, 25, 26))
+    return Tabela("Carga uniformizada", ("Direção", "Combinação", "N_eq [kN]",
+                                         "p_d [kPa]"),
+                  [(m.direcao, m.combinacao, n(m.N_eq, 1), n(m.p_d, 1)) for m in ms],
+                  (20, 80, 30, 30))
+
+
 def _flexao(sapata: Sapata, res: ResultadoSapata) -> list:
     if not res.armaduras:
         return []
     c, fyd = sapata.concreto, sapata.aco.fyd / 10
     fator = sapata.op.fator_armadura_minima
+    mb = res.momento_bastos
+    com_metodo = mb is not None and mb.aplicado
     blocos: list = [Paragrafo(
+        "O momento é o maior entre o do método escolhido e o da face do pilar, "
+        "piso do software. A armadura é a maior entre a calculada e a mínima (NBR "
+        "6118:2023, 17.2.2 e 19.3.3.2)."
+        if com_metodo and any(a.modelo == "flexao" for a in res.armaduras) else
         "O momento é calculado na face do pilar, com a reação do solo sobre o "
         "balanço. A armadura é a maior entre a calculada e a mínima (NBR "
         "6118:2023, 17.2.2 e 19.3.3.2)."
         if any(a.modelo == "flexao" for a in res.armaduras) else
+        "O momento fletor serve de comparação: a armadura adotada vem do modelo de "
+        "bielas e tirantes e não pode ser menor que a mínima (NBR 6118:2023, "
+        "22.6.3 e 19.3.3.2)."
+        if com_metodo else
         "O momento na face do pilar serve de comparação: a armadura adotada vem do "
         "modelo de bielas e tirantes e não pode ser menor que a mínima (NBR "
         "6118:2023, 22.6.3 e 19.3.3.2).")]
+    if com_metodo:
+        blocos += [
+            Paragrafo(f"Método do momento: {mb.nome}. Não é exigência da NBR 6118."),
+            _dados_do_metodo(mb)]
+        if mb.avisos:
+            blocos.append(Lista([decimais(t) for t in mb.avisos]))
+    elif mb is not None:
+        blocos.append(Aviso("Momento fletor", decimais(
+            f"{METODO_RECUSADO}. Motivo: {'; '.join(mb.motivos)}.")))
     for a in res.armaduras:
         largura = res.b if a.direcao == "X" else res.a
         contas = [
-            Conta("M_d", "", "", u(a.Md, 1, "kN·m")),
+            *(_momento_do_metodo(mb, a.direcao) if com_metodo else
+              [Conta("M_d", "", "", u(a.Md, 1, "kN·m"))]),
             Conta("x/d", "", "", n(a.x_d, 3),
                   f"{'≤' if a.dominio_ok else '>'} {n(c.csi_limite)}",
                   a.dominio_ok),
             Conta("A_s", "M_d/[d·(1 − λ·x/(2·d))·f_yd]",
-                  f"{n(a.Md, 1)}·100/[{n(a.d * 100, 1)}·(1 − {n(c.lambda_x, 3)}·"
+                  f"{n(a.Md, 1)}·100/[{n(a.d_flexao * 100, 1)}·(1 − {n(c.lambda_x, 3)}·"
                   f"{n(a.x_d, 3)}/2)·{n(fyd)}]", u(a.As_flexao * 1e4, 2, "cm²"))]
         if a.modelo == "bielas":
             contas.append(Conta("A_s,bielas", "T/f_yd", "",
@@ -603,6 +669,30 @@ def _recalques(_sapata: Sapata, res: ResultadoSapata) -> list:
         "O recalque estimado passa do limite.", r.aprovado)]
 
 
+def _camadas(sapata: Sapata, res: ResultadoSapata) -> list:
+    """Informativo: sem veredito, e fora das verificações e da conclusão."""
+    solo = SoloEmBlocos(sapata, res)
+    if solo.sem_malha:
+        return [Paragrafo(decimais(solo.sem_malha))]
+    blocos: list = [
+        Paragrafo("Acréscimo de tensão vertical no solo por Boussinesq, integrado "
+                  "para pressão linear na base, até a profundidade de duas vezes o "
+                  "menor lado da sapata, nas combinações de serviço."),
+        Paragrafo(f"{TEXTOS['tensoes']} {TEXTOS['metodo']}")]
+    if solo.validas:
+        env = solo.envoltoria
+        blocos += [
+            Tabela("Maior acréscimo de tensão por camada", COLUNAS,
+                   linhas_por_camada(env.maximos), (30, 26, 19, 22, 19, 26, 32)),
+            Paragrafo(f"{TEXTOS['topo']} "
+                      + TEXTOS["envoltoria"].format(n=env.total) + " "
+                      + solo.alivio)]
+    ressalvas = [*solo.fora, *(decimais(t) for t in solo.analise.avisos)]
+    if ressalvas:
+        blocos.append(Lista(ressalvas))
+    return blocos
+
+
 _CAPITULOS = {"geometria": _geometria, "tensoes": _tensoes,
               "estabilidade": _estabilidade, "puncao": _puncao,
               "bielas": _bielas, "flexao": _flexao, "ancoragem": _ancoragem,
@@ -632,4 +722,6 @@ def _conclusao(sapata: Sapata, res: ResultadoSapata) -> list:
                    Lista([decimais(a) for a in res.alertas])]
     return [*blocos, Aviso("Limites deste memorial", ESCOPO),
             Paragrafo("A cota de apoio e as condições do solo devem ser "
-                      "confirmadas na abertura da cava.")]
+                      "confirmadas na abertura da cava."),
+            *([Subtitulo("Bibliografia"), Paragrafo(BIBLIOGRAFIA_BASTOS)]
+              if res.momento_bastos and res.momento_bastos.aplicado else [])]

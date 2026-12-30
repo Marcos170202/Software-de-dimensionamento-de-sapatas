@@ -26,6 +26,7 @@ from calc_core.sapata_isolada.geotecnia import (
     TipoSubstrato,
 )
 from calc_core.sapata_isolada.materiais import BITOLAS_COMERCIAIS, Aco, Concreto
+from calc_core.sapata_isolada.momentos_bastos import NOMES_METODO
 from calc_core.sapata_isolada.sapata import (
     ArmaduraImposta,
     GeometriaImposta,
@@ -48,6 +49,19 @@ MODELOS_REACAO = {"rigido": "Linear (placa rígida)",
                   "envoltoria": "Envoltória dos modelos"}
 MODELOS_ARMADURA = {"bielas": "Bielas e tirantes", "flexao": "Flexão",
                     "envoltoria": "Envoltória dos dois"}
+MODELOS_MOMENTO = NOMES_METODO
+_SO_FLEXIVEL = ("Só para sapata flexível, com a geometria imposta e "
+                "excentricidade em no máximo uma direção.")
+AJUDA_MOMENTO = {"bastos_retangulos": _SO_FLEXIVEL, "bastos_trapezios": _SO_FLEXIVEL}
+AJUDA_CEB70_COM_BIELAS = "Com bielas e tirantes, este momento é só comparação."
+"""REQ-UI-BASTOS-01: textos exatos do ruleset, os mesmos na versão web."""
+
+
+def ajuda_do_momento(metodo: str, armadura: str) -> str:
+    if metodo == "bastos_ceb70" and armadura == "bielas":
+        return AJUDA_CEB70_COM_BIELAS
+    return AJUDA_MOMENTO.get(metodo, "")
+
 
 # REQ-UI-CAMADA-05, Exigência 1: quando `_remover_camada` esvazia
 # `self._camadas` estando a proveniência válida, γ_solo troca de papel —
@@ -390,7 +404,7 @@ class PainelEntrada(ttk.Notebook):
                         nomes: dict[str, str], padrao: str) -> tk.StringVar:
         """Lista que mostra o nome por extenso; a variável guarda a chave."""
         chave = tk.StringVar(value=padrao)
-        visivel = self._combo(pai, row, rotulo, nomes.values(), nomes[padrao], 30)
+        visivel = self._combo(pai, row, rotulo, nomes.values(), nomes[padrao], 40)
         por_nome = {v: k for k, v in nomes.items()}
 
         def igualar(de: tk.StringVar, para: tk.StringVar, mapa: dict) -> None:
@@ -1082,8 +1096,22 @@ class PainelEntrada(ttk.Notebook):
             f, 0, "Reação do solo", MODELOS_REACAO, "rigido")
         self.v_modelo_armadura = self._combo_de_nomes(
             f, 1, "Armadura (sapata rígida)", MODELOS_ARMADURA, "bielas")
+        self.v_metodo_momento = self._combo_de_nomes(
+            f, 2, "Momento fletor", MODELOS_MOMENTO, "face_pilar")
+        # Ao lado da lista, com duas linhas reservadas: o texto muda sem empurrar nada.
+        ajuda = tk.Label(f, height=2, wraplength=360, justify="left", anchor="nw",
+                         bg=tema.FUNDO_PAINEL, fg=tema.TEXTO_FRACO,
+                         font=tema.FONTE_PEQUENA)
+        ajuda.grid(row=2, column=2, sticky="w", padx=(6, 6))
+
+        def explicar(*_args) -> None:
+            ajuda.configure(text=ajuda_do_momento(
+                self.v_metodo_momento.get(), self.v_modelo_armadura.get()))
+        self.ajuda_momento = ajuda
+        for var in (self.v_metodo_momento, self.v_modelo_armadura):
+            var.trace_add("write", explicar)
         molas = ttk.Frame(f, style="Painel.TFrame")
-        molas.grid(row=2, column=0, columnspan=2, sticky="w")
+        molas.grid(row=3, column=0, columnspan=2, sticky="w")
         self.v_kv, _ = self._medida(molas, 0, "Coeficiente das molas", "k_v",
                                     "kN/m³", opcional=True,
                                     dica="(vazio = σ_adm ÷ 1 cm)")
@@ -1313,6 +1341,7 @@ class PainelEntrada(ttk.Notebook):
     def preencher_opcoes(self, opcoes: OpcoesProjeto) -> None:
         self.v_modelo_reacao.set(opcoes.modelo_reacao)
         self.v_modelo_armadura.set(opcoes.modelo_armadura_rigida)
+        self.v_metodo_momento.set(opcoes.metodo_momento)
         self.v_kv.set("" if opcoes.kv is None else f"{opcoes.kv:.10g}")
         self.criterios.preencher("opcoes", opcoes)
 
@@ -1415,6 +1444,7 @@ class PainelEntrada(ttk.Notebook):
         kwargs: dict = {
             "modelo_reacao": self.v_modelo_reacao.get(),
             "modelo_armadura_rigida": self.v_modelo_armadura.get(),
+            "metodo_momento": self.v_metodo_momento.get(),
             "kv": _float_opt(self.v_kv.get()),
             **self.criterios.ler("opcoes"),
         }
