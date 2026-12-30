@@ -2274,3 +2274,20 @@ aprovação não muda o status PENDENTE_HUMANO dos itens em conferência.
 passam antes do texto do alívio. C3-2: "Calculando…" no título após 0,3 s. C3-3:
 testes novos; dos 15 mutantes citados, 14 são detectados. A sugestão ao a2 está
 aberta.
+
+## Adendo — GATE 2, ruleset v23 (caacce63), ciclo 1 (a6), 2026-12-30
+
+Núcleo do espalhamento (REQ-BLOCOS-10, 01 e 02): **APROVADO, 4,9** (E1 5,0; E2
+5,0; E3 5,0; E4 4,8; E5 4,7). 3.984 curvas contra um campo reescrito à parte,
+1.407 seções do tronco e 2.816 trechos sem divergência; 16 de 16 mutantes
+detectados. A aprovação não muda o status PENDENTE_HUMANO dos itens em
+conferência.
+
+Tela "Tensões no solo" (REQ-UI-BLOCOS-01 a 06): **REPROVADA, 4,3**, veto do E1.
+S1, MÉDIA: na web o título podia ficar preso em "Calculando…". S2 e S3, BAIXA:
+motivo e caixa da deformação. S4, BAIXA: andamento da animação depois de
+recalcular. S5, BAIXA: lacunas de teste.
+
+Barras em 3D: desenho conferido em 1.420 vistas e cerca de 263 mil cruzamentos,
+medidas e posição inalteradas, nota 4,6; **portão não vencido pelo E5 (3,5)**: 6
+de 19 mutantes detectados e `pintor.js` sem teste.

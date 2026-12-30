@@ -1,6 +1,6 @@
 """Solo em blocos: tensões, malha, afundamento e quadros da animação.
 
-Casos e tolerâncias de REQ-BLOCOS-01 a 09 do `ruleset.yaml` v19. Os valores de
+Casos e tolerâncias de REQ-BLOCOS-01 a 09 do `ruleset.yaml` v22 e de REQ-BLOCOS-10. Os valores de
 referência são do a2, por cargas pontuais somadas (0,001 kPa) e, no
 afundamento, por conta escrita à parte (0,001 mm).
 """
@@ -32,6 +32,7 @@ from calc_core.sapata_isolada.geotecnia import (
     Solo,
     TipoSubstrato,
     acrescimo_tensao_centro,
+    largura_equivalente,
 )
 from calc_core.sapata_isolada.materiais import Aco, Concreto
 from calc_core.sapata_isolada.recalques import AnaliseRecalque
@@ -404,9 +405,9 @@ def test_esforcos_iguais_sao_calculados_uma_vez(monkeypatch):
     assert len(chamadas) == chamadas_do_primeiro
     assert len(an.cargas) == 2 and c0.dsigma == c1.dsigma
     assert {m.combinacao for m in c1.maximos} == {"S1"}
-    assert c0.avisos == [("Na argila, o afundamento supõe esta carga agindo por "
+    assert c0.notas == [("Na argila, o afundamento supõe esta carga agindo por "
                           "muitos anos, o que não vale para o vento.")]
-    assert c1.avisos == []
+    assert c0.avisos == c1.avisos == c1.notas == []
     assert an.campo(0) is c0
 
 
@@ -422,20 +423,19 @@ def test_avisos_da_combinacao():
         "A pressão média não passa do alívio da escavação (27.0 kPa)."]
 
 
-MEYERHOF = (" A verificação de tensão na base usa a área efetiva de Meyerhof e "
+MEYERHOF = ("A verificação de tensão na base usa a área efetiva de Meyerhof e "
             "mostra outro valor.")
 
 
-def test_aviso_de_meyerhof():
+def test_nota_de_meyerhof():
     so_97 = ("Só 97.3 % da base encosta no solo. A pressão foi refeita sem tração; "
              "o pico é de 596.4 kPa.")
     an = analise([(*C4[2:], RARA), (*C4[2:], QP)], 2.2, 2.0)
-    assert an.campo(0).avisos == [so_97 + MEYERHOF]
-    assert an.campo(1).avisos == [so_97]
+    assert an.campo(0).avisos == an.campo(1).avisos == [so_97]
+    assert (an.campo(0).notas, an.campo(1).notas) == ([MEYERHOF], [])
     # abaixo de 6e/L = 0,02 o núcleo trata como flexão numa direção só
     an = analise([(1000, 6.6, 750, RARA), (1000, 6.7, 750, RARA)])
-    assert [a.endswith(MEYERHOF) for i in (0, 1) for a in an.campo(i).avisos
-            ] == [False, True]
+    assert [an.campo(i).notas for i in (0, 1)] == [[], [MEYERHOF]]
 
 
 def test_fracao_menor_que_um_nunca_sai_como_100():
@@ -867,6 +867,7 @@ def test_deformacao_grande_na_argila_nao_fala_do_afundamento():
     an = analise([(*C2[2:], RARA)], perfil=perfil_s(Cc=5.0))
     (aviso,) = an.campo(0).avisos
     assert aviso.startswith("Deformação não desenhada")
+    assert an.campo(0).notas == []
 
 
 def test_perfil_com_camadas_demais():
@@ -890,6 +891,12 @@ def test_sem_malha():
     for perfil in (PerfilGeotecnico([Camada("A", 1.5, Es=1e4)]), PerfilGeotecnico([])):
         an = analise([C2[2:]], perfil=perfil)
         assert an.malha is None
+        assert (an.trechos, an.profundidade_do_tronco) == ([], 0.0)
+        for consulta, *args in ((an.motivo_sem_espalhamento,), (an.isobaras,),
+                                (an.q_liquida_media,), (an.espalhamento, 0.0),
+                                (an.contorno_do_tronco, "y", 0.0, 0.0)):
+            with pytest.raises(ValueError, match="termina acima"):
+                consulta(0, *args)
         assert (an.avisos, an.avisos_deformacao) == ([], [])
         assert an.motivo_sem_malha == "O perfil do solo termina acima da base da sapata."
         with pytest.raises(ValueError, match="termina acima"):
@@ -989,6 +996,374 @@ def test_fator_nao_vira_bloco_do_avesso(c2c3):
 
 
 # --------------------------------------------------------------------------- #
+#  Espalhamento da carga (REQ-BLOCOS-10)
+# --------------------------------------------------------------------------- #
+def solo_uniforme(alivio):
+    """Uma camada funda, com o alívio pedido na base [kPa]."""
+    perfil = PerfilGeotecnico([Camada("Areia", 60.0, gamma_nat=17, Es=1e4)])
+    return {"perfil": perfil, "hf": alivio / 17}
+
+
+def bulbo(caso, alivio, vezes_b=4, **op):
+    a, b = caso[:2]
+    return analise([caso[2:]], a, b, **solo_uniforme(alivio),
+                   profundidade=vezes_b * min(a, b), **op)
+
+
+@pytest.mark.parametrize("z, a_eq, b_eq, ds", [
+    (0, 3.0, 2.0, 224.5), (1, 4.0, 3.0, 112.25), (1.5, 4.5, 3.5, 85.5238),
+    (2, 5.0, 4.0, 67.35), (4, 7.0, 6.0, 32.0714)])
+def test_tronco(c2c3, z, a_eq, b_eq, ds):
+    e = c2c3.espalhamento(0, z)
+    assert (e.z, e.a_eq, e.b_eq) == pytest.approx((z, a_eq, b_eq), rel=1e-9)
+    assert e.dsigma_area == pytest.approx(ds, abs=1e-4)
+    assert e.carga == pytest.approx(1500 - 25.5 * 6, rel=1e-9)
+    assert (e.a_eq, e.b_eq) == pytest.approx(
+        largura_equivalente(224.5, 3, 2, e.dsigma_area), rel=1e-9)
+
+
+def test_tronco_sem_perfil_usa_o_mesmo_alivio():
+    e = analise([(1500, 0, 0)]).espalhamento(0, 0.0)
+    assert e == sb.Espalhamento(0.0, 3.0, 2.0, 250 - 27, (250 - 27) * 6)
+
+
+SEM_CARGA = "Sem carga líquida na base: não há espalhamento a mostrar."
+DESCOLADA = ("A base encosta só em parte: o tronco 2V:1H não se aplica. O bulbo "
+             "continua válido.")
+
+
+def test_quando_nao_ha_tronco():
+    an = analise([(0, 0, 0), (120, 0, 0), (120, 0, 100), C3[2:], C2[2:]],
+                 perfil=perfil_s())
+    motivos = [an.motivo_sem_espalhamento(i) for i in range(5)]
+    # sem carga líquida vem antes da base descolada
+    assert motivos == [an.campo(0).motivo, SEM_CARGA, SEM_CARGA, DESCOLADA, ""]
+    for i in range(4):
+        assert an.espalhamento(i, 1.0) is None
+        assert an.contorno_do_tronco(i, "y", 0.0, 1.0) == ()
+    assert [bool(an.isobaras(i)) for i in range(5)] == [False] * 3 + [True] * 2
+    c4 = analise([C4[2:]], 2.2, 2.0, perfil_s())
+    assert c4.motivo_sem_espalhamento(0) == DESCOLADA
+
+
+def test_q_liquida_media():
+    an = analise([(0, 0, 0), (120, 0, 0), C3[2:], C2[2:]], perfil=perfil_s())
+    assert [an.q_liquida_media(i) for i in (0, 1)] == [None, None]
+    # com a base descolada não há tronco, mas há q_m, a referência do bulbo
+    assert an.espalhamento(2, 0.0) is None
+    assert an.q_liquida_media(2) == pytest.approx(1000 / 6 - 25.5, rel=1e-12)
+    assert an.isobaras(2)[0].tensao == 0.8 * an.q_liquida_media(2)
+    assert an.q_liquida_media(3) == an.espalhamento(3, 0.0).dsigma_area == 224.5
+
+
+def test_carga_liquida_de_ate_0_05_kpa_conta_como_nenhuma():
+    for excesso, motivo in ((0.0499, SEM_CARGA), (0.0501, "")):
+        an = analise([((27 + excesso) * 6, 0, 0)])
+        assert an.motivo_sem_espalhamento(0) == motivo
+
+
+def test_contorno_do_tronco(c2c3):
+    assert c2c3.contorno_do_tronco(0, "y", 1.5, 4) == (
+        (-2.0, 1.0), (-3.5, 4), (3.5, 4), (2.0, 1.0))
+    assert c2c3.contorno_do_tronco(0, "y", -1.5, 4) == (
+        c2c3.contorno_do_tronco(0, "y", 1.5, 4))
+    # pelo centro, começa na borda da base; no eixo "x", o lado é b
+    assert c2c3.contorno_do_tronco(0, "y", 0.0, 2) == (
+        (-1.5, 0.0), (-2.5, 2), (2.5, 2), (1.5, 0.0))
+    assert c2c3.contorno_do_tronco(0, "x", 0.0, 2) == (
+        (-1.0, 0.0), (-2.0, 2), (2.0, 2), (1.0, 0.0))
+    assert c2c3.contorno_do_tronco(0, "x", 2.0, 2)[0] == (-1.5, 1.0)
+    # o tronco ainda não chegou ao plano
+    assert c2c3.contorno_do_tronco(0, "y", 1.5, 1.0) == ()
+    assert c2c3.contorno_do_tronco(0, "y", 0.0, 0.0) == ()
+
+
+def test_dominio_do_espalhamento(c2c3):
+    for i in (-1, 2):
+        for consulta, *args in ((c2c3.motivo_sem_espalhamento,), (c2c3.isobaras,),
+                                (c2c3.q_liquida_media,), (c2c3.espalhamento, 1),
+                                (c2c3.contorno_do_tronco, "y", 0, 1)):
+            with pytest.raises(IndexError):
+                consulta(i, *args)
+    # a recusa não depende de haver tronco: a combinação 1 tem a base descolada
+    for i in (0, 1):
+        for z in (-0.01, 4.01, math.nan):
+            with pytest.raises(ValueError, match="a partir da base"):
+                c2c3.espalhamento(i, z)
+            with pytest.raises(ValueError, match="a partir da base"):
+                c2c3.contorno_do_tronco(i, "y", 0, z)
+        for eixo, plano in (("z", 0), ("X", 0), ("x", 4.6), ("y", -4.1),
+                            ("y", math.nan)):
+            with pytest.raises(ValueError):
+                c2c3.contorno_do_tronco(i, eixo, plano, 1)
+            with pytest.raises(ValueError):
+                c2c3.isobaras(i, eixo, plano)
+        for nivel in (0, -0.1, 1.01, math.nan):
+            with pytest.raises(ValueError, match="até 1"):
+                c2c3.isobaras(i, niveis=(0.5, nivel))
+    assert c2c3.espalhamento(0, 4.0 + 1e-10) is not None
+
+
+def test_profundidade_do_tronco():
+    assert bulbo(C2, 25.5).profundidade_do_tronco == 4.0
+    raso = PerfilGeotecnico([Camada("A", 4.5, Es=1e4)])
+    assert analise([C2[2:]], perfil=raso).profundidade_do_tronco == 3.0
+
+
+BULBOS = [
+    (U, 0, "y", (0.799, 1.457, 2.806, 4.175)), (U, 0, "x", (0.799, 1.457, 2.806, 4.175)),
+    (C2, 25.5, "y", (1.085, 1.801, 3.431, 5.107)),
+    (C2, 25.5, "x", (0.963, 1.751, 3.412, 5.095)),
+    (C3, 25.5, "y", (1.521, 2.121, 3.630, 5.249)),
+    (C3, 25.5, "x", (0.668, 1.645, 3.366, 5.065)),
+    (C4, 25.5, "y", (1.040, 1.619, 2.983, 4.403)),
+]
+
+
+@pytest.mark.parametrize("caso, alivio, eixo, fundos", BULBOS)
+def test_fundo_das_isobaras(caso, alivio, eixo, fundos):
+    a, b, N = caso[:3]
+    curvas = bulbo(caso, alivio).isobaras(0, eixo)
+    assert [c.nivel for c in curvas] == [0.8, 0.5, 0.2, 0.1]
+    assert [c.tensao for c in curvas] == pytest.approx(
+        [n * (N / (a * b) - alivio) for n in (0.8, 0.5, 0.2, 0.1)])
+    assert [c.fundo[1] for c in curvas] == pytest.approx(fundos, abs=0.02 * min(a, b))
+    assert not any(c.aberta for c in curvas)
+    for c in curvas:
+        assert c.fundo in [p for curva in c.curvas for p in curva]
+        assert c.fundo[1] == max(z for curva in c.curvas for _, z in curva)
+
+
+def desvio_da_curva(tensao_em, tensao, h, z, B):
+    """Distância à curva exata ao longo do gradiente, em B; inf acima de 0,04."""
+    k = 1e-5 * B
+    gh = tensao_em(h + k, z) - tensao_em(h - k, z)
+    gz = tensao_em(h, z + k) - tensao_em(h, z - k)
+    sentido = math.copysign(1 / math.hypot(gh, gz), tensao - tensao_em(h, z))
+
+    def falta(s):
+        d = s * B * sentido
+        return (tensao - tensao_em(h + d * gh, z + d * gz)) * sentido
+    perto, longe = 0.0, 0.04
+    if falta(perto) * falta(longe) > 0:
+        return math.inf
+    for _ in range(30):
+        meio = (perto + longe) / 2
+        if falta(meio) * falta(perto) > 0:
+            perto = meio
+        else:
+            longe = meio
+    return longe
+
+
+def precisao_das_isobaras(an, eixo, plano):
+    """
+    Maior |Δσz − tensão|/q_m nos vértices e no meio dos segmentos, e o maior
+    desvio [B] entre os pontos em que esse erro passa de 2 %.
+    """
+    p, q_m = an.campo(0).pressao, an.q_liquida_media(0)
+    B = min(p.a, p.b)
+
+    def tensao_em(h, z):
+        x, y = (h, plano) if eixo == "y" else (plano, h)
+        return sb.acrescimo_tensao_ponto(p, x, y, z)
+    erro = desvio = 0.0
+    for iso in an.isobaras(0, eixo, plano):
+        for curva in iso.curvas:
+            meios = [((h0 + h1) / 2, (z0 + z1) / 2)
+                     for (h0, z0), (h1, z1) in pairwise(curva)]
+            for h, z in (*curva, *meios):
+                if z >= 0.05 * B:
+                    e = abs(tensao_em(h, z) - iso.tensao) / q_m
+                    erro = max(erro, e)
+                    if e > 0.02:
+                        desvio = max(desvio, desvio_da_curva(
+                            tensao_em, iso.tensao, h, z, B))
+    return erro, desvio
+
+
+def isobaras_no_aceite(fracao, erro, desvio):
+    """REQ-BLOCOS-10 (v23): o desvio só vale com menos de 75 % de contato."""
+    return erro <= 0.02 or (fracao < 0.75 and desvio <= 0.03)
+
+
+@pytest.mark.parametrize("caso", [C2, C3, C4, (1.0, 4.0, 600, 300, 60)])
+def test_tensao_ao_longo_das_isobaras(caso):
+    a, b = caso[:2]
+    for vezes_b in (2, 4):
+        an = bulbo(caso, 25.5, vezes_b)
+        fracao = an.campo(0).pressao.fracao_comprimida
+        for eixo, lado in (("y", b), ("x", a)):
+            for plano in (0.0, 0.3 * lado, -lado / 2, 0.7 * lado):
+                assert isobaras_no_aceite(
+                    fracao, *precisao_das_isobaras(an, eixo, plano))
+
+
+@pytest.mark.parametrize("a, b_a, alivio, p_media, ex_a, ey_b, plano, contato, erro", [
+    (1.016, 3.770, 2.234, 605.985, 0.083, 0.318, -0.313, (0.50, 0.75), 0.035),
+    (1.201, 3.931, 30.765, 177.854, 0.213, -0.451, 0.497, (0.0, 0.50), 0.157),
+])
+def test_isobaras_com_a_base_muito_descolada(a, b_a, alivio, p_media, ex_a, ey_b,
+                                             plano, contato, erro):
+    """O pior caso achado em cada faixa: passa pelo desvio, não pela tensão."""
+    b = b_a * a
+    N = p_media * a * b
+    an = bulbo((a, b, N, ey_b * b * N, ex_a * a * N), alivio)
+    fracao = an.campo(0).pressao.fracao_comprimida
+    assert contato[0] < fracao < contato[1]
+    medido, desvio = precisao_das_isobaras(an, "x", plano * a / 2)
+    assert medido == pytest.approx(erro, abs=0.003)
+    assert isobaras_no_aceite(fracao, medido, desvio)
+    # com 75 % de contato ou mais, o mesmo erro seria recusado
+    assert not isobaras_no_aceite(0.75, medido, desvio)
+
+
+def test_isobara_que_sai_da_malha_fica_aberta():
+    curvas = bulbo(C2, 25.5, 2).isobaras(0)
+    assert [c.aberta for c in curvas] == [False, False, False, True]
+    assert curvas[-1].fundo[1] == 4.0
+    # sapata estreita e comprida, corte ao longo de b: sai pela lateral
+    largo = analise([(100 * 6 * 1, 0, 0)], 6.0, 1.0, profundidade=4.0, hf=0.0,
+                    gamma=0.0)
+    (iso,) = largo.isobaras(0, "x", 0.0, niveis=(0.02,))
+    assert iso.aberta
+    assert max(abs(h) for c in iso.curvas for h, _ in c) == largo.malha.ys[-1]
+
+
+def test_isobaras_comecam_logo_abaixo_da_base():
+    # 0,001·B, e não z = 0, onde a tensão salta na borda
+    for iso in bulbo(C2, 25.5).isobaras(0):
+        assert min(z for c in iso.curvas for _, z in c) == pytest.approx(0.002)
+
+
+def test_niveis_sem_curva_ficam_de_fora():
+    an = bulbo(C2, 25.5)
+    # a 1 m da borda, o plano só alcança o nível mais baixo
+    p = an.campo(0).pressao
+    maior = max(sb.acrescimo_tensao_ponto(p, x / 10, 2.0, z / 10)
+                for x in range(-20, 21) for z in range(1, 60))
+    assert 0.1 < maior / 224.5 < 0.2
+    assert [c.nivel for c in an.isobaras(0, "y", 2.0)] == [0.1]
+    # nível · q_m de até 0,05 kPa
+    pouco = analise([((27 + 0.3) * 6, 0, 0)])
+    assert [c.nivel for c in pouco.isobaras(0)] == [0.8, 0.5, 0.2]
+    assert an.isobaras(0, niveis=()) == []
+
+
+def test_isobaras_simetricas_com_carga_centrada():
+    an = bulbo((3.0, 2.0, 1500, 0, 0), 25.5)
+    for eixo in "xy":
+        for iso in an.isobaras(0, eixo):
+            (curva,) = iso.curvas
+            pontos = sorted((round(h, 9) + 0.0, round(z, 9)) for h, z in curva)
+            assert pontos == sorted((-h + 0.0, z) for h, z in pontos)
+            assert iso.fundo[0] == 0.0
+
+
+def test_trocar_os_eixos_troca_os_planos():
+    a, b, N, Mx, My = C4
+    an, trocada = bulbo(C4, 25.5), bulbo((b, a, N, My, Mx), 25.5)
+    for eixo, outro in ("xy", "yx"):
+        for u, v in zip(an.isobaras(0, eixo, 0.4), trocada.isobaras(0, outro, 0.4)):
+            assert (u.nivel, u.aberta) == (v.nivel, v.aberta)
+            assert u.fundo == pytest.approx(v.fundo, abs=1e-6)
+            assert [len(c) for c in u.curvas] == [len(c) for c in v.curvas]
+
+
+def test_niveis_maiores_ficam_por_dentro():
+    for caso in (C2, C3, C4):
+        fundos = [c.fundo[1] for c in bulbo(caso, 25.5).isobaras(0)]
+        assert fundos == sorted(set(fundos))
+
+
+def test_espalhamento_nao_muda_o_campo_e_guarda_as_isobaras(monkeypatch):
+    an = analise([C2[2:], C3[2:]], perfil=perfil_s())
+    antes = copy.deepcopy([an.campo(i) for i in range(2)])
+    primeira = an.isobaras(0, "x", 0.5)
+    chamadas = []
+    original = sb._acrescimos
+    monkeypatch.setattr(sb, "_acrescimos",
+                        lambda *a: chamadas.append(1) or original(*a))
+    primeira.clear()                       # a lista devolvida é de quem pediu
+    assert an.isobaras(0, "x", 0.5) and not chamadas
+    an.isobaras(1, "x", 0.5)
+    an.isobaras(0, "y", 0.5)
+    an.isobaras(0, "x", 0.6)
+    an.isobaras(0, "x", 0.5, (0.5,))
+    assert len(chamadas) == 4
+    an.espalhamento(0, 1.0)
+    assert [an.campo(i) for i in range(2)] == antes
+
+
+def test_abrir_a_analise_nao_calcula_isobaras():
+    an = analise([C2[2:], C3[2:]], perfil=perfil_s())
+    an.campo(0)
+    list(an.envoltoria())
+    assert an._isobaras == {}
+
+
+def test_trechos():
+    an = analise([C2[2:]], perfil=perfil_s())
+    assert an.trechos == [
+        ("Areia média", 0.0, 1.0, True), ("Argila mole", 1.0, 3.0, True),
+        ("Areia compacta", 3.0, 4.0, False)]
+    # base no meio da areia: a primeira camada também sai cortada
+    an = analise([C2[2:]], perfil=perfil_s(), hf=2.0)
+    assert [(t.camada, t.inteira) for t in an.trechos] == [
+        ("Areia média", False), ("Argila mole", True), ("Areia compacta", False)]
+    # até o fim da sondagem a última camada é inteira
+    an = analise([C2[2:]], perfil=perfil_s(), profundidade=8.0)
+    assert an.trechos[-1] == ("Areia compacta", 3.0, 7.0, True)
+    assert analise([C2[2:]]).trechos == [("Solo sem perfil", 0.0, 4.0, False)]
+
+
+def test_trechos_de_camadas_com_o_mesmo_nome_nao_se_juntam():
+    perfil = PerfilGeotecnico([Camada("Areia", 2.5, Es=1e4), Camada("Areia", 9, Es=2e4)])
+    assert [t[:3] for t in analise([C2[2:]], perfil=perfil).trechos] == [
+        ("Areia", 0.0, 1.0), ("Areia", 1.0, 4.0)]
+
+
+def test_descoladas(c2c3):
+    passos = list(c2c3.envoltoria())
+    assert passos[0].descoladas == []
+    ((nome, fracao),) = passos[1].descoladas
+    assert (nome, fracao) == ("S1", pytest.approx(0.75))
+
+
+def test_descoladas_pelo_indice_e_so_quando_governam():
+    an = analise([C2[2:], C3[2:], (40, 20, 0), (900, 0, 700)], perfil=perfil_s())
+    for c in range(4):
+        an.cargas[c] = an.cargas[c]._replace(nome="mesma")
+    # a 2 não tem acréscimo e a 3, também descolada, perde da 1
+    ((nome, fracao),) = list(an.envoltoria())[-1].descoladas
+    assert (nome, fracao) == ("mesma", an.campo(1).pressao.fracao_comprimida)
+    # sozinha e sem acréscimo em camada nenhuma, não governa
+    (unico,) = analise([(40, 20, 0)], perfil=perfil_s()).envoltoria()
+    assert unico.maximos[0].dsigma is None and unico.descoladas == []
+
+
+def test_descoladas_na_ordem_das_cargas():
+    # a segunda ganha na base e a primeira, mais funda
+    casos = [(2000, 0, 1200), (900, 0, 1000)]
+    an = analise(casos, perfil=perfil_s())
+    final = list(an.envoltoria())[-1]
+    assert [m.combinacao for m in final.maximos] == ["S1", "S0", "S0"]
+    assert [n for n, _ in final.descoladas] == ["S0", "S1"]
+
+
+def test_tempo_das_isobaras():
+    """REQ-BLOCOS-10: até 60 ms por plano. Tempo de processador: a máquina ocupada
+    com outras suítes não conta."""
+    an = bulbo(C3, 25.5)
+    melhor = math.inf
+    for k in range(5):
+        inicio = time.process_time()
+        an.isobaras(0, "x", 0.01 * k)
+        melhor = min(melhor, time.process_time() - inicio)
+    assert melhor < 0.060
+
+
+# --------------------------------------------------------------------------- #
 #  Fronteira, determinismo e tempo
 # --------------------------------------------------------------------------- #
 def test_resultado_da_sapata_nao_muda():
@@ -1016,7 +1391,7 @@ def test_determinismo():
 def test_sem_veredito():
     proibidos = ("ok", "aprovad", "limite", "razao", "reprov", "sigma_adm", "seguranc")
     classes = (sb.CargaServico, sb.PressaoLiquida, sb.MalhaBlocos, sb.MaximoCamada,
-               sb.Quadro)
+               sb.Quadro, sb.Espalhamento, sb.Isobara, sb.Trecho)
     campos = [f for c in classes for f in c._fields] + [
         f.name for c in (sb.CampoCombinacao, sb.EnvoltoriaBlocos)
         for f in dataclasses.fields(c)] + list(vars(analise([C2[2:]])))
@@ -1034,7 +1409,8 @@ def test_so_biblioteca_padrao_e_modulos_autorizados():
         elif isinstance(n, ast.ImportFrom):
             (internos if n.level else externos).add(n.module.split(".")[0])
     assert externos <= set(sys.stdlib_module_names)
-    assert internos == {"acoes", "geotecnia", "momentos_bastos", "recalques"}
+    assert internos == {"acoes", "geotecnia", "momentos", "momentos_bastos",
+                        "pintura", "recalques"}
 
 
 def test_docstrings_citam_a_pratica_e_nunca_regra():
@@ -1042,11 +1418,16 @@ def test_docstrings_citam_a_pratica_e_nunca_regra():
     publicas = [f for n, f in vars(sb).items() if inspect.isfunction(f)
                 and f.__module__ == sb.__name__ and not n.startswith("_")]
     publicas += [sb.AnaliseBlocos, sb.AnaliseBlocos.campo, sb.AnaliseBlocos.envoltoria,
-                 sb.AnaliseBlocos.bloco]
-    assert len(publicas) == 10
+                 sb.AnaliseBlocos.bloco, sb.AnaliseBlocos.motivo_sem_espalhamento,
+                 sb.AnaliseBlocos.espalhamento, sb.AnaliseBlocos.contorno_do_tronco,
+                 sb.AnaliseBlocos.isobaras, sb.AnaliseBlocos.q_liquida_media]
+    assert len(publicas) == 15
     for f, req in ((sb.montar_malha, "03-malha"),
                    (sb.quadro, "06-quadros-da-animacao"),
-                   (sb.fator_de_desenho, "06-quadros-da-animacao")):
+                   (sb.fator_de_desenho, "06-quadros-da-animacao"),
+                   (sb.AnaliseBlocos.espalhamento, "10-espalhamento-da-carga"),
+                   (sb.AnaliseBlocos.q_liquida_media, "10-espalhamento-da-carga"),
+                   (sb.AnaliseBlocos.isobaras, "10-espalhamento-da-carga")):
         assert f"[req: REQ-BLOCOS-{req}]" in f.__doc__
     assert not [f.__name__ for f in publicas if "[pratica: PC-" not in (f.__doc__ or "")]
 
@@ -1056,7 +1437,7 @@ def test_tempo_por_combinacao():
     melhor = math.inf
     for _ in range(3):
         an = analise([C3[2:]], perfil=perfil_s())
-        inicio = time.perf_counter()
+        inicio = time.process_time()
         an.campo(0)
-        melhor = min(melhor, time.perf_counter() - inicio)
+        melhor = min(melhor, time.process_time() - inicio)
     assert melhor < 0.25

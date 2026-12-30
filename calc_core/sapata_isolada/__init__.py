@@ -99,6 +99,15 @@ from .sapata import (
                     ResultadoSapata,
                     Sapata,
 )
+from .solo_blocos import (
+                    NIVEIS_ISOBARAS,
+                    AnaliseBlocos,
+                    CampoCombinacao,
+                    EnvoltoriaBlocos,
+                    Espalhamento,
+                    Isobara,
+                    Trecho,
+)
 from .solo_mef import MalhaSolo, analisar_solo, conferir_com_boussinesq
 
 __all__ = [
@@ -129,6 +138,8 @@ __all__ = [
     "ResultadoMomentoBastos", "Camera", "ControleOrbital",
     "ResultadoBielas", "bielas_sapata", "tirante_classico",
     "ResultadoGrelha", "resolver_grelha",
+    "AnaliseBlocos", "CampoCombinacao", "EnvoltoriaBlocos", "Espalhamento",
+    "Isobara", "Trecho", "NIVEIS_ISOBARAS",
     "MalhaSolo", "analisar_solo", "conferir_com_boussinesq",
 ]
 __version__ = "1.0.0"

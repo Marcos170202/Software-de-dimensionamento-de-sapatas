@@ -10,9 +10,37 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 21
+versao: 23
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v21 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v23 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 23 (2026-12-30) — acertos da v22 depois da implementação: tolerância
+#             das isóbaras, q_liquida_media, decisões do a4 e da tela. Só os
+#             registros da v22 mudam; nenhuma fórmula nova e nenhum número muda.
+#
+# CORREÇÃO: a v22 dizia que o pior erro das isóbaras, com base descolada, era de
+# 1,5 % de q_m. Vinha de 249 casos e não vale em geral: a busca dirigida chegou a
+# 15,7 %.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no mesmo alcance da v22.
+# =============================================================================
+
+# =============================================================================
+# VERSÃO 22 (2026-12-30) — tensões no solo: ESPALHAMENTO DA CARGA (tronco 2V:1H
+#             e bulbo de Boussinesq por combinação), cotas, uma página só com o
+#             perfil, menos texto à vista e aviso de base descolada na
+#             envoltória. Nenhuma fórmula nova e nenhum número existente muda.
+#
+# PEDIDO DO USUÁRIO: deixar na animação só o que é efetivo; cotas no solo em
+# blocos; mudar o título ou agrupar com o modelo do solo; mostrar o espalhamento
+# da carga e como funciona.
+#
+# O QUE CONTINUA PROIBIDO: veredito por camada (REQ-PROP-03).
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 reabrem só para o que muda em
+# solo_blocos.py, na página do solo e na tabela por camada do memorial.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 21 (2026-12-30) — SÓ REDAÇÃO do solo em blocos: quais combinações
@@ -4607,6 +4635,16 @@ praticas_consagradas:
       (2) Comparação lado a lado com Boussinesq — inclusive, e de preferência,
       mostrando a divergência acima, que é informação útil ao projetista.
       Em ambos os casos, com rótulo visível de método não normativo.
+    aplicacao_no_solo_em_blocos: >-
+      v22. O tronco pode ser desenhado sobre os blocos coloridos por Boussinesq.
+      É o uso (2), comparação, e não um terceiro uso. Condições: carga líquida
+      média positiva; base toda comprimida; até 2B ou o fundo da malha, o que
+      vier antes; e o texto que diz que são dois métodos à vista. Com carga
+      excêntrica vale como média na área. Ver REQ-BLOCOS-10 e REQ-UI-BLOCOS-05.
+      CORREÇÃO: o cruzamento em 1,89·B só vale para sapata quadrada. Medido no
+      eixo, com pressão uniforme: a/b = 1,5 em 2,32·B; 2 em 2,69·B; 3 em 3,31·B;
+      5 em 4,26·B. Até 2B o 2V:1H passa de Boussinesq em no máximo 3 % (sapata
+      quadrada), e fica até 37 % abaixo dele perto da base.
     nao_autorizado: >-
       (a) ALIMENTAR RECALQUE. O ramo `usar_boussinesq=False` de
       `recalques.py:263-266` está PROIBIDO de ser exposto na UI, ligado por
@@ -5991,7 +6029,8 @@ praticas_consagradas:
       momentos conferem com erro menor que 2e-6. Valores em REQ-BLOCOS-07.
     uso_autorizado: >-
       Visualização do solo em blocos, com valores informativos, na tela e na
-      tabela opcional do memorial, para combinações de SERVIÇO.
+      tabela opcional do memorial, para combinações de SERVIÇO. v22: também as
+      curvas de mesmo Δσz num plano vertical (bulbo), REQ-BLOCOS-10.
     nao_autorizado: >-
       (a) Veredito por camada, razão com σ_adm ou cor de reprovação
       (REQ-PROP-03 e PC-BOUSSINESQ-NEWMARK-canto-retangulo > nao_autorizado).
@@ -7346,14 +7385,15 @@ requisitos_para_a4:
   # só com a biblioteca padrão (roda também no navegador).
   # ---------------------------------------------------------------------------
   - id: REQ-BLOCOS-01-modulo-e-fronteira
-    versao_do_texto: 21
+    versao_do_texto: 22
     prioridade: ALTA
     texto: >-
       Criar calc_core/sapata_isolada/solo_blocos.py. Não alterar sapata.py,
       recalques.py, geotecnia.py, momentos_bastos.py nem ResultadoSapata: nenhum
       número existente muda. O módulo pode importar acoes, geotecnia,
       momentos_bastos (plano_sem_tracao, _recortar e _retangulo) e
-      recalques.recalque_adensamento. Se a base está toda comprimida
+      recalques.recalque_adensamento; v22: também momentos.curvas_nivel e
+      pintura.encadear_segmentos. Se a base está toda comprimida
       (fracao_comprimida == 1.0), usar o retângulo sem recorte. É PROIBIDO
       importar solo_mef e reescrever o plano de pressões. Docstrings com
       [pratica: ...], nunca [rule: ].
@@ -7385,6 +7425,7 @@ requisitos_para_a4:
           plano_sapata: tuple | None       # (c0, cx, cy), só desenho
           maximos: list[MaximoCamada]
           avisos: list[str]
+          notas: list[str]                 # v22: explicações, REQ-BLOCOS-02
           deformacao_max: float = 0.0      # maior ε das fatias; não vai à tela
       @dataclass
       class EnvoltoriaBlocos:
@@ -7392,6 +7433,7 @@ requisitos_para_a4:
           maximos: list[MaximoCamada]
           calculadas: int; total: int
           excluidas: list[tuple[str, str]]             # (nome, motivo)
+          descoladas: list[tuple[str, float]]          # v22, REQ-BLOCOS-10
       class Quadro(NamedTuple):
           dsigma: list[float]; afundamento: list[float] | None
           plano_sapata: tuple | None; resultado: bool
@@ -7410,6 +7452,8 @@ requisitos_para_a4:
           campo(indice) -> CampoCombinacao             # calcula uma vez e guarda
           envoltoria() -> Iterator[EnvoltoriaBlocos]   # um passo por combinação
           bloco(campo_ou_quadro, i, j, k) -> dict      # leitura de um bloco
+          # v22: trechos, profundidade_do_tronco, espalhamento, isobaras,
+          # motivo_sem_espalhamento e contorno_do_tronco, em REQ-BLOCOS-10
       Ordem das listas: bloco = (k·ny + j)·nx + i ;
       vértice = (k·(ny + 1) + j)·(nx + 1) + i.
       bloco() devolve: x0, x1, y0, y1, z0, z1, camada, dsigma, sigma_v0,
@@ -7440,7 +7484,7 @@ requisitos_para_a4:
           termina acima da base da sapata."
         - v20. montar_malha com divisoes < 2 levanta ValueError.
   - id: REQ-BLOCOS-02-combinacoes-e-carga-na-base
-    versao_do_texto: 19
+    versao_do_texto: 22
     prioridade: ALTA
     texto: >-
       Aceitar só ELS_RARA e ELS_QP; ELU levanta ValueError. Na base:
@@ -7470,6 +7514,9 @@ requisitos_para_a4:
       ELS_RARA com camada de Cc e e0 dentro de z_f:
         "Na argila, o afundamento supõe esta carga agindo por muitos anos, o que
         não vale para o vento."
+      v22. Dois destes textos explicam e não qualificam o Δσz: a frase de
+      Meyerhof e a da argila. Passam, com as mesmas palavras, de `avisos` para
+      `notas` da combinação. Os outros continuam em `avisos`.
   - id: REQ-BLOCOS-03-malha
     versao_do_texto: 20
     prioridade: ALTA
@@ -7710,6 +7757,159 @@ requisitos_para_a4:
       Nenhum campo `ok`, `aprovado`, `limite`, `razao` ou parecido no módulo, e
       nenhum texto dele em `alertas` ou `reprovacoes` de ResultadoSapata. Não
       receber σ_adm. É a mesma fronteira de REQ-PROP-03.
+  - id: REQ-BLOCOS-10-espalhamento-da-carga
+    versao_do_texto: 23
+    prioridade: ALTA
+    texto: >-
+      Tronco 2V:1H e bulbo de Boussinesq da combinação i, os trechos de camada
+      para as cotas e as combinações descoladas que governam a envoltória. Só
+      informação: nada disto entra em verificação, recalque ou memorial, salvo
+      `descoladas`. Nenhum número existente muda.
+    assinaturas: |
+      class Espalhamento(NamedTuple):
+          z: float                         # [m] abaixo da base
+          a_eq: float; b_eq: float         # [m]
+          dsigma_area: float               # [kPa] média em a_eq x b_eq
+          carga: float                     # [kN] líquida, a mesma em todo z
+      class Isobara(NamedTuple):
+          nivel: float                     # 0,80; 0,50; 0,20; 0,10
+          tensao: float                    # [kPa] = nivel · pressão líquida média
+          curvas: tuple                    # polilinhas de (h, z) [m]
+          fundo: tuple[float, float]       # (h, z) do ponto mais fundo
+          aberta: bool                     # toca a lateral ou o fundo da malha
+      class Trecho(NamedTuple):
+          camada: str; z0: float; z1: float   # [m] abaixo da base
+          inteira: bool                    # False: a base ou o fundo da malha corta
+      NIVEIS_ISOBARAS = (0.80, 0.50, 0.20, 0.10)
+
+      Em AnaliseBlocos:
+          trechos: list[Trecho]            # vazia sem malha
+          profundidade_do_tronco: float    # mín(2B ; zs[-1]); 0 sem malha
+          motivo_sem_espalhamento(i) -> str
+          q_liquida_media(i) -> float | None   # v23: q_m, para a legenda do bulbo
+          espalhamento(i, z) -> Espalhamento | None
+          contorno_do_tronco(i, eixo, plano, z) -> tuple     # pontos (h, z)
+          isobaras(i, eixo="y", plano=0.0,
+                   niveis=NIVEIS_ISOBARAS) -> list[Isobara]
+      `eixo` é a NORMAL do plano, "x" (plano x = cte, h = y) ou "y" (plano
+      y = cte, h = x). Atenção: o "Corte X" da tela é o plano y = cte.
+      `dsigma_area` não se chama delta_sigma_medio de propósito: aquele nome já
+      é o valor à meia-altura da camada (REQ-PROP-03 D).
+    formulas: |
+      q_m = N/(a·b) − alívio = q líquida MÉDIA na base inteira, também com
+            excentricidade ou base descolada. É N − q_a·a·b dividido pela área.
+      a_eq = a + z ;  b_eq = b + z
+      dsigma_area = geotecnia.acrescimo_tensao_2v1h(q_m, a, b, z)
+      carga = dsigma_area · a_eq · b_eq
+      Isobara: Δσz da combinação, por _acrescimos, igual a nivel · q_m.
+      NÃO usar mín(q ; 0) nem q_servico: q_m é da combinação i.
+      q_liquida_media(i) devolve q_m, também com a base descolada; None com a
+      combinação recusada ou q_m <= 0,05 kPa.
+    quando_nao_ha_tronco: |
+      motivo_sem_espalhamento(i), na ordem:
+        combinação recusada .... o próprio campo(i).motivo
+        q_m <= 0,05 kPa ........ "Sem carga líquida na base: não há espalhamento a mostrar."
+        fracao_comprimida < 1 .. "A base encosta só em parte: o tronco 2V:1H não se aplica. O bulbo continua válido."
+        senão .................. ""
+      Com motivo, espalhamento() devolve None e contorno_do_tronco() devolve ().
+      isobaras() só fica vazia nos dois primeiros casos: Boussinesq já trata a
+      base descolada.
+      POR QUÊ: 2V:1H supõe pressão uniforme em toda a base. Com excentricidade e
+      a base toda comprimida, o equilíbrio vertical continua exato e o valor é
+      uma média; com a base descolada, a área de partida é outra, e adotar uma
+      área reduzida seria um método que ninguém verificou.
+      ValueError: z < 0 ou z > profundidade_do_tronco (+1e-9); eixo diferente de
+      "x" e "y"; plano fora da malha; nível fora de ]0 ; 1]. IndexError: i.
+    contorno_do_tronco: |
+      Seção do tronco, da base até z, pelo plano. Com eixo = "y":
+        z_i = máx(0 ; 2·|plano| − b) ;  se z_i >= z, ()
+        (−(a + z_i)/2; z_i), (−(a + z)/2; z), ((a + z)/2; z), ((a + z_i)/2; z_i)
+      Com eixo = "x", trocar a e b.
+    amostragem_das_isobaras: |
+      Grade própria, simétrica, não a dos blocos:
+        h: das bordas da base para dentro e para fora, _graduar com h0 = 0,01·B e
+           g = 0,08; nós exatos em ±lado/2 e em 0; até a margem da malha.
+        z: primeira linha em 0,001·B, e não em 0, onde a tensão salta na borda;
+           depois os cortes de _graduar(0 ; zs[-1] ; 0,01·B ; 0,08) menos o
+           primeiro. Se zs[-1] < 0,002·B, a primeira linha fica em zs[-1]/2.
+      curvas_nivel e encadear_segmentos. Não extrapolar nem fechar curva aberta.
+      Nível sem curva no plano: fica fora da lista. Nível com nivel·q_m <= 0,05
+      kPa: idem. Guardar por (i, eixo, plano, niveis); calcular só quando pedido.
+      Com alívio há região negativa: ela não tem curva.
+    tolerancia_das_isobaras: |
+      Vale para todo vértice E o meio de todo segmento com z >= 0,05·B. Seja
+      erro = |Δσz − tensao|/q_m, e desvio = distância, ao longo do gradiente, até
+      a curva exata, em B.
+        fracao_comprimida >= 0,75 ... erro <= 2 %
+        fracao_comprimida <  0,75 ... erro <= 2 % OU desvio <= 0,03, ponto a ponto
+      Profundidade do `fundo`: ± 0,02·B, em qualquer caso.
+      A grade não muda. Medido na implementação, com o campo reescrito à parte:
+      6.007 curvas em 1.749 planos sorteados e cerca de 22.000 tentativas de
+      busca dirigida do pior.
+        contato      maior erro    maior desvio onde o erro passa de 2 %
+        100 %        0,9 %         —
+        75 a 100 %   1,1 %         —
+        50 a 75 %    3,5 %         0,023·B
+        < 50 %       15,7 %        0,020·B
+      POR QUE NÃO 2 % A PARTIR DE 50 %: falha com 52 % de contato (3,5 %).
+      POR QUE NÃO SÓ O DESVIO: onde o campo é quase plano, a curva anda muito com
+      erro nenhum: 0,043·B com erro de 0,04 % de q_m. Os dois critérios se
+      completam. O erro grande fica junto da linha em que a base descola, perto da
+      base, onde a tensão muda de uma vez.
+      No sentido contrário, 475 planos com grade 5 vezes mais fina: nenhuma curva
+      real faltou; o `fundo` ficou a até 0,014·B.
+    tempo: >-
+      Até 60 ms por plano em CPython. Na implementação, mediana de 34 ms e 58 ms em
+      95 % dos planos, com quatro processos ao mesmo tempo. Fora de campo() e de envoltoria(), para não atrasar a abertura.
+    trechos: >-
+      Fileiras vizinhas da malha com o mesmo índice de camada formam um trecho.
+      `inteira` é True quando a camada começa na base ou abaixo dela e termina
+      no fundo da malha ou acima dele, com folga de 1e-6 m. Sem perfil: um
+      trecho só, "Solo sem perfil", com inteira = False.
+    descoladas: >-
+      Combinações com fracao_comprimida < 1 que governam pelo menos uma linha de
+      EnvoltoriaBlocos.maximos, na ordem de `cargas`, sem repetir: (nome, fração).
+      Identificar pelo índice da combinação, não pelo nome, que pode repetir.
+    decisoes_do_a4_ratificadas: |
+      v23.
+        - Sem malha, os métodos novos levantam ValueError com motivo_sem_malha.
+        - z, eixo, plano ou nível inválido levanta ValueError mesmo quando a
+          combinação não tem tronco: erro de quem chama não vira None.
+        - EnvoltoriaBlocos.descoladas não tem valor padrão.
+        - Camada sem acréscimo não tem governante e não entra em `descoladas`.
+        - `aberta` é True quando a curva toca a lateral ou o fundo da malha.
+    casos_de_aceite: |
+      Tronco, com q_a = 25,5 kPa (tolerância 1e-9 relativa nas larguras e na
+      carga, 0,0001 kPa na tensão):
+        C2 (3 x 2, N = 1500): q_m = 224,5; carga = 1347,0 kN em todo z
+          z     a_eq    b_eq    dsigma_area
+          0     3,0     2,0     224,5000
+          1     4,0     3,0     112,2500
+          1,5   4,5     3,5     85,5238
+          2     5,0     4,0     67,3500
+          4     7,0     6,0     32,0714
+        C3 (75 % comprimida) e C4 (97,277 %): None, com o motivo da base.
+        N = 120 centrada: q_m = −5,5: None, com o motivo da carga.
+        C2, eixo "y", plano 1,5, z = 4: z_i = 1; h = ∓2,0 em z = 1 e ∓3,5 em z = 4.
+      Bulbo, plano pelo centro, profundidade 4B, fundo [m] em 80; 50; 20; 10 %
+      (por bissecção no campo reescrito à parte):
+        2 x 2, N = 800, q_a = 0, "x" e "y"   0,799   1,457   2,806   4,175
+        C2, q_a = 25,5, "y"                  1,085   1,801   3,431   5,107
+        C2, q_a = 25,5, "x"                  0,963   1,751   3,412   5,095
+        C3, q_a = 25,5, "y"                  1,521   2,121   3,630   5,249
+        C3, q_a = 25,5, "x"                  0,668   1,645   3,366   5,065
+        C4, q_a = 25,5, "y"                  1,040   1,619   2,983   4,403
+      Com profundidade 2B, em C2 a curva de 10 % sai pelo fundo: aberta = True.
+      Envoltória de C2 com C3: a C3 governa a linha da base (418,944 contra
+      374,5 kPa), e descoladas = [("C3", 0,75)]; C2 sozinha: [].
+    propriedades:
+      - "carga constante com z e igual a N − q_a·a·b (1e-9 relativo)."
+      - "a_eq e b_eq iguais aos de geotecnia.largura_equivalente (1e-9)."
+      - "z = 0 devolve a, b e q_m."
+      - "Trocar (a, Mx, x) por (b, My, y) troca os planos e não muda as curvas."
+      - "Carga centrada: curvas simétricas em h."
+      - "Níveis maiores ficam por dentro: fundo cresce quando o nível cai."
+      - "Nenhum campo de CampoCombinacao muda ao chamar espalhamento ou isobaras."
 
 # =============================================================================
 # requisitos_para_a5 — SEÇÃO CRIADA NA VERSÃO 11.
@@ -9772,6 +9972,12 @@ requisitos_para_a3:
               PDF não pode ser declarado ALTA com a seção ausente.
       Enquanto nenhuma delas ocorrer, o estado correto é o atual e a tela é a
       única superfície da feature. Registrado também em kb/pendencias.md.
+    forma_curta_nos_blocos: >-
+      v22. No desenho "Blocos em 3D", o texto `linha_fixa` de REQ-UI-BLOCOS-02
+      fica sempre à vista e cumpre este requisito, porque diz por extenso que o
+      valor é informativo, não normativo e de solo homogêneo; o texto completo
+      fica em "Sobre o cálculo". No desenho "Perfil em corte" nada muda: valem
+      os textos completos, quando o espraiamento por camada está ligado.
   - id: REQ-UI-02-aviso-de-homogeneidade
     texto: >-
       O desenho vai mostrar camadas coloridas e um campo de tensão calculado
@@ -9779,6 +9985,12 @@ requisitos_para_a3:
       armadilha desta tela e precisa de aviso explícito: "As camadas são
       exibidas com suas propriedades reais; o campo de tensões é calculado em
       meio homogêneo e NÃO representa o contraste de rigidez entre camadas."
+    forma_curta_nos_blocos: >-
+      v22. No desenho "Blocos em 3D", o texto `linha_fixa` de REQ-UI-BLOCOS-02
+      fica sempre à vista e cumpre este requisito, porque diz por extenso que o
+      valor é informativo, não normativo e de solo homogêneo; o texto completo
+      fica em "Sobre o cálculo". No desenho "Perfil em corte" nada muda: valem
+      os textos completos, quando o espraiamento por camada está ligado.
   - id: REQ-UI-03-sem-lastro
     texto: >-
       Não oferecer, nomear ou insinuar cálculo de lastro de rachão, colchão
@@ -10777,22 +10989,44 @@ requisitos_para_a3:
   # v18 — solo em blocos no modelo 3D
   # ---------------------------------------------------------------------------
   - id: REQ-UI-BLOCOS-01-o-que-a-tela-mostra
-    versao_do_texto: 21
+    versao_do_texto: 23
     prioridade: ALTA
     texto: >-
-      Página própria "Solo em blocos", em Desenhos, separada do Modelo 3D (v19:
-      o usuário rejeitou informações misturadas na mesma vista). O cálculo só
-      roda ao abrir a página, e de novo quando a sapata ou a profundidade muda
-      com ela aberta. Escolher a
-      combinação de serviço ou "Envoltória", e a grandeza: "Acréscimo de tensão
-      Δσz", "Tensão efetiva antes da obra σ'v0" ou "Tensão efetiva final σ'v".
-      Sem perfil, só a primeira fica disponível. Profundidade: 2B, 3B ou 4B. Ao
-      tocar num bloco: limites, camada, Δσz, σ'v0, σ'v e, sob a base, o
-      afundamento em mm. Tabela por camada: Camada; Profundidade do topo;
-      σ'v0; Maior Δσz; σ'v; Onde (x; y); Combinação. Tudo lido de
-      AnaliseBlocos; a tela não calcula. Camada sem acréscimo: o σ'v0 do topo,
-      "sem acréscimo" em Maior Δσz e "—" em σ'v, Onde e Combinação; o mesmo no
-      memorial.
+      Página "Tensões no solo", em Desenhos, no lugar de "Solo em blocos" e de
+      "Perfil do solo", separada do Modelo 3D (v22). A primeira escolha é
+      "Desenho": "Blocos em 3D" ou "Perfil em corte". Cada desenho mostra só as
+      suas opções. "Perfil em corte" é a tela atual do perfil, com o que ela já
+      escreve, mais o texto `perfil_em_corte` sempre à vista. O cálculo dos
+      blocos só roda ao abrir o desenho deles, e de novo quando a sapata ou a
+      profundidade muda com ele aberto. Nos blocos: escolher a combinação de
+      serviço ou "Envoltória", e a cor: "Acréscimo Δσz", "Antes da obra σ'v0" ou
+      "Depois da obra σ'v". Sem perfil, só a primeira fica disponível.
+      Profundidade: 2B, 3B ou 4B. Ao tocar num bloco: limites, camada, Δσz, σ'v0,
+      σ'v e, sob a base, o afundamento em mm seguido de "só desenho". Tabela por
+      camada: Camada; Profundidade do topo; σ'v0; Maior Δσz; σ'v; Onde (x; y);
+      Combinação. Tudo lido de AnaliseBlocos; a tela não calcula. Camada sem
+      acréscimo: o σ'v0 do topo, "sem acréscimo" em Maior Δσz e "—" em σ'v, Onde
+      e Combinação; o mesmo no memorial.
+    caixa_deformacao: >-
+      v23. A caixa "Deformação" fica desligada quando marcá-la não muda o desenho:
+      bulbo ou tronco desenhado, envoltória, sem malha ou sem dados de deformação.
+    a_vista_e_num_clique: |
+      v22. SEMPRE À VISTA, nunca atrás de um clique:
+        - `linha_fixa`;
+        - o nome do que está na tela (combinação, Envoltória ou passagem);
+        - a escala de cores com a unidade;
+        - `deformacao_curta`, com a deformação desenhada;
+        - quando existirem: combinacao_recusada; motivo de não haver malha ou
+          deformação; `avisos` da combinação e da análise, como vêm do núcleo;
+          acima_da_escala; cinza; envoltoria; envoltoria_incompleta;
+          governa_descolada; e, com o tronco, dois_metodos.
+        Combinação sem nada especial mostra só `linha_fixa` e, se for o caso,
+        `deformacao_curta`. Se os avisos não couberem, a área deles rola; não
+        trocar por contador nem por ícone.
+      NUM CLIQUE, fechados ao abrir:
+        "Tabela por camada" ... a tabela e topo_da_camada;
+        "Sobre o cálculo" ..... os textos de `sobre`, `notas` da combinação e
+                                avisos_deformacao.
     escala_de_cores: |
       v19. O fim da escala sai do CENTRO dos blocos, nunca do topo das camadas,
       e só das combinações com pelo menos 2/3 da base comprimida
@@ -10823,11 +11057,44 @@ requisitos_para_a3:
       "segurança" junto dos blocos; razão com a tensão admissível; σ_adm na mesma
       tabela ou legenda; usar "Verificação das tensões" como título.
   - id: REQ-UI-BLOCOS-02-textos
-    versao_do_texto: 21
+    versao_do_texto: 23
     prioridade: ALTA
-    texto: "Textos exatos. Visíveis junto do desenho, sem precisar passar o mouse."
+    texto: "Textos exatos. O que fica à vista e o que abre num clique: REQ-UI-BLOCOS-01."
     textos:
-      titulo: "Solo em blocos"
+      titulo: "Tensões no solo"
+      desenho_blocos: "Blocos em 3D"
+      desenho_perfil: "Perfil em corte"
+      abre_tabela: "Tabela por camada"
+      abre_sobre: "Sobre o cálculo"
+      grandeza_dsigma: "Acréscimo Δσz"
+      grandeza_sigma_v0: "Antes da obra σ'v0"
+      grandeza_sigma_v: "Depois da obra σ'v"
+      linha_fixa: "Informativo: não verifica a camada. Boussinesq, não normativo, em solo homogêneo."
+      deformacao_curta: "Deformação ampliada {F} vezes, só desenho."
+      dois_metodos: "Tronco 2V:1H e cores de Boussinesq: dois métodos, nenhum normativo."
+      cinza: "Cinza: menos tensão que antes da obra."
+      acima_da_escala: "Acima de {v} kPa a cor não muda mais. O maior bloco tem {m} kPa."
+      sem_acrescimo: "sem acréscimo"
+      envoltoria: "Maior acréscimo de cada bloco entre {n} combinações. Os valores não ocorrem juntos."
+      envoltoria_incompleta: "Fora da envoltória: {combinação} ({motivo})."
+      governa_descolada: "{combinação} governa com só {p} % da base encostada no solo."
+      envoltoria_em_calculo: "Calculando: {feitas} de {total} combinações."
+      combinacao_recusada: "{combinação}: {motivo}. Sem tensões para mostrar."
+      topo_da_camada: "Maior acréscimo no topo da camada."
+      perfil_em_corte: "Pressão média de serviço, sem excentricidade. Para ver cada combinação, use os blocos."
+      resultado: "{combinação}"
+      indo_para: "Indo para {combinação}"
+      espalhamento_titulo: "Espalhamento da carga: {combinação}"
+      escolha_combinacao: "Escolha uma combinação para ver o espalhamento."
+      espalhamento_na_base: "Na base: {a} × {b} m, {q} kPa em média, carga líquida de {F} kN."
+      espalhamento_linha: "A {z} m da base: {a_eq} × {b_eq} m, {q} kPa em média, carga líquida de {F} kN."
+      bulbo_legenda: "100 % = {q} kPa, pressão líquida média da combinação."
+      nivel_do_bulbo: "{p} %"
+      cota_a: "a = {a} m"
+      cota_b: "b = {b} m"
+      cota_camada: "{camada}: {e} m"
+      cota_trecho: "{camada}: trecho de {e} m"
+      cota_profundidade: "{D} m abaixo da base"
       aviso_das_tensoes: >-
         Valores informativos: não dizem se a camada resiste. A tensão admissível é
         verificada só na base da sapata.
@@ -10835,53 +11102,81 @@ requisitos_para_a3:
         Cálculo de Boussinesq, não normativo, com pressão plana e solo homogêneo:
         a diferença de rigidez entre as camadas não muda as tensões.
       alivio: "Já descontado o alívio da escavação, {q} kPa."
-      cinza: "Em cinza, o solo fica com menos tensão que antes da obra."
-      acima_da_escala: "Acima de {v} kPa a cor não muda mais. O maior bloco tem {m} kPa."
-      sem_acrescimo: "sem acréscimo"
-      envoltoria: "Maior acréscimo de cada bloco entre {n} combinações. Os valores não ocorrem juntos."
-      envoltoria_incompleta: "Fora da envoltória: {combinação} ({motivo})."
-      envoltoria_em_calculo: "Calculando: {feitas} de {total} combinações."
-      combinacao_recusada: "{combinação}: {motivo}. Sem tensões para mostrar."
-      topo_da_camada: "Maior acréscimo no topo da camada."
+      explica_carga_liquida: >-
+        Carga líquida é a carga na base, com o peso próprio, menos o alívio da
+        escavação em toda a base.
+      explica_tronco: >-
+        O tronco 2V:1H supõe que a carga se abre 1 m para cada lado a cada 2 m de
+        profundidade, com a mesma tensão em toda a área. A área cresce, a tensão
+        cai e a carga é a mesma. É uma média: não mostra a excentricidade nem as
+        camadas. Com carga centrada, perto da base, fica até 37 % abaixo da tensão
+        de Boussinesq sob o centro. A NBR 6122:2022 não prescreve método de
+        espraiamento.
+      explica_bulbo: >-
+        Cada curva do bulbo une os pontos com a mesma parte da pressão líquida
+        média: 80, 50, 20 e 10 %. Curva que chega à borda do desenho continua
+        fora dele.
+      explica_descida: "A descida mostra a profundidade, não o tempo."
+      explica_cotas: "As cotas são da posição sem deformação."
       deformacao: >-
         Deformação ilustrativa, ampliada {F} vezes. O recalque calculado está na
         análise de recalques.
       deformacao_fora_da_base: "Fora da sapata, o solo costuma afundar mais do que o desenho mostra."
       sapata_no_desenho: "A sapata desce pelo plano médio do solo sob ela."
-      resultado: "{combinação}"
-      transicao: "Transição, só desenho"
+    sobre: |
+      Ordem em "Sobre o cálculo", um parágrafo por linha:
+        1. aviso_das_tensoes  2. aviso_do_metodo  3. alivio
+        4. explica_carga_liquida, explica_tronco, explica_bulbo e
+           explica_descida, só na cor Δσz e com combinação escolhida
+        5. explica_cotas, com as cotas ligadas
+        6. deformacao, deformacao_fora_da_base, sapata_no_desenho e
+           avisos_deformacao, só com a deformação desenhada
+        7. notas da combinação
+    casas_decimais: >-
+      z com 1 casa; larguras, a, b, espessuras e D com 2; kPa com 1; kN sem casa;
+      {p} de governa_descolada com 1, arredondado ao mais próximo e com teto de 99,9,
+      igual ao aviso do núcleo para a mesma combinação (v23); {p} de nivel_do_bulbo sem casa.
     nota: >-
-      Os textos dos avisos permanentes de REQ-UI-01 e REQ-UI-02 podem ser usados
-      no lugar de aviso_do_metodo, nunca omitidos. Os avisos que vêm do núcleo são
-      mostrados como vêm: `avisos` sempre que há números na tela;
-      `avisos_deformacao` só com a deformação desenhada (v21).
-      `envoltoria_em_calculo` aparece na versão de mesa durante o cálculo; na
-      web, em que o cálculo ocupa o único processo, basta "Calculando…" (v21).
-      `alivio` e `cinza` vão juntos na tela; no memorial,
-      que não tem desenho, só `alivio`. `acima_da_escala` aparece quando a
-      combinação, ou a envoltória, tem bloco acima da escala na grandeza
-      mostrada, com {m} nessa grandeza; em transição, não. Combinação sem
-      afundamento por deformação grande demais: não mostrar `deformacao`,
-      `deformacao_fora_da_base` nem `sapata_no_desenho`; o aviso do núcleo diz o
-      motivo.
+      `escolha_combinacao` ocupa a linha do espalhamento quando a envoltória está na
+      tela e a animação escolhida é "Espalhamento da carga" (v23).
+      `cinza` aparece só na cor Δσz e quando algum bloco mostrado é negativo.
+      `acima_da_escala`: quando a combinação, ou a envoltória, tem bloco acima da
+      escala na grandeza mostrada, com {m} nessa grandeza. Nenhum dos dois na
+      passagem. Os avisos do núcleo são mostrados como vêm.
+      `envoltoria_em_calculo` só na versão de mesa; na web, em que o cálculo ocupa
+      o único processo, basta "Calculando…". Combinação sem afundamento por
+      deformação grande demais: não mostrar `deformacao_curta` nem o item 6; o
+      aviso do núcleo diz o motivo. `governa_descolada`: um texto por combinação
+      de EnvoltoriaBlocos.descoladas. A v22 retira o texto "Transição, só desenho"
+      e "Em cinza, o solo fica com menos tensão que antes da obra."
   - id: REQ-UI-BLOCOS-03-animacao
+    versao_do_texto: 23
     prioridade: ALTA
     texto: >-
-      Começa parada. Botões "Reproduzir" e "Pausar" e a lista de combinações que
-      entram, todas as válidas marcadas. Sequência: carrega a primeira de 0 a 1,
-      para, passa para a seguinte, para. Cada quadro vem de quadro(de, para, t).
-      Com `resultado` False: escrever "Transição, só desenho" no lugar do nome da
-      combinação e não mostrar número de bloco nem de camada. Com True: nome da
-      combinação e números. O fator de ampliação e a escala de cores são os
-      mesmos do começo ao fim. A envoltória não entra na animação. Sem
+      Começa parada. Escolha "Animar": "Combinações" ou "Espalhamento da carga".
+      Um botão só, que alterna "Reproduzir" e "Pausar", e uma barra de andamento.
+      Os quatro controles ficam juntos, numa faixa sob o desenho (v23).
+      As combinações que entram ficam num menu, "Combinações na animação", todas
+      as válidas marcadas.
+      COMBINAÇÕES: carrega a primeira de 0 a 1, para, passa para a seguinte, para.
+      Cada quadro vem de quadro(de, para, t). Com `resultado` False: escrever
+      `indo_para` no lugar do nome e não mostrar número de bloco nem de camada;
+      a leitura do bloco fica sem números, e a tabela, se aberta, mantém só o nome
+      e a profundidade das camadas, que não mudam com a combinação, com as outras
+      colunas em branco e não com "—", que quer dizer sem acréscimo (v23). Com True: nome da combinação e números. O fator de ampliação e a
+      escala de cores são os mesmos do começo ao fim. A envoltória não entra. Sem
       deformação, mostrar o motivo e animar só as cores. O exagero vale para o
-      deslocamento, nunca para as cotas nem para os números.
+      deslocamento, nunca para as cotas nem para os números. O bulbo e o tronco
+      somem durante a passagem e voltam na parada.
+      ESPALHAMENTO DA CARGA: para a combinação escolhida. Ver REQ-UI-BLOCOS-05.
+      Os textos mudam no mesmo lugar, sem deslocar o desenho.
     criterio_de_aceite:
-      - "Com t entre 0 e 1, nenhum kPa ou mm na tela além da escala de cores."
+      - "Combinações: com t entre 0 e 1, nenhum kPa, kN ou mm na tela além da escala de cores. Cotas em m podem ficar."
+      - "Espalhamento: todo número da linha é de espalhamento(i, z) com o mesmo z escrito."
       - "O número de afundamento nunca aparece ao lado do limite de recalque."
       - "Bloco fora da base não mostra afundamento em mm."
   - id: REQ-UI-BLOCOS-04-memorial
-    versao_do_texto: 21
+    versao_do_texto: 22
     prioridade: MEDIA
     texto: >-
       Opcional e desmarcado por padrão: "Tensões no solo por camada". Entram a
@@ -10889,9 +11184,58 @@ requisitos_para_a3:
       as mesmas palavras da tela, aviso_das_tensoes, aviso_do_metodo e
       topo_da_camada. Entram também, junto da tabela, os textos de
       AnaliseBlocos.avisos (v21), porque qualificam os números dela; os de
-      avisos_deformacao, não. A deformação e o afundamento NÃO vão para o memorial. A
+      avisos_deformacao, não. v22: entra também, junto da tabela,
+      governa_descolada para cada combinação de EnvoltoriaBlocos.descoladas. O
+      tronco, o bulbo e as cotas não entram. A deformação e o afundamento NÃO vão para o memorial. A
       tabela não entra na lista de verificações nem na conclusão. Método citado
       como "Boussinesq, integrado para pressão linear", sem item de norma.
+
+  - id: REQ-UI-BLOCOS-05-espalhamento-da-carga
+    versao_do_texto: 23
+    prioridade: ALTA
+    parado: >-
+      Escolha "Espalhamento da carga": "Nenhum" (padrão), "Bulbo" ou "Tronco
+      2V:1H". Só na cor Δσz e com combinação escolhida; na envoltória e nas outras
+      cores a escolha fica desligada. Bulbo: as isobaras dos dois planos do corte,
+      cada uma com `nivel_do_bulbo` junto do `fundo`, e `bulbo_legenda` à vista.
+      Tronco: contorno_do_tronco nos dois planos e as arestas do tronco, até
+      profundidade_do_tronco, com as larguras lidas de espalhamento(i, z) (v23: a
+      tela não refaz a + z, REQ-UI-06); à vista, espalhamento_linha nessa profundidade e
+      dois_metodos. Com motivo_sem_espalhamento, escrever o motivo no lugar. Com
+      bulbo ou tronco, os blocos ficam sem deformação, porque as linhas são da
+      posição original. Desenhar só o trecho visível nos planos abertos.
+    animado: >-
+      A frente desce da base ao fundo da malha em cerca de 6 s, com velocidade
+      constante, e para no fim com o campo completo. Cor Δσz e blocos sem
+      deformação. O bloco ganha a cor do resultado, inteira, quando a frente passa
+      do centro dele; antes disso fica sem cor, só com a aresta, para não parecer
+      tensão zero. O tronco cresce até a frente e para em profundidade_do_tronco.
+      Título: espalhamento_titulo. Uma linha: espalhamento_na_base em z = 0 e,
+      depois, espalhamento_linha. O z muda de 0,1 em 0,1 m, e na última posição é
+      profundidade_do_tronco exata, com 2 casas se preciso; os números são de
+      espalhamento() nesse z, nunca interpolados. À vista também: linha_fixa e
+      dois_metodos.
+    sem_tronco: >-
+      Base descolada: a frente desce e as cores aparecem, sem tronco, com o motivo
+      no lugar da linha e sem dois_metodos. Sem carga líquida ou combinação
+      recusada: "Reproduzir" desligado, com o motivo à vista.
+    simbolos: >-
+      Não escrever "q_i", "L" nem "B_eq" (REQ-PROP-03). "em média" acompanha
+      sempre o kPa do tronco. Não mostrar o valor do tronco na leitura do bloco nem
+      na tabela, que são de Boussinesq.
+  - id: REQ-UI-BLOCOS-06-cotas
+    versao_do_texto: 23
+    prioridade: MEDIA
+    texto: >-
+      Caixa "Cotas", ligada por padrão. Mostra a e b da sapata, a profundidade
+      total desde a base (zs[-1]) e uma cota por item de AnaliseBlocos.trechos, ao
+      lado do bloco, com o nome da camada: cota_camada se `inteira`, cota_trecho se
+      não, porque a medida não é a espessura da camada. Medidas reais, na posição
+      sem deformação, qualquer que seja o exagero. Sem perfil, só a, b e
+      profundidade. Texto que não couber sem encostar em outro não é desenhado; a
+      linha de cota fica. v23: antes de omitir, o texto pode sair em duas linhas ou
+      girado, sem mudar as palavras nem perder "trecho de"; em tela estreita podem
+      ficar só as linhas. As cotas não mudam durante a animação.
 
 # =============================================================================
 # escopo_amplo_em_conferencia — módulos portados de calc_core/sapata_isolada/

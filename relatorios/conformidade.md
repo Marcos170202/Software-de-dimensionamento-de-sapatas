@@ -1411,3 +1411,57 @@ Lado inseguro. Só o momento foi conferido; as bielas, não.
   não foi editado).
 - `recalques.py`, fora deste portão: o I rígido da quadrada (0,82) difere do da
   Tab. 3.1 (0,99).
+
+---
+
+## Adendo — GATE 3 da v23, solo em blocos (REQ-BLOCOS-01, 02 e 10)
+
+## (a7) — **APROVADO**: 57 de 57 testes ALTA da v23
+
+`solo_blocos.py` sha256 `4cd79b05`, na árvore, sem commit. Vale para esta versão;
+se o a6 reprovar, vale só para o que não mudar. Testes em
+`tests/test_conformidade_solo_blocos.py` (119 passam: 62 da v19 e 57 novos).
+Referências: integral em y analítica e em x por Gauss (conferida com a
+quadratura 2D e com Holl), plano de contato resolvido à parte e fórmulas
+fechadas.
+
+| Verificação (ALTA) | Resultado |
+|---|---|
+| Iguais à v21 (`04d0240`): tensões, afundamentos, quadros, máximos, envoltória e textos | 600 projetos aleatórios, 1.165 campos (521 descolados), 0 diferenças; Meyerhof e argila só mudaram de `avisos` para `notas` |
+| Tronco: tensão × área = N − q_a·a·b em 41 profundidades; larguras, cortes e casos de aceite | passa |
+| Só alívio, limite de 0,05 kPa, base descolada, recusas e entradas inválidas | passa |
+| Bulbo da quadrada contra Newmark; 10 % em cerca de 2B e 20 % em 1,4B | ±0,04 m em B = 2 m |
+| Bulbo da corrida contra (α + sen α)/π; 80, 50 e 20 % | ±0,04 m em B = 2 m |
+| 16 fundos de aceite (C2 e C3; a quadrada entra na linha do Newmark), por bissecção no oráculo | passa |
+| Isóbaras em base descolada, simetria, espelho, escala de comprimento e de força | passa |
+| Trechos, descoladas (nome repetido), sem veredito, ELU fora | passa |
+
+Os valores publicados do bulbo (2B e 1,45B na quadrada, 3B na corrida) são de
+livro-texto, citados de memória; as fórmulas fechadas os confirmam.
+
+**Isóbaras, busca ampla.** 903 planos, 2.761 curvas, metade dirigida a contato
+abaixo de 80 %. Nenhuma falha de tolerância ou de `fundo` e nenhuma curva real
+ausente.
+
+| Contato | maior erro (de q_m) | maior desvio onde o erro passa de 2 % |
+|---|---|---|
+| 100 % | 0,6 % | — |
+| 75 a 100 % | 1,1 % | — |
+| 50 a 75 % | 3,3 % | 0,017·B |
+| < 50 % | 11,5 % | 0,026·B (limite 0,03) |
+
+Tempo por plano (MÉDIA), um processo: mediana 22 ms, p95 31 ms, máximo 39 ms
+(limite 60 ms).
+
+### Observação, BAIXA, para o a2
+
+Com `aberta = True` pela **lateral** da malha, `fundo` é o ponto do corte e não a
+profundidade do bulbo. Faixa, curva de 10 %, profundidade 4B = 8 m: `fundo` em
+(∓4,0; 5,44) m, com o fundo real no eixo a 12,7 m. O ruleset define o campo como
+está implementado e a tela não o lê; quem vier a escrever essa profundidade tem
+de tratar `aberta`.
+
+### Fora
+
+A linha de aceite do bulbo para C4; tela (`ui/`), memorial, desenho do tronco sobre os blocos, qualidade do código e
+mutação (a6). A convenção 2V:1H em si não tem documento no acervo que a comprove.

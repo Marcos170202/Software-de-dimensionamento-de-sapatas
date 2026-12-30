@@ -5,6 +5,30 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 23 (2026-12-30) — acertos da v22 depois da implementação.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v22: mesmos ids,
+# contagens e status; nenhuma fórmula nova. Mudaram de texto: REQ-BLOCOS-10 e
+# REQ-UI-BLOCOS-01, 02, 03, 05 e 06. GATE 2 e GATE 3 seguem abertos no mesmo
+# alcance da v22. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 22 (2026-12-30) — tensões no solo: espalhamento da carga, bulbo por
+# combinação, cotas, página única com o perfil e menos texto à vista.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v21: nenhum id retirado,
+# nenhum status mudou, nenhuma fórmula nova.
+#   requisitos_para_a4 ..... 32 (+1: REQ-BLOCOS-10)
+#   requisitos_para_a3 ..... 41 (+2: REQ-UI-BLOCOS-05 e 06)
+# Mudaram de texto: PC-ESPRAIAMENTO-2V1H, PC-BOUSSINESQ-pressao-linear-em-poligono,
+#   REQ-BLOCOS-01 e 02, REQ-UI-01 e 02 (só um campo novo, para os blocos) e
+#   REQ-UI-BLOCOS-01 a 04.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 reabrem só para o que muda em
+# solo_blocos.py, na página do solo e na tabela por camada do memorial. GATE 1
+# CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 21 (2026-12-30) — SÓ REDAÇÃO de REQ-BLOCOS-01 e 05 e de
 # REQ-UI-BLOCOS-01, 02 e 04. Mesmos ids, contagens e status da v20; nenhuma
 # regra numérica muda e nenhum gate reabre além dos que a v19 já reabriu.
@@ -647,4 +671,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-809044ce250bd10adbddc7dedeabe059fb93865b0929291e479d9b7b9f96623c  ruleset.yaml
+caacce6325c273ffd8f0740b643535904402cd76e94b07670c1a1c184b251e60  ruleset.yaml

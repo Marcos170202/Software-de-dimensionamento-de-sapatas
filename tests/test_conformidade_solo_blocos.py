@@ -402,3 +402,450 @@ def test_v37(fracao, ap_a, falta):
     nucleo = momento_unitario(N, 0, N * e, a, b, ap_a * a, 0.4, "X") * b
     assert 1 - nucleo / face_exata(N, e, a, b, ap_a * a) == pytest.approx(
         falta, abs=0.001)
+
+
+# =========================================================================== #
+#  v23, REQ-BLOCOS-10: tronco 2V:1H, isóbaras, trechos e descoladas
+# =========================================================================== #
+# Segundo oráculo: integral em y analítica e em x por Gauss com x = X + z·senh t.
+_T, _WT = np.polynomial.legendre.leggauss(128)
+
+
+def campo_por_faixas(poligono, q0, kx, ky, X, Y, Z):
+    """σz de pressão q0 + kx·x + ky·y num polígono convexo, em vetores."""
+    X, Y, Z = (np.asarray(v, float).ravel() for v in np.broadcast_arrays(X, Y, Z))
+    lados = list(zip(poligono, poligono[1:] + poligono[:1]))
+    cortes = sorted({p[0] for p in poligono})
+    soma = np.zeros_like(X)
+    for xa, xb in zip(cortes, cortes[1:]):
+        if xb - xa < 1e-12:
+            continue
+        cruzam = [(p, q) for p, q in lados
+                  if min(p[0], q[0]) <= xa + 1e-12 and max(p[0], q[0]) >= xb - 1e-12
+                  and abs(q[0] - p[0]) > 1e-12]
+        meio = (xa + xb) / 2
+
+        def reta(lado, x):
+            (x1, y1), (x2, y2) = lado
+            return y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+
+        cruzam.sort(key=lambda lado: reta(lado, meio))
+        t0, t1 = np.arcsinh((xa - X) / Z), np.arcsinh((xb - X) / Z)
+        t = (t0 + t1)[:, None] / 2 + (t1 - t0)[:, None] / 2 * _T
+        x = X[:, None] + Z[:, None] * np.sinh(t)
+        c2 = (Z[:, None] * np.cosh(t)) ** 2
+        dx = Z[:, None] * np.cosh(t) * _WT * (t1 - t0)[:, None] / 2
+
+        def primitivas(y):
+            v = y - Y[:, None]
+            R3 = (c2 + v * v) ** 1.5
+            return v * (2 * v * v + 3 * c2) / (3 * c2 * c2 * R3), -1 / (3 * R3)
+
+        F0a, F1a = primitivas(reta(cruzam[0], x))
+        F0b, F1b = primitivas(reta(cruzam[-1], x))
+        f = (q0 + kx * x + ky * Y[:, None]) * (F0b - F0a) + ky * (F1b - F1a)
+        soma += np.sum(f * dx, axis=1)
+    return 3 * Z ** 3 / (2 * math.pi) * soma
+
+
+def liquido(N, Mx, My, a, b, alivio):
+    """Δσz(x, y, z) da pressão sem tração menos o alívio, sem o módulo."""
+    (q0, kx, ky), regiao = contato(N, Mx, My, a, b)
+
+    def f(x, y, z):
+        return (campo_por_faixas(regiao, q0, kx, ky, x, y, z)
+                - campo_por_faixas(retangulo(a, b), alivio, 0, 0, x, y, z))
+
+    area = 0.5 * abs(sum(p[0] * q[1] - q[0] * p[1]
+                         for p, q in zip(regiao, regiao[1:] + regiao[:1])))
+    return f, area / (a * b)
+
+
+def plano_de(f, eixo, plano):
+    if eixo == "y":
+        return lambda h, z: f(h, plano, z)
+    return lambda h, z: f(plano, h, z)
+
+
+def desvio_ate_a_curva(g, h, z, t, B):
+    """Distância ao longo do gradiente até Δσz = t, em B (inf se > 0,5 B)."""
+    d = 1e-4 * B
+    v = g([h, h + d, h - d, h, h], [z, z, z, z + d, z - d])
+    grad = np.array([v[1] - v[2], v[3] - v[4]]) / (2 * d)
+    grad /= np.linalg.norm(grad)
+    sentido = 1 if t > v[0] else -1
+    s = np.linspace(0, 0.5 * B, 501)[1:]
+    zs = z + sentido * grad[1] * s
+    ok = zs > 0
+    valores = g(h + sentido * grad[0] * s[ok], zs[ok])
+    passou = np.nonzero((valores - t) * (v[0] - t) <= 0)[0]
+    return s[passou[0]] / B if len(passou) else math.inf
+
+
+def conferir_isobaras(an, i, eixo, plano, f, fracao, B, conferir_fundo=True):
+    """Pior erro (fração de q_m), pior desvio onde erro > 2 % e falhas."""
+    g = plano_de(f, eixo, plano)
+    q_m = an.q_liquida_media(i)
+    pior = desvio = 0.0
+    falhas = []
+    curvas = an.isobaras(i, eixo, plano)
+    for iso in curvas:
+        assert iso.tensao == pytest.approx(iso.nivel * q_m, rel=1e-12)
+        pontos = []
+        for c in iso.curvas:
+            v = np.array(c)
+            pontos += [v, (v[1:] + v[:-1]) / 2]
+        P = np.concatenate(pontos)
+        P = P[P[:, 1] >= 0.05 * B]
+        if len(P):
+            erro = np.abs(g(P[:, 0], P[:, 1]) - iso.tensao) / q_m
+            pior = max(pior, erro.max())
+            for k in np.nonzero(erro > 0.02)[0]:
+                dv = desvio_ate_a_curva(g, P[k, 0], P[k, 1], iso.tensao, B)
+                desvio = max(desvio, dv)
+                if fracao >= 0.75 or dv > 0.03:
+                    falhas.append(("tolerancia", iso.nivel, erro[k], dv, fracao))
+        if conferir_fundo and not iso.aberta and iso.fundo[1] >= 0.07 * B:
+            meia = (an.malha.xs if eixo == "y" else an.malha.ys)[-1]
+            h = np.linspace(-meia, meia, 1201)
+            for dz, dentro in ((-0.02 * B, True), (0.02 * B, False)):
+                if (g(h, np.full_like(h, iso.fundo[1] + dz)).max()
+                        >= iso.tensao) != dentro:
+                    falhas.append(("fundo", iso.nivel, iso.fundo[1], dz, fracao))
+    return pior, desvio, falhas, curvas
+
+
+def sorteio_de_plano(rng, contato_minimo=0.35):
+    """Sapata, carga, alívio e plano de corte ao acaso."""
+    while True:
+        a, b = rng.uniform(1, 4), rng.uniform(1, 4)
+        N = rng.uniform(300, 4000)
+        e = rng.choice([0.0, 0.15, 0.3, 0.45])
+        My, Mx = rng.uniform(-e, e) * N * a, rng.uniform(-e, e) * N * b
+        if abs(My) / N >= .47 * a or abs(Mx) / N >= .47 * b:
+            continue
+        alivio = rng.choice([0.0, rng.uniform(0, 0.6) * N / (a * b)])
+        an = analise([(N, Mx, My)], a, b, gamma=alivio / 1.5)
+        p = an.campo(0).pressao
+        if p is None or p.fracao_comprimida < contato_minimo:
+            continue
+        eixo = rng.choice("xy")
+        meia = (an.malha.xs if eixo == "x" else an.malha.ys)[-1]
+        lado = a if eixo == "x" else b
+        plano = rng.choice([0.0, rng.uniform(-lado / 2, lado / 2),
+                            rng.uniform(-meia, meia)])
+        f, fracao = liquido(N, Mx, My, a, b, alivio)
+        return an, eixo, plano, f, fracao, min(a, b)
+
+
+def test_oraculo_por_faixas():
+    """O segundo oráculo contra a quadratura 2D e a fórmula de Holl."""
+    (q0, kx, ky), regiao = contato(1000, 500, 750, 3.0, 2.0)
+    nos = pontos_do_poligono(regiao, 200)
+    for x, y, z in PONTOS:
+        assert campo_por_faixas(regiao, q0, kx, ky, x, y, z)[0] == pytest.approx(
+            boussinesq(nos, lambda X, Y: q0 + kx * X + ky * Y, x, y, z), abs=1e-4)
+    canto = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    for z in (0.02, 0.3, 1.0, 5.0):
+        i = sb.influencia_poligono(canto, 0.3, 0.7, z)[0]
+        assert campo_por_faixas(canto, 1, 0, 0, 0.3, 0.7, z)[0] == pytest.approx(
+            i, abs=1e-9)
+
+
+# --- ALTA: tronco ----------------------------------------------------------- #
+def perfil_s():
+    return PerfilGeotecnico([
+        Camada("Aterro", 1.5, TipoSubstrato.ATERRO, 17, 19, nspt=6),
+        Camada("Areia media", 1.0, TipoSubstrato.GRANULAR, 18, 20, Es=30000),
+        Camada("Argila", 2.0, TipoSubstrato.COESIVO, 16, 17, Cc=.3, e0=1.0),
+        Camada("Compacta", 4.0, TipoSubstrato.GRANULAR, 19, 21, Es=80000)],
+        nivel_agua=3.0)
+
+
+def test_tronco_equilibrio_e_geometria():
+    """Alívio de mão: 1,5 m x 17 kN/m³ = 25,5 kPa; carga = N − 25,5·6."""
+    an = analise([(1500, 100, 300)], perfil=perfil_s())
+    assert an.q_liquida_media(0) == pytest.approx(224.5)
+    assert an.motivo_sem_espalhamento(0) == ""
+    assert an.profundidade_do_tronco == pytest.approx(4.0)
+    for z in np.linspace(0, 4, 41):
+        e = an.espalhamento(0, float(z))
+        assert (e.a_eq, e.b_eq) == pytest.approx((3 + z, 2 + z))
+        assert e.dsigma_area * (3 + z) * (2 + z) == pytest.approx(1347.0)
+        assert e.carga == pytest.approx(1347.0)
+    for z, s in ((0, 224.5), (1, 112.25), (1.5, 85.5238), (2, 67.35),
+                 (4, 32.0714)):
+        assert an.espalhamento(0, z).dsigma_area == pytest.approx(s, abs=1e-4)
+
+
+def test_tronco_cortes():
+    """Todo ponto do contorno está numa face do tronco: meia largura (L + z)/2."""
+    an = analise([(1500, 100, 300)], perfil=perfil_s())
+    for eixo, no_plano, normal in (("y", 3.0, 2.0), ("x", 2.0, 3.0)):
+        for plano in (0.0, 0.6, -0.9, 1.2, -1.7, 2.6, 3.4):
+            for z in (0.5, 2.0, 4.0):
+                pts = an.contorno_do_tronco(0, eixo, plano, z)
+                entra = max(0.0, 2 * abs(plano) - normal)
+                if entra >= z:
+                    assert pts == ()
+                    continue
+                assert [p[1] for p in pts] == pytest.approx([entra, z, z, entra])
+                for (h, zi), sinal in zip(pts, (-1, -1, 1, 1)):
+                    assert h == pytest.approx(sinal * (no_plano + zi) / 2)
+    assert an.contorno_do_tronco(0, "y", 1.5, 4.0) == (
+        (-2.0, 1.0), (-3.5, 4.0), (3.5, 4.0), (2.0, 1.0))
+
+
+@pytest.mark.parametrize("carga, motivo, q_m", [
+    ((120, 0, 0), sb.SEM_CARGA_LIQUIDA, None),          # só alívio
+    ((153.2, 0, 0), sb.SEM_CARGA_LIQUIDA, None),        # q_m = 0,033 kPa
+    ((153.6, 0, 0), "", 0.1),
+    ((1000, 0, 750), sb.BASE_DESCOLADA, 1000 / 6 - 25.5),
+    ((150, 0, 100), sb.SEM_CARGA_LIQUIDA, None),        # descolada e sem carga
+    ((-10, 0, 0), sb.SEM_COMPRESSAO, None),
+    ((1000, 0, 1500), sb.RESULTANTE_FORA, None),
+], ids=["so_alivio", "no_limite", "acima", "descolada", "ordem", "sem_N", "fora"])
+def test_quando_nao_ha_tronco(carga, motivo, q_m):
+    an = analise([carga], perfil=perfil_s())
+    assert an.motivo_sem_espalhamento(0) == motivo
+    obtido = an.q_liquida_media(0)
+    assert obtido is None if q_m is None else obtido == pytest.approx(q_m)
+    assert (an.espalhamento(0, 1.0) is None) == bool(motivo)
+    assert (an.contorno_do_tronco(0, "y", 0.0, 1.0) == ()) == bool(motivo)
+    # nível com nivel·q_m <= 0,05 kPa fica fora
+    assert [c.nivel for c in an.isobaras(0)] == [
+        n for n in sb.NIVEIS_ISOBARAS if q_m is not None and n * q_m > 0.05
+    ][:len(an.isobaras(0))]
+    assert bool(an.isobaras(0)) == (q_m is not None)
+    for ruim in ((0, -0.1), (0, 4.1), (0, math.nan)):
+        with pytest.raises(ValueError):
+            an.espalhamento(*ruim)
+    with pytest.raises(IndexError):
+        an.q_liquida_media(1)
+    for args in (("z", 0.0), ("y", 9.0), ("y", 0.0, (0.0,)), ("y", 0.0, (1.1,))):
+        with pytest.raises(ValueError):
+            an.isobaras(0, *args)
+
+
+# --- ALTA: bulbo contra valores publicados ---------------------------------- #
+def fundos(an, eixo="y"):
+    return {c.nivel: c for c in an.isobaras(0, eixo)}
+
+
+def bisseccao(f, lo=0.01, hi=60.0):
+    for _ in range(60):
+        meio = (lo + hi) / 2
+        lo, hi = (meio, hi) if f(meio) > 0 else (lo, meio)
+    return lo
+
+
+def profundo(cargas, a, b):
+    combs = [Combinacao("S", QP, Esforcos(N=cargas))]
+    solo = Solo(sigma_adm=300.0, gamma_solo=0.0, hf=1.5)
+    return sb.AnaliseBlocos(SimpleNamespace(solo=solo, combinacoes=combs),
+                            SimpleNamespace(a=a, b=b, h=0.6, peso_proprio=0.0),
+                            profundidade=4 * min(a, b))
+
+
+def test_bulbo_da_quadrada():
+    """No eixo, por Newmark; 10 % em cerca de 2B e 20 % em 1,4B a 1,5B."""
+    canto = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    c = fundos(profundo(800.0, 2.0, 2.0))
+    for nivel, iso in c.items():
+        exato = bisseccao(lambda z: 4 * sb.influencia_poligono(
+            canto, 0, 0, z)[0] - nivel)
+        assert iso.fundo[1] == pytest.approx(exato, abs=0.04)
+        assert iso.fundo[0] == pytest.approx(0.0, abs=0.02) and not iso.aberta
+    assert c[0.1].fundo[1] / 2 == pytest.approx(2.0, abs=0.15)
+    assert c[0.2].fundo[1] / 2 == pytest.approx(1.45, abs=0.1)
+
+
+def test_bulbo_da_corrida():
+    """Faixa, fórmula fechada (α + sen α)/π; 20 % em cerca de 3B, 10 % além de 4B."""
+    c = fundos(profundo(100.0 * 200 * 2.0, 200.0, 2.0), eixo="x")
+    for nivel in (0.8, 0.5, 0.2):
+        alfa = bisseccao(lambda t: nivel - (t + math.sin(t)) / math.pi,
+                         1e-6, math.pi)
+        assert c[nivel].fundo[1] == pytest.approx(
+            2.0 * 0.5 / math.tan(alfa / 2), abs=0.04)
+    assert c[0.2].fundo[1] / 2 == pytest.approx(3.1, abs=0.1)
+    # 10 %: o fundo exato é 12,7 m; a curva sai antes, pela LATERAL da malha, e
+    # o `fundo` informado é o ponto do corte, não a profundidade do bulbo.
+    assert c[0.1].aberta and abs(c[0.1].fundo[0]) == pytest.approx(4.0)
+    assert c[0.1].fundo[1] == pytest.approx(5.44, abs=0.05)
+
+
+@pytest.mark.parametrize("carga, eixo, esperado", [
+    ((1500, 100, 300), "y", (1.085, 1.801, 3.431, 5.107)),
+    ((1500, 100, 300), "x", (0.963, 1.751, 3.412, 5.095)),
+    ((1000, 0, 750), "y", (1.521, 2.121, 3.630, 5.249)),
+    ((1000, 0, 750), "x", (0.668, 1.645, 3.366, 5.065)),
+])
+def test_casos_de_aceite_do_bulbo(carga, eixo, esperado):
+    """Fundo [m] de 80, 50, 20 e 10 %, 3 x 2, q_a = 25,5, profundidade 4B."""
+    an = analise([carga], perfil=perfil_s())
+    an = sb.AnaliseBlocos(
+        SimpleNamespace(solo=Solo(sigma_adm=300, gamma_solo=17.0, hf=1.5),
+                        combinacoes=[Combinacao("S", QP, Esforcos(*carga))]),
+        SimpleNamespace(a=3.0, b=2.0, h=0.6, peso_proprio=0.0), profundidade=8.0)
+    f, _ = liquido(*carga, 3.0, 2.0, 25.5)
+    g = plano_de(f, eixo, 0.0)
+    h = np.linspace(-4.5, 4.5, 901)
+    q_m = carga[0] / 6 - 25.5
+    obtido = fundos(an, eixo)
+    for nivel, z in zip(sb.NIVEIS_ISOBARAS, esperado):
+        exato = bisseccao(lambda zz: g(h, np.full_like(h, zz)).max()
+                          - nivel * q_m, 0.05, 9.0)
+        assert exato == pytest.approx(z, abs=0.003)
+        assert obtido[nivel].fundo[1] == pytest.approx(exato, abs=0.04)
+
+
+# --- ALTA: isóbaras, base descolada, simetria e escala ---------------------- #
+@pytest.mark.parametrize("semente", range(16))
+def test_isobaras_contra_boussinesq(semente):
+    an, eixo, plano, f, fracao, B = sorteio_de_plano(random.Random(100 + semente))
+    assert an.campo(0).pressao.fracao_comprimida == pytest.approx(fracao)
+    _, _, falhas, _ = conferir_isobaras(an, 0, eixo, plano, f, fracao, B)
+    assert not falhas
+
+
+@pytest.mark.parametrize("carga", [(1000, 0, 750), (1000, 500, 750),
+                                   (1000, 0, 1100)])
+@pytest.mark.parametrize("eixo", ["x", "y"])
+def test_base_descolada(carga, eixo):
+    an = analise([carga], gamma=18.0)
+    f, fracao = liquido(*carga, 3.0, 2.0, 27.0)
+    assert fracao < 1
+    _, _, falhas, curvas = conferir_isobaras(an, 0, eixo, 0.0, f, fracao, 2.0)
+    assert curvas and not falhas
+
+
+def pontos_das_curvas(an, eixo, plano, i=0):
+    return {c.nivel: np.array(sorted((round(h, 9), round(z, 9))
+                                     for l in c.curvas for h, z in l))
+            for c in an.isobaras(i, eixo, plano)}
+
+
+def iguais(um, dois, rel=1e-6):
+    assert um.keys() == dois.keys()
+    for n in um:
+        assert um[n].shape == dois[n].shape
+        assert np.allclose(um[n], dois[n], atol=rel, rtol=rel)
+
+
+def test_simetria_do_espalhamento():
+    base = analise([(1500, 100, 300)], 3.0, 2.0)
+    troca = analise([(1500, 300, 100)], 2.0, 3.0)
+    for eixo, outro in (("y", "x"), ("x", "y")):
+        iguais(pontos_das_curvas(base, eixo, 0.4),
+               pontos_das_curvas(troca, outro, 0.4))
+    a1, a2 = base.espalhamento(0, 1.3), troca.espalhamento(0, 1.3)
+    assert (a1.a_eq, a1.b_eq, a1.dsigma_area) == pytest.approx(
+        (a2.b_eq, a2.a_eq, a2.dsigma_area))
+    espelho = analise([(1500, 100, -300)], 3.0, 2.0)
+    u = pontos_das_curvas(base, "y", 0.0)
+    for n, v in pontos_das_curvas(espelho, "y", 0.0).items():
+        assert np.allclose(sorted(-v[:, 0]), sorted(u[n][:, 0]), atol=1e-6)
+    centrada = analise([(1500, 0, 0)], 3.0, 2.0)
+    for v in pontos_das_curvas(centrada, "y", 0.0).values():
+        assert np.allclose(sorted(-v[:, 0]), sorted(v[:, 0]), atol=1e-6)
+
+
+@pytest.mark.parametrize("k", [0.5, 3.0])
+def test_escala(k):
+    """Comprimentos x k, N x k² e M x k³: mesmas tensões, curvas x k."""
+    um = analise([(1000, 500, 750)], 3.0, 2.0, gamma=18.0)
+    dois = analise([(1000 * k ** 2, 500 * k ** 3, 750 * k ** 3)], 3 * k, 2 * k,
+                   gamma=18.0, hf=1.5)
+    assert dois.q_liquida_media(0) == pytest.approx(um.q_liquida_media(0))
+    iguais(pontos_das_curvas(dois, "y", 0.3 * k),
+           {n: v * k for n, v in pontos_das_curvas(um, "y", 0.3).items()})
+    # forças x k na mesma geometria, sem alívio: tensões x k, mesmas curvas
+    um = analise([(900, 50, 80)], gamma=0.0)
+    dois = analise([(900 * k, 50 * k, 80 * k)], gamma=0.0)
+    iguais(pontos_das_curvas(dois, "x", 0.0), pontos_das_curvas(um, "x", 0.0))
+    assert dois.espalhamento(0, 1.0).dsigma_area == pytest.approx(
+        k * um.espalhamento(0, 1.0).dsigma_area)
+
+
+# --- ALTA: trechos, descoladas, fronteira ----------------------------------- #
+def test_trechos():
+    an = analise([(1500, 0, 0)], perfil=perfil_s())     # base a 1,5; malha até 4 m
+    assert [tuple(t) for t in an.trechos] == [
+        ("Areia media", 0.0, pytest.approx(1.0), True),
+        ("Argila", pytest.approx(1.0), pytest.approx(3.0), True),
+        ("Compacta", pytest.approx(3.0), pytest.approx(4.0), False)]
+    an = analise([(1500, 0, 0)], perfil=perfil_s(), hf=2.0)
+    assert (an.trechos[0].z0, an.trechos[0].inteira) == (0.0, False)
+    assert [tuple(t) for t in analise([(1500, 0, 0)]).trechos] == [
+        ("Solo sem perfil", 0.0, pytest.approx(4.0), False)]
+
+
+@pytest.mark.parametrize("semente", range(12))
+def test_descoladas(semente):
+    rng = random.Random(semente)
+    cargas = [(rng.uniform(100, 2500), 0.0, 0.0) for _ in range(5)]
+    cargas = [(N, rng.uniform(-.35, .35) * N * 2, rng.uniform(-.35, .35) * N * 3)
+              for N, _, _ in cargas]
+    an = analise(cargas, perfil=perfil_s())
+    *_, env = an.envoltoria()
+    donos = set()
+    for k in range(len(env.maximos)):
+        valores = [(an.campo(i).maximos[k].dsigma or -1, -i)
+                   for i in range(len(cargas)) if an.campo(i).dsigma]
+        maior, i = max(valores)
+        if maior > 0:
+            donos.add(-i)
+    esperado = []
+    for i in sorted(donos):
+        _, fracao = liquido(*cargas[i], 3.0, 2.0, 25.5)
+        if fracao < 1:
+            esperado.append((an.cargas[i].nome, pytest.approx(fracao)))
+    assert env.descoladas == esperado
+
+
+def test_descoladas_do_aceite_e_nome_repetido():
+    for nomes in (("C2", "C3"), ("S", "S")):
+        combs = [Combinacao(n, QP, Esforcos(*c)) for n, c in
+                 zip(nomes, ((1500, 100, 300), (1000, 0, 750)))]
+        solo = Solo(sigma_adm=300, hf=1.5, perfil=perfil_s())
+        res = SimpleNamespace(a=3.0, b=2.0, h=0.6, peso_proprio=0.0)
+        an = sb.AnaliseBlocos(SimpleNamespace(solo=solo, combinacoes=combs), res)
+        *_, env = an.envoltoria()
+        assert env.maximos[0].dsigma == pytest.approx(418.944, abs=0.5)
+        assert env.descoladas == [(nomes[1], pytest.approx(0.75))]
+    *_, env = analise([(1500, 100, 300)], perfil=perfil_s()).envoltoria()
+    assert env.descoladas == []
+
+
+def test_nada_muda_e_sem_veredito():
+    """Chamar o espalhamento não altera o campo; nenhum campo dá parecer."""
+    an = analise([(1000, 0, 750)], perfil=perfil_s())
+    campo = an.campo(0)
+    antes = repr(campo)
+    an.isobaras(0), an.espalhamento(0, 1.0), an.motivo_sem_espalhamento(0)
+    assert repr(campo) == antes and an.campo(0) is campo
+    proibidos = {"ok", "aprovado", "limite", "razao", "sigma_adm"}
+    for tipo in (sb.Espalhamento, sb.Isobara, sb.Trecho):
+        assert not proibidos & set(tipo._fields)
+    assert "[rule:" not in open(sb.__file__, encoding="utf-8").read()
+
+
+def test_elu_fora_e_avisos_separados():
+    """REQ-BLOCOS-01/02: ELU não entra; Meyerhof e argila vão para `notas`."""
+    casos = [CasoCarga("G", Esforcos(N=500, Mx=250, My=350))]
+    s = Sapata(Pilar(0.4, 0.3), Solo(sigma_adm=300.0, hf=1.5, perfil=perfil_s()),
+               Concreto(25.0), Aco(500.0), gerar_combinacoes(casos), 0.045,
+               OpcoesProjeto(geometria_imposta=GeometriaImposta(3.0, 2.0, 0.6),
+                             verificar_recalque=False))
+    res = s.dimensionar()
+    an = sb.AnaliseBlocos(s, res)
+    assert [c.tipo for c in an.cargas] == [
+        c.tipo for c in s.combinacoes if c.tipo is not TipoCombinacao.ELU]
+    i = next(i for i, c in enumerate(an.cargas)
+             if c.tipo is TipoCombinacao.ELS_RARA)
+    campo = an.campo(i)
+    assert any("encosta no solo" in t for t in campo.avisos)
+    assert not any("Meyerhof" in t or "argila" in t for t in campo.avisos)
+    assert [t.split()[0:3] for t in campo.notas] == [
+        ["A", "verificação", "de"], ["Na", "argila,", "o"]]

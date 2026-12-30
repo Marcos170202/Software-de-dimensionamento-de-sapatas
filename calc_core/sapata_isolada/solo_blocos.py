@@ -9,6 +9,8 @@ para desenhar a deformação.
                      [pratica: PC-BOUSSINESQ-pressao-linear-em-poligono]
     afundamento .... soma de fatias por coluna, as mesmas de AnaliseRecalque
                      [pratica: PC-AFUNDAMENTO-POR-COLUNA-somente-desenho]
+    espalhamento ... tronco 2V:1H e isóbaras de Boussinesq, por combinação
+                     [pratica: PC-ESPRAIAMENTO-2V1H]
 
 Nenhum item de norma prescreve estes métodos. Os valores são informativos: não
 dizem se uma camada resiste e não entram no dimensionamento (REQ-PROP-03 e
@@ -32,8 +34,11 @@ from .geotecnia import (
     Solo,
     TipoSubstrato,
     _validar_dominio_propagacao,
+    acrescimo_tensao_2v1h,
 )
+from .momentos import curvas_nivel
 from .momentos_bastos import _recortar, _retangulo, plano_sem_tracao
+from .pintura import encadear_segmentos
 from .recalques import recalque_adensamento
 
 # --- malha (REQ-BLOCOS-03)
@@ -63,6 +68,12 @@ DEFORMACAO_MAX = 0.5              # acima disso a deformação não é desenhada
 DESLOCAMENTO_MAX_B = 0.25         # maior deslocamento desenhado, em B
 DEFORMACAO_MAX_DESENHO = 0.5      # já ampliada; com 1 o bloco viraria do avesso
 
+# --- espalhamento da carga (REQ-BLOCOS-10)
+NIVEIS_ISOBARAS = (0.80, 0.50, 0.20, 0.10)   # frações da pressão líquida média
+ISOBARA_PASSO_B = 0.01            # grade das isóbaras: h0 em B, na borda da base
+ISOBARA_CRESCIMENTO = 0.08
+ISOBARA_TOPO_B = 0.001            # em z = 0 a tensão salta na borda da base
+
 _TOL_BORDA = 1e-9                 # [m] ponto na borda conta como dentro
 _TOL_EMPATE = 1e-9                # relativo
 # Mesmo corte de Sapata._estado_tensao entre flexão uniaxial e Meyerhof.
@@ -81,7 +92,12 @@ SEM_COMPRESSAO = "sem compressão na base"
 RESULTANTE_FORA = "a resultante sai da base"
 SEM_EQUILIBRIO = "quase toda a base descola; não há equilíbrio calculável"
 
+SEM_CARGA_LIQUIDA = "Sem carga líquida na base: não há espalhamento a mostrar."
+BASE_DESCOLADA = ("A base encosta só em parte: o tronco 2V:1H não se aplica. O bulbo "
+                  "continua válido.")
+
 PontoPlanta = tuple[float, float]
+PontoCorte = tuple[float, float]                # (h, z) num plano vertical [m]
 Ponto = tuple[float, float, float]
 Influencia = tuple[float, float, float]         # I [-], Jx [m], Jy [m]
 Lado = tuple[float, float, float, float, float]  # x1, y1, ux, uy, comprimento
@@ -172,7 +188,8 @@ class CampoCombinacao:
     Tensões e afundamento de uma combinação. Com `motivo`, não há campo.
 
     `afundamento` e `plano_sapata` são None também quando `deformacao_max`
-    passa de 0,5; o aviso correspondente está em `avisos`.
+    passa de 0,5; o aviso correspondente está em `avisos`. `avisos` qualificam
+    os números; `notas` só explicam.
     """
 
     carga: CargaServico
@@ -184,6 +201,7 @@ class CampoCombinacao:
     plano_sapata: tuple[float, float, float] | None = None
     maximos: list[MaximoCamada] = field(default_factory=list)
     avisos: list[str] = field(default_factory=list)
+    notas: list[str] = field(default_factory=list)
     deformacao_max: float = 0.0               # maior ε das fatias, só p/ o fator
 
 
@@ -197,6 +215,8 @@ class EnvoltoriaBlocos:
     calculadas: int
     total: int                                # combinações válidas
     excluidas: list[tuple[str, str]]          # (nome, motivo)
+    # base em contato só em parte e que governa alguma camada: (nome, fração)
+    descoladas: list[tuple[str, float]]
 
 
 class Quadro(NamedTuple):
@@ -206,6 +226,35 @@ class Quadro(NamedTuple):
     afundamento: list[float] | None
     plano_sapata: tuple[float, float, float] | None
     resultado: bool
+
+
+class Espalhamento(NamedTuple):
+    """Seção do tronco 2V:1H na profundidade z. Valor médio, informativo."""
+
+    z: float                      # [m] abaixo da base
+    a_eq: float                   # [m]
+    b_eq: float                   # [m]
+    dsigma_area: float            # [kPa] média em a_eq x b_eq
+    carga: float                  # [kN] líquida, a mesma em todo z
+
+
+class Isobara(NamedTuple):
+    """Linha de igual Δσz num plano vertical, pontos (h, z) [m]."""
+
+    nivel: float                  # fração da pressão líquida média
+    tensao: float                 # [kPa]
+    curvas: tuple[tuple[PontoCorte, ...], ...]
+    fundo: PontoCorte             # ponto mais fundo
+    aberta: bool                  # sai pela lateral ou pelo fundo da malha
+
+
+class Trecho(NamedTuple):
+    """Parte de uma camada dentro da malha, para as cotas."""
+
+    camada: str
+    z0: float                     # [m] abaixo da base
+    z1: float
+    inteira: bool                 # False: a base ou o fundo da malha a corta
 
 
 class _Tensoes(NamedTuple):
@@ -619,11 +668,80 @@ def _sem_repetir(valores: Iterable[str]) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
+#  Espalhamento da carga
+# --------------------------------------------------------------------------- #
+def _trechos(m: MalhaBlocos, perfil: PerfilGeotecnico | None, hf: float
+             ) -> list[Trecho]:
+    """
+    Fileiras vizinhas da mesma camada, unidas.
+    [req: REQ-BLOCOS-10-espalhamento-da-carga]
+    """
+    if perfil is None:
+        return [Trecho(CAMADA_SEM_PERFIL, 0.0, m.zs[-1], False)]
+    limites = perfil.limites()
+    cortes = [k for k in range(len(m.camadas))
+              if k == 0 or m.camadas[k] != m.camadas[k - 1]]
+    saida = []
+    for k, proximo in pairwise([*cortes, len(m.camadas)]):
+        topo, fundo, camada = limites[m.camadas[k] or 0]
+        saida.append(Trecho(camada.nome, m.zs[k], m.zs[proximo],
+                            topo - hf >= -_TOL_COTA
+                            and fundo - hf <= m.zs[-1] + _TOL_COTA))
+    return saida
+
+
+def _grade_do_bulbo(lado: float, B: float, h_fim: float, z_fim: float
+                    ) -> tuple[list[float], list[float]]:
+    """
+    Linhas h e z das isóbaras, juntas na borda da base e perto dela.
+    [req: REQ-BLOCOS-10-espalhamento-da-carga]
+    """
+    borda, h0 = lado / 2.0, ISOBARA_PASSO_B * B
+    dentro = _graduar(0.0, borda, h0, ISOBARA_CRESCIMENTO)
+    fora = _graduar(0.0, h_fim - borda, h0, ISOBARA_CRESCIMENTO)
+    metade = [*(borda - s for s in reversed(dentro[1:-1])), borda,
+              *(borda + s for s in fora[1:-1]), h_fim]
+    # A segunda parcela só vale com a sondagem acabando colada na base.
+    topo = min(ISOBARA_TOPO_B * B, z_fim / 2.0)
+    zs = [z for z in _graduar(0.0, z_fim, h0, ISOBARA_CRESCIMENTO) if z > topo]
+    return [*(-h for h in reversed(metade)), 0.0, *metade], [topo, *zs]
+
+
+def _isobara(nivel: float, tensao: float, hs: Sequence[float], zs: Sequence[float],
+             valores: Sequence[Sequence[float]]) -> Isobara | None:
+    """Curvas de Δσz = tensao na grade; None se o plano não chega a esse valor."""
+    segmentos = [s for s in curvas_nivel(hs, zs, valores, tensao) if s[0] != s[1]]
+    curvas = tuple(tuple((h, z) for h, z in c) for c in encadear_segmentos(segmentos))
+    pontos = [p for c in curvas for p in c]
+    if not pontos:
+        return None
+    z_fundo = max(z for _, z in pontos)
+    fundo = min((p for p in pontos if p[1] >= z_fundo - _TOL_BORDA),
+                key=lambda p: abs(p[0]))
+    aberta = (z_fundo >= zs[-1] - _TOL_BORDA
+              or max(abs(h) for h, _ in pontos) >= hs[-1] - _TOL_BORDA)
+    return Isobara(nivel, tensao, curvas, fundo, aberta)
+
+
+# --------------------------------------------------------------------------- #
 #  Análise
 # --------------------------------------------------------------------------- #
 def _maior_vizinho(planos: Sequence[float], n: int) -> float:
     """Maior espaçamento entre o plano n e os vizinhos."""
     return max(v - u for u, v in pairwise(planos[max(0, n - 1):n + 2]))
+
+
+def _descoladas(cargas: Sequence[CargaServico], fracoes: dict[int, float],
+                maximos: Sequence[MaximoCamada], donos: Sequence[int]
+                ) -> list[tuple[str, float]]:
+    """
+    Combinações com a base em parte descolada que governam alguma camada.
+    `donos` traz o índice da combinação de cada máximo, porque o nome repete.
+    [req: REQ-BLOCOS-10-espalhamento-da-carga]
+    """
+    governam = {i for m, i in zip(maximos, donos) if m.dsigma is not None}
+    return [(cargas[i].nome, fracoes[i]) for i in sorted(governam)
+            if fracoes[i] < 1.0]
 
 
 def _supera(novo: MaximoCamada, atual: MaximoCamada) -> bool:
@@ -640,6 +758,7 @@ class AnaliseBlocos:
 
     [pratica: PC-BOUSSINESQ-pressao-linear-em-poligono]
     [pratica: PC-AFUNDAMENTO-POR-COLUNA-somente-desenho]
+    [pratica: PC-ESPRAIAMENTO-2V1H]
 
     Só lê `sapata` e `res`. Valores informativos, sem parecer sobre camada
     nenhuma (REQ-PROP-03).
@@ -655,6 +774,8 @@ class AnaliseBlocos:
                              sem deformação
     motivo_sem_malha ....... "" quando há malha
     motivo_sem_deformacao .. "" quando há deformação a desenhar
+    trechos ................ camadas dentro da malha, para as cotas; [] sem malha
+    profundidade_do_tronco . até onde vai o tronco 2V:1H [m]; 0 sem malha
 
     Ordem das listas: bloco = (k·ny + j)·nx + i ;
     vértice = (k·(ny + 1) + j)·(nx + 1) + i.
@@ -673,6 +794,10 @@ class AnaliseBlocos:
         self.avisos_deformacao: list[str] = []
         self.motivo_sem_malha = ""
         self.motivo_sem_deformacao = ""
+        self.trechos: list[Trecho] = []
+        self.profundidade_do_tronco = 0.0
+        self._isobaras: dict[tuple[int, str, float, tuple[float, ...]],
+                             list[Isobara]] = {}
         self._campos: dict[int, CampoCombinacao] = {}
         self._tensoes_por_esforco: dict[Ponto, _Tensoes] = {}
         self._colunas_por_esforco: dict[Ponto, tuple[
@@ -695,33 +820,41 @@ class AnaliseBlocos:
         if self.malha is None:
             self.motivo_sem_deformacao = self.motivo_sem_malha
             return
+        self.trechos = _trechos(self.malha, self._perfil, self._hf)
+        self.profundidade_do_tronco = min(INFLUENCIA_B * min(self._a, self._b),
+                                          self.malha.zs[-1])
         self._preparar_pontos(self.malha)
         self._preparar_deformacao()
 
     # ------------------------------------------------------------ preparação
     def _preparar_pontos(self, m: MalhaBlocos) -> None:
         """Centros dos blocos e topos das camadas, com I, Jx e Jy da base."""
-        perfil = self._perfil
         cx, cy, cz = ([(u + v) / 2.0 for u, v in pairwise(s)]
                       for s in (m.xs, m.ys, m.zs))
         self._centros = [(x, y, z) for z in cz for y in cy for x in cx]
-        self._nomes = [
-            CAMADA_SEM_PERFIL if perfil is None or indice is None
-            else perfil.camadas[indice].nome for indice in m.camadas]
-        if perfil is not None:
-            por_fileira = [perfil.tensao_vertical_efetiva(self._hf + z) for z in cz]
-            self.sigma_v0 = [s for s in por_fileira for _ in range(len(cx) * len(cy))]
-        self._topos = [
-            _Topo(self._nomes[k], m.zs[k],
-                  None if perfil is None
-                  else perfil.tensao_vertical_efetiva(self._hf + m.zs[k]))
-            for k, indice in enumerate(m.camadas)
-            if k == 0 or indice != m.camadas[k - 1]]
+        self._preparar_camadas(m, cz)
         self._planta = [(x, y) for y in m.ys for x in m.xs]
         self._pontos_topo = [(x, y, topo.z) for topo in self._topos
                              for x, y in self._planta]
         self._base_nos_centros = self._influencia_da_base(self._centros)
         self._base_nos_topos = self._influencia_da_base(self._pontos_topo)
+
+    def _preparar_camadas(self, m: MalhaBlocos, cz: Sequence[float]) -> None:
+        """Nome da camada por fileira, topos e σ'v0 no centro dos blocos."""
+        perfil = self._perfil
+        if perfil is None:
+            self._nomes = [CAMADA_SEM_PERFIL] * len(cz)
+            self._topos = [_Topo(CAMADA_SEM_PERFIL, 0.0, None)]
+            return
+        na_planta = (len(m.xs) - 1) * (len(m.ys) - 1)
+        self._nomes = [perfil.camadas[i or 0].nome for i in m.camadas]
+        self.sigma_v0 = [s for z in cz for s in
+                         [perfil.tensao_vertical_efetiva(self._hf + z)] * na_planta]
+        self._topos = [
+            _Topo(self._nomes[k], m.zs[k],
+                  perfil.tensao_vertical_efetiva(self._hf + m.zs[k]))
+            for k, indice in enumerate(m.camadas)
+            if k == 0 or indice != m.camadas[k - 1]]
 
     def _influencia_da_base(self, pontos: Sequence[Ponto]) -> list[Influencia]:
         return [_influencia(self._base, *p) for p in pontos]
@@ -839,25 +972,29 @@ class AnaliseBlocos:
                 s /= 2.0
         return x, y, maior
 
-    def _avisos_da_carga(self, carga: CargaServico, p: PressaoLiquida) -> list[str]:
-        avisos = []
+    def _avisar(self, campo: CampoCombinacao, p: PressaoLiquida) -> None:
+        """
+        Avisos e notas sobre a pressão na base.
+        [req: REQ-BLOCOS-02-combinacoes-e-carga-na-base]
+        """
+        carga = campo.carga
         if p.fracao_comprimida < 1.0:
             pico = p.q0 + abs(p.kx) * p.a / 2.0 + abs(p.ky) * p.b / 2.0
             parte = min(99.9, 100.0 * p.fracao_comprimida)
-            texto = (f"Só {parte:.1f} % da base encosta no solo. A pressão foi "
-                     f"refeita sem tração; o pico é de {pico:.1f} kPa.")
+            campo.avisos.append(
+                f"Só {parte:.1f} % da base encosta no solo. A pressão foi "
+                f"refeita sem tração; o pico é de {pico:.1f} kPa.")
             # O núcleo não verifica a quase permanente na base.
             if carga.tipo is TipoCombinacao.ELS_RARA and min(
                     6.0 * abs(carga.My) / (carga.N * p.a),
                     6.0 * abs(carga.Mx) / (carga.N * p.b)
                     ) >= _EXCENTRICIDADE_DESPREZIVEL:
-                texto += (" A verificação de tensão na base usa a área efetiva de "
-                          "Meyerhof e mostra outro valor.")
-            avisos.append(texto)
+                campo.notas.append(
+                    "A verificação de tensão na base usa a área efetiva de "
+                    "Meyerhof e mostra outro valor.")
         if carga.N / (p.a * p.b) <= p.alivio:
-            avisos.append("A pressão média não passa do alívio da escavação "
-                          f"({p.alivio:.1f} kPa).")
-        return avisos
+            campo.avisos.append("A pressão média não passa do alívio da escavação "
+                                f"({p.alivio:.1f} kPa).")
 
     # ---------------------------------------------------------- afundamento
     def _colunas(self, m: MalhaBlocos, pressao: PressaoLiquida
@@ -901,7 +1038,7 @@ class AnaliseBlocos:
     def _afundar(self, m: MalhaBlocos, campo: CampoCombinacao,
                  pressao: PressaoLiquida) -> None:
         """
-        Põe no campo o afundamento e os avisos dele; com ε_máx > 0,5, só o aviso.
+        Põe no campo o afundamento e a nota dele; com ε_máx > 0,5, só o aviso.
         [req: REQ-BLOCOS-05-afundamento]
         """
         carga = campo.carga
@@ -918,11 +1055,15 @@ class AnaliseBlocos:
         campo.afundamento, campo.plano_sapata = afundamento, plano
         if carga.tipo is TipoCombinacao.ELS_RARA and any(
                 _adensa(f.camada) for f in self._fatias):
-            campo.avisos.append(
+            campo.notas.append(
                 "Na argila, o afundamento supõe esta carga agindo por muitos anos, "
                 "o que não vale para o vento.")
 
     # -------------------------------------------------------------- consulta
+    def _exigir_combinacao(self, indice: int) -> None:
+        if not 0 <= indice < len(self.cargas):
+            raise IndexError(f"Não há combinação de índice {indice}.")
+
     def campo(self, indice: int) -> CampoCombinacao:
         """
         Tensões e afundamento da combinação `cargas[indice]`, calculados na
@@ -936,15 +1077,14 @@ class AnaliseBlocos:
         índice fora da lista.
         """
         m = self._exigir_malha()
-        if not 0 <= indice < len(self.cargas):
-            raise IndexError(f"Não há combinação de índice {indice}.")
+        self._exigir_combinacao(indice)
         if indice in self._campos:
             return self._campos[indice]
         carga = self.cargas[indice]
         pressao, motivo, dsigma, maximos = self._tensoes(m, indice)
         campo = CampoCombinacao(carga, motivo, pressao, dsigma, maximos=maximos)
         if pressao is not None:
-            campo.avisos = self._avisos_da_carga(carga, pressao)
+            self._avisar(campo, pressao)
             if self._fatias:
                 self._afundar(m, campo, pressao)
         self._campos[indice] = campo
@@ -967,32 +1107,36 @@ class AnaliseBlocos:
 
     def _passos_da_envoltoria(self, m: MalhaBlocos) -> Iterator[EnvoltoriaBlocos]:
         excluidas: list[tuple[str, str]] = []
-        validas: list[int] = []
+        fracoes: dict[int, float] = {}            # combinações válidas
         for i, carga in enumerate(self.cargas):
             pressao, motivo = _pressao_da_carga(carga, self._a, self._b, self._alivio)
             if pressao is None:
                 excluidas.append((carga.nome, motivo))
             else:
-                validas.append(i)
-        if not validas:
-            yield EnvoltoriaBlocos([], [], [], 0, 0, excluidas)
+                fracoes[i] = pressao.fracao_comprimida
+        if not fracoes:
+            yield EnvoltoriaBlocos([], [], [], 0, 0, excluidas, [])
             return
         dsigma: list[float] = []
         governante: list[int] = []
         maximos: list[MaximoCamada] = []
-        for passo, i in enumerate(validas, 1):
+        donos: list[int] = []                     # combinação de cada máximo
+        for passo, i in enumerate(fracoes, 1):
             _, _, novo, novos_maximos = self._tensoes(m, i)
             if passo == 1:
                 dsigma, governante = list(novo), [i] * len(novo)
-                maximos = novos_maximos
+                maximos, donos = novos_maximos, [i] * len(novos_maximos)
             else:
                 governante = [i if v > u else g
                               for u, v, g in zip(dsigma, novo, governante)]
                 dsigma = [max(u, v) for u, v in zip(dsigma, novo)]
-                maximos = [n if _supera(n, atual) else atual
-                           for atual, n in zip(maximos, novos_maximos)]
+                trocar = [_supera(n, atual) for atual, n in zip(maximos, novos_maximos)]
+                donos = [i if t else d for t, d in zip(trocar, donos)]
+                maximos = [n if t else atual
+                           for t, atual, n in zip(trocar, maximos, novos_maximos)]
             yield EnvoltoriaBlocos(dsigma, governante, maximos, passo,
-                                   len(validas), list(excluidas))
+                                   len(fracoes), list(excluidas),
+                                   _descoladas(self.cargas, fracoes, maximos, donos))
 
     def bloco(self, campo_ou_quadro: CampoCombinacao | Quadro | EnvoltoriaBlocos,
               i: int, j: int, k: int) -> dict[str, Any]:
@@ -1040,3 +1184,157 @@ class AnaliseBlocos:
             "sigma_v": None if sigma_v0 is None else sigma_v0 + dsigma,
             "sob_a_base": sob_a_base, "afundamento": afundamento,
             "resultado": resultado}
+
+    # -------------------------------------------------- espalhamento da carga
+    def _carga_liquida(self, indice: int) -> tuple[PressaoLiquida | None, float, str]:
+        """
+        (pressão, q líquida média, "") da combinação, ou (None, 0, motivo).
+
+            q_m = N/(a·b) − alívio, na base inteira
+        """
+        self._exigir_malha()
+        self._exigir_combinacao(indice)
+        carga = self.cargas[indice]
+        pressao, motivo = _pressao_da_carga(carga, self._a, self._b, self._alivio)
+        if pressao is None:
+            return None, 0.0, motivo
+        q_m = carga.N / (self._a * self._b) - self._alivio
+        if q_m <= SEM_ACRESCIMO_ATE:
+            return None, 0.0, SEM_CARGA_LIQUIDA
+        return pressao, q_m, ""
+
+    def q_liquida_media(self, indice: int) -> float | None:
+        """
+        Pressão líquida média da combinação na base inteira [kPa].
+
+            q_m = N/(a·b) − alívio
+
+        É a referência das isóbaras e vale também com a base em parte
+        descolada. None com a combinação recusada ou sem carga líquida.
+        [req: REQ-BLOCOS-10-espalhamento-da-carga]
+        [pratica: PC-BOUSSINESQ-pressao-linear-em-poligono]
+
+        Levanta ValueError sem malha e IndexError com índice fora da lista.
+        """
+        pressao, q_m, _ = self._carga_liquida(indice)
+        return None if pressao is None else q_m
+
+    def motivo_sem_espalhamento(self, indice: int) -> str:
+        """
+        Por que a combinação não tem tronco 2V:1H; "" quando tem.
+
+        O tronco supõe pressão em toda a base: com a base em parte descolada ele
+        não se aplica, mas as isóbaras continuam válidas.
+        [req: REQ-BLOCOS-10-espalhamento-da-carga]
+        [pratica: PC-ESPRAIAMENTO-2V1H]
+
+        Levanta ValueError sem malha e IndexError com índice fora da lista.
+        """
+        pressao, _, motivo = self._carga_liquida(indice)
+        if pressao is not None and pressao.fracao_comprimida < 1.0:
+            return BASE_DESCOLADA
+        return motivo
+
+    def espalhamento(self, indice: int, z: float) -> Espalhamento | None:
+        """
+        Seção do tronco 2V:1H da combinação, z abaixo da base.
+
+            a_eq = a + z ;  b_eq = b + z ;  Δσ_área = q_m·a·b/(a_eq·b_eq)
+
+        q_m é a pressão líquida média da combinação. Com excentricidade o valor
+        continua sendo a média na área. Método não normativo e informativo.
+        [req: REQ-BLOCOS-10-espalhamento-da-carga]
+        [pratica: PC-ESPRAIAMENTO-2V1H]
+
+        None com `motivo_sem_espalhamento`. Levanta ValueError sem malha ou com
+        z fora de [0 ; profundidade_do_tronco] e IndexError com índice fora da
+        lista.
+        """
+        motivo = self.motivo_sem_espalhamento(indice)
+        self._exigir_z_do_tronco(z)
+        if motivo:
+            return None
+        _, q_m, _ = self._carga_liquida(indice)
+        a_eq, b_eq = self._a + z, self._b + z
+        dsigma = acrescimo_tensao_2v1h(q_m, self._a, self._b, z)
+        return Espalhamento(z, a_eq, b_eq, dsigma, dsigma * a_eq * b_eq)
+
+    def contorno_do_tronco(self, indice: int, eixo: str, plano: float, z: float
+                           ) -> tuple[PontoCorte, ...]:
+        """
+        Corte do tronco 2V:1H, da base até z, por um plano vertical: quatro
+        pontos (h, z) [m], ou () sem tronco ou se ele não alcança o plano.
+
+        `eixo` é a normal do plano: "y" é o plano y = cte, com h = x; "x" é o
+        plano x = cte, com h = y.
+        [req: REQ-BLOCOS-10-espalhamento-da-carga]
+        [pratica: PC-ESPRAIAMENTO-2V1H]
+
+        Levanta ValueError como `espalhamento`, e também com outro eixo ou plano
+        fora da malha.
+        """
+        motivo = self.motivo_sem_espalhamento(indice)
+        self._exigir_z_do_tronco(z)
+        no_plano, na_normal = self._lados_do_corte(eixo, plano)
+        z_i = max(0.0, 2.0 * abs(plano) - na_normal)
+        if motivo or z_i >= z:
+            return ()
+        topo, fundo = (no_plano + z_i) / 2.0, (no_plano + z) / 2.0
+        return (-topo, z_i), (-fundo, z), (fundo, z), (topo, z_i)
+
+    def isobaras(self, indice: int, eixo: str = "y", plano: float = 0.0,
+                 niveis: Sequence[float] = NIVEIS_ISOBARAS) -> list[Isobara]:
+        """
+        Bulbo de tensões da combinação num plano vertical: linhas em que Δσz de
+        Boussinesq vale nivel·q_m. Eixo e plano como em `contorno_do_tronco`.
+
+        Vale também com a base em parte descolada. Nível que o plano não alcança
+        fica fora da lista. Calculado quando pedido e guardado. Método não
+        normativo e informativo.
+        [req: REQ-BLOCOS-10-espalhamento-da-carga]
+        [pratica: PC-BOUSSINESQ-pressao-linear-em-poligono]
+
+        Levanta ValueError sem malha, com eixo ou plano inválido ou nível fora
+        de ]0 ; 1], e IndexError com índice fora da lista.
+        """
+        pressao, q_m, _ = self._carga_liquida(indice)
+        self._lados_do_corte(eixo, plano)
+        if not all(0.0 < n <= 1.0 for n in niveis):
+            raise ValueError(f"niveis = {tuple(niveis)}: use valores acima de 0 e até 1.")
+        if pressao is None:
+            return []
+        chave = (indice, eixo, plano, tuple(niveis))
+        if chave not in self._isobaras:
+            self._isobaras[chave] = self._calcular_isobaras(
+                pressao, eixo, plano, [(n, n * q_m) for n in niveis])
+        return list(self._isobaras[chave])
+
+    def _calcular_isobaras(self, pressao: PressaoLiquida, eixo: str, plano: float,
+                           niveis: Sequence[tuple[float, float]]) -> list[Isobara]:
+        m = self._exigir_malha()
+        lado, _ = self._lados_do_corte(eixo, plano)
+        hs, zs = _grade_do_bulbo(lado, min(self._a, self._b),
+                                 (m.xs if eixo == "y" else m.ys)[-1], m.zs[-1])
+        pontos = [(h, plano, z) if eixo == "y" else (plano, h, z)
+                  for z in zs for h in hs]
+        campo = _acrescimos(pressao, pontos, self._influencia_da_base(pontos))
+        valores = [campo[k:k + len(hs)] for k in range(0, len(campo), len(hs))]
+        curvas = (_isobara(nivel, tensao, hs, zs, valores)
+                  for nivel, tensao in niveis if tensao > SEM_ACRESCIMO_ATE)
+        return [c for c in curvas if c is not None]
+
+    def _exigir_z_do_tronco(self, z: float) -> None:
+        if not 0.0 <= z <= self.profundidade_do_tronco + _TOL_BORDA:
+            raise ValueError(f"z = {z} m: use de 0 a {self.profundidade_do_tronco:.2f} "
+                             "m, a partir da base.")
+
+    def _lados_do_corte(self, eixo: str, plano: float) -> tuple[float, float]:
+        """Lado da base contido no plano e lado na direção da normal [m]."""
+        m = self._exigir_malha()
+        if eixo not in ("x", "y"):
+            raise ValueError(f"eixo = {eixo!r}: use \"x\" ou \"y\".")
+        fim = (m.xs if eixo == "x" else m.ys)[-1]
+        if not abs(plano) <= fim + _TOL_BORDA:
+            raise ValueError(f"plano {eixo} = {plano} m: use de {-fim:.2f} m a "
+                             f"{fim:.2f} m, dentro da malha.")
+        return (self._a, self._b) if eixo == "y" else (self._b, self._a)
