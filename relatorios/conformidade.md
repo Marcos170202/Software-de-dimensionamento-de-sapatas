@@ -1465,3 +1465,58 @@ de tratar `aberta`.
 
 A linha de aceite do bulbo para C4; tela (`ui/`), memorial, desenho do tronco sobre os blocos, qualidade do código e
 mutação (a6). A convenção 2V:1H em si não tem documento no acervo que a comprove.
+
+## Adendo — GATE 3, base que levanta, pilar sem compressão e recalque (ruleset v24 a v26.1)
+
+## (a7) — **APROVADO**: ALTA 55/55, MÉDIA 12/12, BAIXA 1/1
+
+Commit `a357610` (`calc_core` e `ruleset.yaml` iguais aos de `a7e9892`). Testes em
+`tests/test_conformidade_base.py` (68). Referências próprias: plano sem tração por
+Newton, integrais de Gauss da região comprimida e carga pontual de Boussinesq.
+Não há na bibliografia exemplo de terceiros para o que a v24 a v26.1 mudaram; os
+números de aceite são os do `ruleset.yaml`, refeitos por essas referências.
+`kb/exemplos.yaml` não mudou.
+
+| Verificação | Prior. | Resultado |
+|---|---|---|
+| REQ-BASE-07: m e V (A, B, C, C', D, D2, E, Z), balanços desiguais, bielas | ALTA | 0,1 % |
+| Teto N·c (32, 18 e 77 % de contato), rígida e flexível | ALTA | 0,1 % |
+| σ_máx pelo plano sem tração; uma linha só por critério; molas (M_d em Y = 1954,9) | ALTA | passa |
+| REQ-BASE-08 (6 casos) e REQ-BASE-09 | ALTA | passa |
+| Soma das pressões = N e momentos; m, T e teto contra a integral (1.500 sorteios) | ALTA | 1e-6 |
+| Troca de X por Y, sinais de Mx e My, escala das cargas; monotonia em My; continuidade | ALTA | passa |
+| Recalque: centro flexível, camadas e rocha, argila abaixo de 2B, tempos, alertas | ALTA | 0,1 a 0,3 % |
+| Profundidade z_10, 7 razões L/B; invariância do recalque; lados travados; FS sem valor negativo | MÉDIA | passa |
+| Lado travado com as 80 passadas esgotadas | BAIXA | reprova, a favor da segurança |
+
+**Regressão.** Livros: momentos de Bastos (64) e solo em blocos (119) passam.
+Suíte sem os testes de interface: 1.570 passam, 22 pulados. Interface: 130
+passam, 340 pulados.
+
+**Contra a v23 (`04d0240`).** Base toda comprimida: momento idêntico, T difere em
+até 0,0044 %; 60 projetos com carga centrada idênticos (dimensões, M_d, V, σ).
+Base levantada, 3.756 valores: o momento novo nunca é menor (até 11,5 vezes).
+300 perfis: recalques imediato e de adensamento idênticos; o total nunca é menor.
+
+### Discrepâncias (nenhuma em caso de conformidade)
+
+1. **MÉDIA, interface, anterior a este commit.** A tabela-resumo do memorial sai
+   toda "ATENDE" em sapata reprovada só por ser flexível (ex.: 4,00 × 4,00 ×
+   0,90 m, pilar 0,40, N 300: falta a linha de rigidez, que a tela tem) e não tem
+   linha para a ancoragem dos arranques (a tela também não). A reprovação está no
+   texto. O `a357610` cobre as três cargas sem cálculo, não estas duas.
+2. **BAIXA, núcleo, anterior.** `ResultadoSapata.aprovado` é True com "Ancoragem
+   dos arranques do pilar insuficiente" em `reprovacoes` (ex.: 1,40 × 1,40 × 0,45
+   m, φ 25, fck 25, N 300). A tela usa `conferencia.aprovado`, que corrige; a
+   planilha (`excel_export.py`, linha 170) usa o do núcleo.
+3. **BAIXA, consequência de REQ-BASE-04.** b travado em 1,60 m, pilar 0,40 × 0,30,
+   N 900, Mx 200, My 300, σ_adm 200: a v23 aprovava 4,30 m (σ de Meyerhof 239,8);
+   o pico real ali é 333 kPa. Hoje a base só cabe com 7,30 m, no núcleo, e as 80
+   passadas param em 7,25 m, com a mensagem "200 kPa contra 200 kPa".
+
+### Fora
+
+Punção com a base levantada (pendência 8 de `kb/pendencias.md`: alívio por
+N/(a·b)); área comprimida de Meyerhof em duas direções (pendência 6); V38 em sua
+forma geral (o recalque usa o centro flexível; não há medição de terceiros);
+pilar de borda ou de canto; desenhos e 3D; os 340 testes de interface pulados.
