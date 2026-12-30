@@ -24,11 +24,11 @@ from ui.completo.conferencia import aprovado, dimensionar
 from ui.completo.documento import Aviso, Contas, Identificacao, Tabela
 from ui.completo.envio_memorial import MODULOS
 from ui.completo.folhas import SIMBOLO, Texto
-from ui.completo.leitura import parcelas_do_recalque
+from ui.completo.leitura import linhas_do_resumo, parcelas_do_recalque
 from ui.completo.memorial_conteudo import CAPITULOS, ESCOPO, _forca_do_corte, montar
 from ui.completo.memorial_opcoes import OpcoesMemorial, gerar
 from ui.completo.modelo import construir_modelo_visual
-from ui.completo.texto_numeros import decimais
+from ui.completo.texto_numeros import decimais, inteira
 
 
 def _calcular(g=(600.0, 15.0, 8.0, 0.0, 0.0), w=(0.0, 0.0, 45.0, 18.0, 0.0),
@@ -343,3 +343,58 @@ def test_nome_do_arquivo_serve_no_windows():
     i = Identificacao(obra='A/B: "C"', elemento="S1")
     assert memorial_opcoes.nome_de_arquivo(i) == (
         "Memorial de cálculo - S1 - A-B- -C-")
+
+
+IMPOSTA = GeometriaImposta(2.0, 2.0, 0.6, 0.6)
+
+
+@pytest.mark.parametrize("g, w, quais, arranques", [
+    ((200.0, 0.0, 0.0, 0.0, 0.0), (-150.0, 0.0, 0.0, 0.0, 0.0),
+     "com o pilar tracionado", True),
+    ((140.0, 0.0, 0.0, 0.0, 0.0), (-100.0, 0.0, 30.0, 0.0, 0.0),
+     "sem compressão do pilar", False)])
+def test_pilar_que_nao_comprime_diz_o_que_falta_calcular(g, w, quais, arranques):
+    """REQ-BASE-08, casos 3 e 5."""
+    pilar, solo, concreto, aco, cob, _ = exemplo.dados()
+    s = Sapata(pilar, solo, concreto, aco, gerar_combinacoes(
+        [CasoCarga("G", Esforcos(*g)), CasoCarga.vento("W", Esforcos(*w))]),
+        cobrimento=cob, opcoes=OpcoesProjeto(geometria_imposta=IMPOSTA))
+    res = dimensionar(s)
+    assert not aprovado(res) and res.armaduras
+    doc = montar(Identificacao(), s, res)
+    texto = repr(doc)
+    assert (f"A armadura superior, para as combinações {quais}, não foi calculada."
+            in texto)
+    assert ("Os arranques foram verificados só à compressão." in texto) is arranques
+
+
+def test_carga_que_arranca_a_sapata_nao_mostra_conta_de_fator():
+    """REQ-BASE-09."""
+    pilar, solo, concreto, aco, cob, _ = exemplo.dados()
+    s = Sapata(pilar, solo, concreto, aco, gerar_combinacoes(
+        [CasoCarga("G", Esforcos(-300.0, 0.0, 0.0, 0.0, 0.0)),
+         CasoCarga.vento("W", Esforcos(-50.0, 0.0, 0.0, 0.0, 0.0))]), cobrimento=cob,
+        opcoes=OpcoesProjeto(geometria_imposta=GeometriaImposta(1.4, 1.4, 0.6, 0.6)))
+    res = dimensionar(s)
+    assert not res.armaduras
+    texto = repr(montar(Identificacao(), s, res)).replace("\\xa0", "\xa0")
+    assert f"é {inteira('G + W')}. Nela a carga total arranca a sapata" in texto
+    assert "A sapata não atende ao fator de segurança exigido." in texto
+    assert "FS_desl" not in texto and "FS_tomb" not in texto
+    assert "A sapata é estável" not in texto
+
+
+@pytest.mark.parametrize("lado, g, w", [
+    (2.0, (200.0, 0.0), (-150.0, 0.0)), (2.0, (140.0, 0.0), (-100.0, 30.0)),
+    (1.4, (120.0, 200.0), (0.0, 0.0)), (3.0, (600.0, 0.0), (0.0, 0.0))],
+    ids=["tracao", "sem_compressao", "fora_da_base", "flexivel"])
+def test_sapata_reprovada_tem_linha_reprovada_no_resumo(lado, g, w):
+    pilar, solo, concreto, aco, cob, _ = exemplo.dados()
+    casos = [cria(nome, Esforcos(n, 0.0, my, 0.0, 0.0)) for cria, nome, (n, my) in (
+        (CasoCarga, "G", g), (CasoCarga.vento, "W", w))]
+    s = Sapata(pilar, solo, concreto, aco, gerar_combinacoes(casos), cobrimento=cob,
+               opcoes=OpcoesProjeto(geometria_imposta=GeometriaImposta(
+                   lado, lado, 0.6, 0.6)))
+    res = dimensionar(s)
+    assert not aprovado(res)
+    assert any(x.ok is False for x in linhas_do_resumo(res, False))

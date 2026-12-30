@@ -27,6 +27,7 @@ from calc_core.sapata_isolada.momentos import (
 )
 from calc_core.sapata_isolada.pdf import PDF, largura_texto
 from calc_core.sapata_isolada.pranchas import (
+    _como_ler,
     paginas_memorial,
     prancha_formas,
     prancha_momentos,
@@ -720,15 +721,21 @@ COMO_LER_PADRAO = [
     "da combinação última governante. A seção de referência é a face do",
     "pilar (prática de engenharia, não item normativo): sob o pilar o",
     "valor é mantido no patamar da face, e não cresce. A armadura é",
-    "dimensionada pela faixa de borda mais solicitada, por isso o M_d",
-    "adotado corresponde ao pico do mapa integrado na largura da sapata."]
+    "dimensionada pela faixa de borda mais solicitada. O mapa é de uma só",
+    "combinação, e o M_d adotado é o maior entre todas as últimas."]
+TETO = ("parte da base levanta, e o momento da face foi limitado à carga toda na "
+        "borda. O M_d adotado não é o pico do mapa.")
+MODELO = "o M_d adotado vem do modelo de reação do solo, e não do mapa."
 
 
 def como_ler(s):
     res = s.dimensionar()
     pdf = Espia()
     prancha_momentos(pdf, res, campo_momentos(s, res, nx=5, ny=5), "Obra", "-", "1/1")
-    return [t[2] for t in pdf.textos if t[0] == 218 and 50.0 < t[1] < 85.0]
+    linhas = [t for t in pdf.textos if t[0] == 218 and t[1] < 85.0]
+    # tudo dentro do quadro, de x = 215 a 387 e y = 50 a 94
+    assert all(t[1] > 51.0 and t[0] + largura_texto(t[2], t[3]) < 387.0 for t in linhas)
+    return [t[2] for t in linhas]
 
 
 def test_folha_de_momentos_explica_o_momento_adotado():
@@ -740,12 +747,49 @@ def test_folha_de_momentos_explica_o_momento_adotado():
     assert "direção Y, 1/5 da outra direção." in " ".join(
         como_ler(sapata(UM_QUINTO, 0.60, "bastos_ceb70")))
     levanta = como_ler(sapata((1000, 700, 1050, 3.0, 2.0, 0.4, 0.3), 0.90))
-    assert levanta[6:] == [(
-        "Direções X e Y: parte da base levanta, e o momento da face foi limitado à carga "
-        "toda na borda. Fica abaixo do pico do mapa.")]
+    assert levanta == [*COMO_LER_PADRAO, f"Exceção nas direções X e Y: {TETO}"]
     assert como_ler(sapata(EX1, 0.65, "bastos_trapezios")) == [
         *COMO_LER_PADRAO,
         "Calculado na face do pilar: o método escolhido não foi aplicado."]
+
+
+def test_folha_de_momentos_sem_excecao_com_o_mapa_de_outra_combinacao():
+    """Mapa na combinação de X; o M_d de Y vem de outra, sem ser exceção."""
+    casos = [CasoCarga("G", Esforcos(N=1000)),
+             CasoCarga.vento("WX", Esforcos(My=250)),
+             CasoCarga.vento("WY", Esforcos(Mx=150))]
+    s = sapata((0, 0, 0, 3.0, 2.0, 0.2, 0.5), 0.90, combs=gerar_combinacoes(casos))
+    assert como_ler(s) == COMO_LER_PADRAO
+    res = s.dimensionar()
+    assert res.armaduras[1].Md == pytest.approx(335.2, abs=0.05)
+    assert campo_momentos(s, res).my_max * 3.0 == pytest.approx(322.4, abs=0.05)
+
+
+@pytest.mark.parametrize("reacao, metodo, excecoes", [
+    ("grelha", "face_pilar", [f"Exceção na direção Y: {TETO}",
+                              f"Exceção na direção X: {MODELO}"]),
+    ("grelha", "bastos_ceb70", [      # as nove linhas que o quadro tem de caber
+        f"Exceção na direção Y: {TETO}", f"Exceção na direção X: {MODELO}",
+        "Calculado na face do pilar: o método escolhido não foi aplicado."]),
+    ("rigido", "face_pilar", [f"Exceção nas direções X e Y: {TETO}"]),
+])
+def test_cada_direcao_cai_em_no_maximo_uma_excecao(reacao, metodo, excecoes):
+    casos = [CasoCarga("G", Esforcos(N=1000, Mx=428.7, My=939.1))]
+    s = sapata((0, 0, 0, 3.0, 1.0, 0.4, 0.3), 1.10, metodo, gerar_combinacoes(casos),
+               modelo_reacao=reacao, modelo_armadura_rigida="flexao")
+    assert como_ler(s) == [*COMO_LER_PADRAO, *excecoes]
+
+
+def test_excecao_do_modelo_vale_para_as_duas_direcoes():
+    res = sapata(EX3, 0.70).dimensionar()
+    for ar in res.armaduras:
+        ar.modelo_do_momento = "elastico"
+    assert _como_ler(res)[6:] == [f"Exceção nas direções X e Y: {MODELO}"]
+    # com o método aplicado o texto já diz de onde vem o M_d
+    res = sapata(EX3, 0.70, "bastos_ceb70").dimensionar()
+    for ar in res.armaduras:
+        ar.modelo_do_momento = "elastico"
+    assert "Exceção" not in " ".join(_como_ler(res))
 
 
 def test_memorial_em_pdf_nao_corta_linhas():

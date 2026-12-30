@@ -19,6 +19,9 @@ from calc_core.sapata_isolada.sapata import OpcoesProjeto, Sapata
 RAIZ = Path(__file__).resolve().parents[1]
 ROTEIRO = '''
 import json, sys
+_ler = json.loads
+def _nao_e_json(nome): raise ValueError(nome + " não existe em JSON: o navegador recusa")
+json.loads = lambda t: _ler(t, parse_constant=_nao_e_json)
 from ui.web import ponte as p
 assert "tk_falso" in sys.modules["tkinter"].__file__
 s = {"inicio": json.loads(p.iniciar())}
@@ -59,6 +62,8 @@ for nome in p._CRIAR:
     if nome in ("armacao", "modelo3d", "rigida", "grelha"):
         giro = p.desenho(json.dumps({**pedido, "gesto": [40, 5, 1]}))
         s["girou_" + nome] = giro != antes
+s["mef_desviadora"] = json.loads(p.desenho(json.dumps({"nome": "mef", "w": 760, "h": 560,
+    "opcoes": {"grandeza": "desviadora"}})))["estado"]
 s["reto"] = json.loads(p.calcular(json.dumps({**projeto, "pe_arranque": None})))
 s["mem"] = json.loads(p.memorial(json.dumps(
     {"documento": projeto["documento"], "enviados": []})))
@@ -69,19 +74,28 @@ s["volta"] = json.loads(p.abrir(json.dumps(projeto)))["projeto"] == projeto
 s["nao_abre"] = json.loads(p.abrir("{}"))
 p.calcular(json.dumps(projeto))
 s["folha_velha"] = p.folha(0)
+sem_es = json.loads(json.dumps(projeto))
+for c in sem_es["solo"]["perfil"]["camadas"]:
+    c.update(Es=None, nspt=None, tipo="coesivo", Cc=.3, Cs=.05, e0=.9)
+p.calcular(json.dumps(sem_es))
+s["mef_sem_es"] = json.loads(p.desenho(json.dumps(
+    {"nome": "mef", "w": 760, "h": 560})))["estado"]["fixos"]
 s["extremos"] = []
 imposta = {**projeto["opcoes"], "geometria_imposta": {
     "a": 1.4, "b": 1.4, "h": .6, "h0": .6}}
-for cargas in ({"N": 120, "My": 200}, {"N": -300, "My": 0}):
-    r = json.loads(p.calcular(json.dumps({**projeto, "opcoes": imposta, "casos": [
+for cargas, op in [(c, o) for c in ({"N": 120, "My": 200}, {"N": -300, "My": 0})
+                   for o in (imposta, projeto["opcoes"])]:
+    r = json.loads(p.calcular(json.dumps({**projeto, "opcoes": op, "casos": [
         {**projeto["casos"][0], "Mx": 0, **cargas}]})))
     for nome in p._CRIAR:
         if nome not in ("croqui", "terreno"):
-            p.desenho(json.dumps({"nome": nome, "w": 760, "h": 560}))
-    p.memorial(json.dumps({"documento": projeto["documento"], "enviados": []}))
+            json.loads(p.desenho(json.dumps({"nome": nome, "w": 760, "h": 560})))
+    m = json.loads(p.memorial(json.dumps(
+        {"documento": projeto["documento"], "enviados": []})))
+    [json.loads(p.folha(i)) for i in range(len(m["folhas"]))]
     s["extremos"].append([r["aprovada"], r["reprovacoes"], json.loads(p.desenho(
         json.dumps({"nome": "rigida", "w": 760, "h": 560})))["estado"]["resultado"],
-        p.arquivo("pdf")[:5].decode()])
+        p.arquivo("pdf")[:5].decode(), str(r["tabelas"])])
 p.calcular(json.dumps(projeto))
 from ui.web.pintor import decimal
 s["decimal"] = [decimal(t) for t in (
@@ -102,10 +116,23 @@ def web() -> dict:
 
 
 def test_carga_sem_apoio_nao_trava_nenhuma_pagina(web):
-    for aprovada, motivos, resultado, pdf in web["extremos"]:
-        assert not aprovada and motivos
-        assert resultado == "Sem resultado nesta sapata. Veja os alertas em Resultados."
+    """Imposta e automática, com leitura de JSON tão estrita quanto a do navegador."""
+    assert len(web["extremos"]) == 4
+    for aprovada, motivos, resultado, pdf, tabelas in web["extremos"]:
+        assert not aprovada and motivos and "inf" not in tabelas
         assert pdf == "%PDF-"
+    for i in (0, 2):
+        assert web["extremos"][i][2] == (
+            "Sem resultado nesta sapata. Veja os alertas em Resultados.")
+        assert "sem equilíbrio" in web["extremos"][i][4]
+
+
+def test_faixa_de_vencido_se_confere_ao_trocar_de_tela():
+    """REQ-UI-PROCESSAR-01: toda troca de módulo passa por `mostrar`."""
+    fonte = (RAIZ / "ui/web/pagina/app.js").read_text(encoding="utf-8")
+    corpo = fonte[(i := fonte.index("function mostrar(")):fonte.index("\n}", i)]
+    assert "marcarVencido();" in corpo
+    assert "modulo(m) { modulo = m; mostrar(); }" in fonte
 
 
 def test_numeros_sao_os_do_nucleo(web):
@@ -158,6 +185,10 @@ def test_cada_modelo_de_geotecnia_escreve_os_seus_numeros(web):
     assert "só neste modelo: 4,6 mm" in e["mef"]["resultado"]
     assert "em conferência" in e["mef"]["fixos"] == web["inicio"]["fixos_mef"]
     assert "E<sub>s</sub>" in e["mef"]["sobre"]
+    assert web["mef_sem_es"].endswith(web["inicio"]["fixos_mef"])
+    assert "Areia média" in web["mef_sem_es"]
+    assert "Cinza: " in e["mef"]["sobre"]
+    assert "Cinza: " not in web["mef_desviadora"]["sobre"]
 
 
 def test_na_pagina_so_o_botao_calcula():

@@ -55,6 +55,9 @@ DESCRICAO = {
               "duas direções.",
 }
 """O que cada modelo supõe, numa frase."""
+SEM_COMPRESSAO = ("Em outras combinações o pilar não comprime a sapata, e não há pressão "
+                  "para mostrar.")
+"""REQ-UI-REACAO-01, texto exato."""
 
 
 PUXAM = ("Em parte da base as molas puxam a sapata, o que o solo não faz. Ali o modelo "
@@ -78,7 +81,8 @@ def pressoes(sapata: Sapata, res: ResultadoSapata) -> dict[str, Pressao]:
     if campo is not None:
         grade = grade_de_campo_momentos(campo)
         saida["rigida"] = Pressao(_uso("rigida", res), "\n".join(
-            (resumo(grade, campo.combinacao), *map(decimais, campo.alertas))), grade)
+            (resumo(grade, campo.combinacao), *map(decimais, campo.alertas),
+             *[SEM_COMPRESSAO][:bool(res.pilar_sem_compressao)])), grade)
     if res.reacoes and comb:
         negativa = any(min(r.pressao) < 0 for r in res.reacoes.values())
         saida["winkler"] = Pressao(_uso("winkler", res), "\n".join(
@@ -94,7 +98,9 @@ def pressoes(sapata: Sapata, res: ResultadoSapata) -> dict[str, Pressao]:
 def _uso(modelo: str, res: ResultadoSapata) -> str:
     armadas = {ar.modelo for ar in res.armaduras}
     if modelo == "rigida":
-        texto = "Em uso no cálculo, em todas as combinações últimas."
+        texto = ("Em uso no cálculo, nas combinações últimas que o solo equilibra."
+                 if res.pilar_sem_compressao or res.sem_equilibrio else
+                 "Em uso no cálculo, em todas as combinações últimas.")
     elif "flexao" in armadas and res.modelo_reacao in (
             "envoltoria", "elastico" if modelo == "winkler" else "grelha"):
         texto = "Em uso na flexão, junto com a placa rígida: vale o maior momento."

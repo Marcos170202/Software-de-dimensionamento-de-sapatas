@@ -148,9 +148,10 @@ def test_sapata_flexivel_diz_por_que_nao_e_aprovada():
     _, res = _calcular(EX3, 0.45, "bastos_trapezios")
     assert res.momento_bastos.aplicado and not res.rigida
     assert not conferencia.aprovado(res)
-    assert any("só dá como aprovada a sapata rígida" in a for a in res.alertas)
-    assert not any("só dá como aprovada" in a
-                   for a in _calcular(EX1, 0.65, None)[1].alertas)
+    assert [r for r in res.reprovacoes if "flexível" in r] == [
+        "Sapata flexível: a altura de 0,45 m é menor que os 0,67 m da sapata rígida."]
+    assert not any("só dá como aprovada" in a for a in res.alertas)
+    assert not any("flexível" in a for a in _calcular(EX1, 0.65, None)[1].reprovacoes)
 
 
 def test_com_bielas_o_texto_diz_que_e_comparacao():

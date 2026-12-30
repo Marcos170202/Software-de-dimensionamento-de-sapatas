@@ -371,6 +371,12 @@ def _estabilidade(sapata: Sapata, res: ResultadoSapata) -> list:
         "para tombamento.")]
     linhas = []
     t = totais.get(pior.combinacao)
+    if t and t.N_total <= 0:       # REQ-BASE-09: não há conta de fator a mostrar
+        blocos.append(Paragrafo(
+            f"A combinação mais desfavorável é {inteira(pior.combinacao)}. Nela a carga "
+            "total arranca a sapata: não há apoio que resista ao deslizamento nem ao "
+            "tombamento."))
+        t = None
     comb = next((c for c in sapata.combs_els if c.nome == pior.combinacao), None)
     if t and comb and math.isfinite(pior.fs_deslizamento):
         linhas.append(Conta(
@@ -556,9 +562,24 @@ def _dados_do_metodo(mb: ResultadoMomentoBastos) -> Tabela:
                   (20, 80, 30, 30))
 
 
+def _armadura_superior(sapata: Sapata, res: ResultadoSapata) -> list:
+    """O que falta calcular quando o pilar não comprime a sapata (REQ-BASE-08)."""
+    if not res.pilar_sem_compressao:
+        return []
+    quais = ("com o pilar tracionado" if _pilar_tracionado(sapata, res)
+             else "sem compressão do pilar")
+    return [Aviso("Armadura superior", f"A armadura superior, para as combinações "
+                  f"{quais}, não foi calculada.")]
+
+
+def _pilar_tracionado(sapata: Sapata, res: ResultadoSapata) -> bool:
+    return any(c.esforcos.N < -1e-6 for c in sapata.combs_elu
+               if c.nome in res.pilar_sem_compressao)
+
+
 def _flexao(sapata: Sapata, res: ResultadoSapata) -> list:
     if not res.armaduras:
-        return []
+        return _armadura_superior(sapata, res)
     c, fyd = sapata.concreto, sapata.aco.fyd / 10
     fator = sapata.op.fator_armadura_minima
     mb = res.momento_bastos
@@ -578,7 +599,7 @@ def _flexao(sapata: Sapata, res: ResultadoSapata) -> list:
         if com_metodo else
         "O momento na face do pilar serve de comparação: a armadura adotada vem do "
         "modelo de bielas e tirantes e não pode ser menor que a mínima (NBR "
-        "6118:2023, 22.6.3 e 19.3.3.2).")]
+        "6118:2023, 22.6.3 e 19.3.3.2)."), *_armadura_superior(sapata, res)]
     if com_metodo:
         blocos += [
             Paragrafo(f"Método do momento: {mb.nome}. Não é exigência da NBR 6118."),
@@ -658,7 +679,11 @@ def _ancoragem(sapata: Sapata, res: ResultadoSapata) -> list:
         Tabela("Ancoragem", ("Barra", "Diâmetro [mm]", "Necessário [cm]",
                              "Disponível [cm]", "Situação"), linhas,
                (44, 28, 30, 30, 28)),
-        Veredito("Todas as barras têm o comprimento de ancoragem necessário."
+        *([Paragrafo("Os arranques foram verificados só à compressão.")]
+          if arr and _pilar_tracionado(sapata, res) else []),
+        Veredito(("Todas as barras têm o comprimento de ancoragem necessário."
+                  if res.armaduras else "Os arranques do pilar têm o comprimento de "
+                  "ancoragem necessário. As barras da sapata não foram calculadas.")
                  if all(oks) else "Há barras sem o comprimento de ancoragem "
                  "necessário.", all(oks))]
 

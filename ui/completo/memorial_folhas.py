@@ -477,21 +477,21 @@ def _pranchas(f: Folhas, documento: doc.Documento, sapata, res,
         campo = None
     if campo is not None and len(campo.x) < 2:
         campo = None
-    total = 4 if campo else 3
     # A primeira prancha do núcleo desenha na folha aberta; as outras abrem a sua.
     f.nova_pagina(A3_PAISAGEM)
     desenhos = [
         ("Prancha de fôrmas", lambda n: pranchas.prancha_formas(
-            f, res, modelo, obra, quem, n)),
-        ("Prancha de armação", lambda n: pranchas.prancha_armacao(
             f, res, modelo, obra, quem, n))]
-    if campo:
+    if res.armaduras:       # sem equilíbrio, o núcleo não calcula armadura
+        desenhos.append(("Prancha de armação", lambda n: pranchas.prancha_armacao(
+            f, res, modelo, obra, quem, n)))
+    if res.armaduras and campo:
         desenhos.append(("Prancha de momentos", lambda n: (
             pranchas.prancha_momentos(f, res, campo, obra, quem, n))))
     desenhos.append(("Prancha do perfil", lambda n: pranchas.prancha_perfil(
         f, res, modelo, obra, quem, n)))
     for k, (nome, desenhar) in enumerate(desenhos, start=1):
-        desenhar(f"{k}/{total}")
+        desenhar(f"{k}/{len(desenhos)}")
         if nome == "Prancha de armação":
             _pe_do_projeto(f, modelo.get("pe_arranque"))
         f.atual.marcas.append((nome, A3_PAISAGEM[1]))
