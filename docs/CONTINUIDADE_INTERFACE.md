@@ -264,7 +264,19 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
 7. Pilarete: o Marcos pediu dimensionar barras e estribos, com cortante, torção e
    estribos concentrados no topo (fendilhamento). Levantamento em
    `kb/pendencias.md`, V55 a V67. Hoje a janela só confere a armadura digitada.
-8. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
+8. **Melhoramento de solo e cunha de solo**, pedidos em 2026-12-30, para depois das
+   correções e do pilarete. Modelo: o artefato "Melhoramento sob Sapatas" do Marcos.
+   - Melhoramento: camadas sob a sapata (material, espessura, subcamada de
+     compactação, γ, θ), espraiamento 1H:1V, 1H:2V, ângulo dado ou por camada,
+     tensão em cada interface em todas as combinações, espessura mínima, folga em
+     planta, volumes e comparação de métodos. O ruleset recusa isso hoje
+     (REQ-UI-03-sem-lastro e PC-ESPRAIAMENTO-2V1H), porque a NBR 6122 §1 exclui
+     melhoramento do solo. Precisa de regra nova, com fonte própria e aviso.
+   - Cunha: sem cunha, de um lado ou dos dois lados. Com um lado só, dizer qual
+     (±x, ±y) e considerar a excentricidade do peso. O modelo soma o peso no
+     centro, sem esse momento.
+   - A cunha ajuda na estabilidade e aumenta a pressão no solo: conferir os dois.
+9. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 
 ## Testes
