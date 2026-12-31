@@ -83,7 +83,7 @@ def entrada(*camadas, natural=400.0, **outros):
                         if "angulo_do_lastro" in outros else {}))
     return EntradaMelhoramento(**{
         "usar_camadas": True, "camadas": (lastro, *camadas),
-        "sigma_adm_natural": natural, "espaco_livre": True,
+        "sigma_adm_natural": natural, "tipo_da_sigma": "TOTAL", "espaco_livre": True,
         "sigma_considera_agua": True, **outros})
 
 
@@ -185,8 +185,8 @@ def test_c6_espessura_minima(carga, natural, bruta, arredondada, sigma):
     assert e.ate == 4.0
     if bruta is None:
         assert texto_da_espessura(e) == (
-            "Até 4,00 m de camadas, nenhuma espessura atende. Aumente a base ou reveja "
-            "a solução.")
+            "Até 4,00 m de camadas (2 vezes o menor lado da sapata), nenhuma espessura "
+            "atende. Aumente a base ou reveja a solução.")
         return
     assert sigma is None or e.sigma == perto(sigma)
     assert texto_da_espessura(e) == (
@@ -225,8 +225,8 @@ def test_cunha_do_caso_de_aceite():
 def test_c8_pressao_com_a_cunha(lado, com, vale):
     r = calcular(*calculada((600.0, 0.0, 150.0)), so_cunha(lado))
     b = r.cunha.pior_pico
-    assert (b.sem.sigma_max, b.com.sigma_max) == (perto(175.0), perto(com))
-    assert getattr(b, b.decide).sigma_max == perto(vale)
+    assert (b.valor_sem, b.valor_com) == (perto(175.0), perto(com))
+    assert b.valor == perto(vale)
 
 
 def test_c8_so_com_a_cunha_a_pressao_nao_passa():
@@ -284,7 +284,7 @@ def test_c11_deslizamento(lado, com, com_a_opcao):
 def test_c12_espelho_e_troca_de_eixo(outro, geometria, lado):
     def numeros(r):
         b = r.cunha.pior_pico
-        return ([b.sem.sigma_max, b.com.sigma_max, b.com.area_comprimida]
+        return ([b.valor_sem, b.valor_com, r.cunha.pior_area.valor_com]
                 + sorted(f.com for f in r.cunha.fatores) + sigmas(r))
     um = calcular(*calculada((600.0, 0.0, 150.0)),
                   entrada(*brita(0.95), cunha="+x", angulo_da_cunha=60.0))
@@ -361,6 +361,111 @@ def test_c15_sigma_adm_vazia(natural, veredito):
     assert r.topos[1].pior.motivos == ("sigma_adm_vazia",)
 
 
+def acrescimo(*camadas, retirado=18.0, **outros):
+    return entrada(*camadas, **{"tipo_da_sigma": "ACRESCIMO", "gamma_retirado": retirado,
+                                **outros})
+
+
+@pytest.mark.parametrize("retirado, natural", [(18.0, 67.3), (15.0, 70.0)])
+def test_c16_so_o_acrescimo(retirado, natural):
+    s, res = calculada(C1)
+    r = calcular(s, res, acrescimo(*brita(0.85), retirado=retirado))
+    comparadas = [t.pior.comparada for t in r.topos]
+    assert comparadas[::2] == [perto(123.0), perto(natural)]
+    if retirado == 18.0:
+        assert comparadas[1] == perto(118.3)
+    # a tensão continua a mesma; muda só o que se compara
+    assert sigmas(r) == [perto(150.0), perto(146.2), perto(110.5)]
+    assert r.topos[-1].sigma_v0 == pytest.approx(27.0 + retirado * 0.90)
+    for sigma_adm, passa in ((natural + 0.1, True), (natural - 0.1, False)):
+        r = calcular(s, res, acrescimo(*brita(0.85), retirado=retirado,
+                                       natural=sigma_adm))
+        assert r.veredito == (ATENDE_COM_ESCOLHAS if passa else NAO_ATENDE)
+    f, = r.falhas
+    assert (f.valor, f.limite) == (perto(natural), pytest.approx(natural - 0.1))
+    assert f.acrescimo and texto_da_falha(f).startswith("Solo natural: acréscimo de ")
+
+
+@pytest.mark.parametrize("retirado, sigma_adm, bruta, arredondada, sigma", [
+    (18.0, 80.0, 0.56, 0.60, 77.8), (18.0, 100.0, 0.23, 0.25, 98.0),
+    (15.0, 80.0, 0.60, 0.60, None), (15.0, 100.0, 0.24, 0.25, None)])
+def test_c17_espessura_minima_no_acrescimo(retirado, sigma_adm, bruta, arredondada, sigma):
+    s, res = calculada(C1)
+    ent = acrescimo(*brita(None), retirado=retirado, natural=sigma_adm)
+    e = espessura_minima(s, res, ent)
+    assert (e.bruta, e.arredondada, e.acrescimo) == (bruta, arredondada, True)
+    assert sigma is None or e.sigma == perto(sigma)
+    total = espessura_minima(s, res, replace(ent, tipo_da_sigma="TOTAL"))
+    assert (total.motivo, total.ate) == ("nenhuma", 4.0)
+
+
+def test_c18_sem_dizer_o_que_a_sigma_inclui():
+    s, res = calculada(C1)
+    lastro = replace(mel.LASTRO_PADRAO, sigma_adm=10.0)
+    ent = replace(entrada(natural=10.0, tipo_da_sigma=""),
+                  camadas=(lastro, *brita(0.85, sigma=10.0)))
+    r = calcular(s, res, ent)
+    assert (r.veredito, r.falhas, r.faltam) == (NAO_VERIFICADO, (), ("tipo das σ_adm",))
+    assert r.avisos == (mel.AVISO_DO_TIPO,)
+    assert [t.pior.comparada for t in r.topos] == sigmas(r) == [
+        perto(150.0), perto(146.2), perto(110.5)]
+    for t in r.topos:
+        assert (t.sigma_adm, t.limite, t.sigma_v0) == (10.0, None, None)
+        assert (t.pior.situacao, t.pior.motivos) == (
+            NAO_VERIFICADO, ("tipo_da_sigma_vazio",))
+    texto = mel.memorial(r)
+    assert "σ_adm não comparada: NÃO VERIFICADO." in texto
+    assert "σ_adm digitadas: não respondido se são totais ou só o acréscimo." in texto
+    with pytest.raises(EntradaInvalida, match="Falta em Camadas: As σ_adm digitadas são"):
+        espessura_minima(s, res, ent)
+    # o que não depende da σ_adm continua reprovando
+    assert calcular(s, res, replace(ent, folga=0.1)).veredito == NAO_ATENDE
+
+
+@pytest.mark.parametrize("campo, veredito, falta", [
+    ({"espaco_livre": False}, NAO_ATENDE, ()),
+    ({"espaco_livre": None}, NAO_VERIFICADO, ("espaço livre para o espalhamento",)),
+    ({"sigma_considera_agua": False}, NAO_VERIFICADO, ("água considerada nas σ_adm",))])
+def test_c19_espaco_livre_e_agua(campo, veredito, falta):
+    r = calcular(*calculada(C1), entrada(*brita(0.85), **campo))
+    assert (r.veredito, r.faltam) == (veredito, falta)
+    if veredito == NAO_ATENDE:
+        f, = r.falhas
+        assert f.chave == "espaco_livre"
+        assert texto_da_falha(f) == (
+            "Sem espaço livre para o espalhamento: a área alargada não existe inteira.")
+    else:
+        assert r.falhas == ()
+
+
+@pytest.mark.parametrize("M, lado, com", [
+    (0.0, "+x", 6.67), (1e-5, "+x", 6.67), (-1e-5, "+x", 6.67), (5.0, "+x", 4.29),
+    (-5.0, "+x", 6.67), (-12.0, "+x", 6.67), (0.0, "x", 12.5),
+    (0.0, "-x", 6.67), (-5.0, "-x", 4.29)])
+def test_c20_a_cunha_tomba_a_sapata_sem_momento_da_carga(M, lado, com):
+    r = calcular(*calculada((60.0, 0.0, M)), so_cunha(lado, angulo_da_cunha=45.0))
+    f = fator(r, "tombamento_x")
+    assert f.com == perto(com, 6e-3)
+    if M == 0.0:
+        assert f.sem == math.inf and f.decide == "com"
+        assert "Tombamento em x (S1): sem cunha sem solicitação; com cunha" in (
+            mel.memorial(r))
+
+
+def test_c20_cada_aresta():
+    """M = −5: a aresta −x dá 22,5 e não decide."""
+    W, d = 27.0, 1.0 + 1.0 / 3.0
+    assert (60.0 + W / 1.2 * (1.0 + d)) / 5.0 == pytest.approx(22.5)
+    assert mel.tombamento_com_cunha(60.0, -5.0, 2.0, [(W, d)], 1.2) == perto(6.667, 1e-3)
+    assert mel.tombamento_com_cunha(60.0, 1e-7, 2.0, [], 1.2) == math.inf
+    assert mel.tombamento_com_cunha(60.0, 1e-5, 2.0, [], 1.2) == pytest.approx(6e6)
+
+
+def test_c21_cunha_perpendicular_ao_giro():
+    f = fator(calcular(*calculada((600.0, 150.0)), so_cunha("+x")), "tombamento_y")
+    assert (f.sem, f.com) == (perto(6.0, 6e-3), perto(6.13, 6e-3))
+
+
 # --------------------------------------------------------------------------- #
 #  Propriedades
 # --------------------------------------------------------------------------- #
@@ -406,8 +511,7 @@ def test_a_cunha_nao_segura_arranque():
     s, res = calculada((-10.0, 0.0, 5.0, 3.0))
     r = calcular(s, res, entrada(*brita(0.5), cunha="x", angulo_da_cunha=45.0,
                                  contar_cunha=True, declaracoes_da_cunha=TODAS))
-    assert all(f.com == 0.0 and not f.ok for f in r.cunha.fatores
-               if f.verificacao != "tombamento_y")
+    assert all(f.com == 0.0 and not f.ok for f in r.cunha.fatores)
     assert r.topos[0].tensoes[0].motivos == ("sem_compressao",)
     resto = calcular(*calculada((1e-7,)), entrada(*brita(0.5)))
     assert resto.topos[0].pior.motivos == ("sem_compressao",)
@@ -444,7 +548,7 @@ def test_a_camada_nao_aceita_o_1_2_da_borda():
     lastro = replace(mel.LASTRO_PADRAO, sigma_adm=200.0)
     ent = replace(entrada(*brita(0.9)), camadas=(lastro, *brita(0.9)))
     r = calcular(s, res, ent)
-    assert r.veredito == NAO_ATENDE and r.falhas[0].nome == "Lastro de concreto"
+    assert r.veredito == NAO_ATENDE and r.falhas[0].nome == "Lastro de concreto magro"
     assert r.avisos == ("A sapata aceita 1,2·σ_adm na borda; a camada, não.",)
     # com a sapata também reprovada, a frase não cabe
     s2, res2 = calculada((600.0, 0.0, 240.0), sigma_adm=150.0)
@@ -460,6 +564,82 @@ def test_aviso_de_sigma_adm_da_sapata_maior():
         "A σ_adm da sapata (300 kPa) é maior que a da primeira camada (250 kPa).",)
     lastro = replace(mel.LASTRO_PADRAO, sigma_adm=300.0)
     assert calcular(*calculada(C1), replace(entrada(), camadas=(lastro,))).avisos == ()
+
+
+@pytest.mark.parametrize("sigma_adm, avisa", [(272.9, True), (273.0, False)])
+def test_aviso_no_acrescimo_soma_a_terra(sigma_adm, avisa):
+    s, res = calculada(C1)
+    lastro = replace(mel.LASTRO_PADRAO, sigma_adm=sigma_adm)
+    ent = replace(acrescimo(), camadas=(lastro,))
+    assert bool(calcular(s, res, ent).avisos) is avisa
+    assert calcular(s, res, replace(ent, tipo_da_sigma="")).avisos == (mel.AVISO_DO_TIPO,)
+    ent = replace(ent, camadas=(replace(lastro, sigma_adm=200.0),))
+    assert calcular(s, res, ent).avisos == (
+        "A σ_adm da sapata (300 kPa) é maior que a da primeira camada (227 kPa).",)
+
+
+@pytest.mark.parametrize("carga, sigma_adm, lado, pico, area", [
+    ((600.0, 0.0, 150.0), 180.0, "+x", ("com", False), ("sem", True)),
+    ((600.0, 0.0, 150.0), 300.0, "-x", ("sem", True), ("sem", True)),
+    ((600.0, 0.0, 350.0), 900.0, "-x", ("sem", True), ("sem", False)),
+    ((600.0, 0.0, 330.0), 900.0, "+x", ("com", True), ("com", False))])
+def test_qual_decide_na_base(carga, sigma_adm, lado, pico, area):
+    s, res = calculada(carga, sigma_adm=sigma_adm)
+    r = calcular(s, res, so_cunha(lado))
+    c = r.cunha
+    assert (c.pior_pico.decide, c.pior_pico.ok) == pico
+    assert (c.pior_area.decide, c.pior_area.ok) == area
+    assert c.pior_area.limite == pytest.approx(200.0 / 3.0)
+    assert ("area_com_cunha" in [f.chave for f in r.falhas]) is not area[1]
+
+
+def test_a_de_menor_pressao_pode_ser_a_que_reprova():
+    """Com a base levantada a sapata aceita 1,2·σ_adm na borda; a cunha do outro lado
+    encosta a base, baixa a pressão e baixa mais ainda o limite."""
+    s, res = calculada((600.0, 0.0, 215.0), sigma_adm=182.0)
+    assert res.aprovado
+    r = calcular(s, res, so_cunha("-x"))
+    x = r.cunha.pior_pico
+    assert x.valor_com < x.valor_sem < 1.2 * 182.0
+    assert (x.decide, x.ok, x.valor) == ("com", False, x.valor_com)
+    assert x.limite == pytest.approx(182.0)
+    f, = r.falhas
+    assert f.com_cunha and (f.valor, f.limite) == (x.valor_com, x.limite)
+    assert "máximo 182,0 kPa. Decide a situação com cunha: NÃO ATENDE." in mel.memorial(r)
+
+
+def test_pressao_e_area_tem_cada_uma_a_sua_combinacao():
+    r = calcular(*calculada((1500.0,), (300.0, 0.0, 95.0), sigma_adm=900.0),
+                 so_cunha("+x"))
+    assert (r.cunha.pior_pico.combinacao, r.cunha.pior_area.combinacao) == ("S1", "S2")
+
+
+def test_a_combinacao_que_reprova_vem_antes_da_de_maior_pressao():
+    # S1: base levantada, até 1,2·σ_adm; S2: base inteira, até σ_adm
+    r = calcular(*calculada((600.0, 0.0, 260.0), (1180.0,), sigma_adm=200.0),
+                 so_cunha("-x"))
+    x = r.cunha.pior_pico
+    assert (x.combinacao, x.ok) == ("S2", False)
+    assert x.valor < r.cunha.pressao[0].valor_sem
+
+
+def test_sem_equilibrio_so_sem_a_cunha():
+    r = calcular(*calculada((600.0, 0.0, 610.0)), so_cunha("-x"))
+    x = r.cunha.pior_area
+    assert (x.decide, x.ok, x.valor_sem) == ("sem", False, 0.0) and x.valor_com > 0.0
+
+
+def test_falha_so_de_area_no_acrescimo_e_em_por_cento():
+    r = calcular(*calculada((60.0, 0.0, 36.0)), acrescimo(*brita(0.5)))
+    f = next(f for f in r.falhas if f.chave == "tensao")
+    assert (f.unidade, f.acrescimo, f.valor) == ("%", False, pytest.approx(60.0))
+
+
+def test_comparacoes_no_acrescimo():
+    s, res = calculada(C2)
+    a, b = (calcular(s, res, f(*brita(0.95))).comparacoes for f in (entrada, acrescimo))
+    assert a.carga_centrada - b.carga_centrada == pytest.approx(45.0)
+    assert a.boussinesq - b.boussinesq == pytest.approx(45.0)
 
 
 def test_comparacoes_no_topo_do_solo_natural():
@@ -490,13 +670,6 @@ def test_declaracao_da_agua_so_quando_ela_conta(p, pede):
     assert r.pede_agua is pede
     assert r.faltam == (("água considerada nas σ_adm",) if pede else ())
     assert r.veredito == (NAO_VERIFICADO if pede else ATENDE_COM_ESCOLHAS)
-
-
-@pytest.mark.parametrize("resposta", [None, False])
-def test_sem_espaco_livre_declarado_nao_verifica(resposta):
-    r = calcular(*calculada(C1), entrada(*brita(0.85), espaco_livre=resposta))
-    assert r.veredito == NAO_VERIFICADO
-    assert r.faltam == ("espaço livre para o espalhamento",)
 
 
 def test_sem_a_sigma_do_solo_natural():
@@ -591,8 +764,12 @@ def test_espessura_sem_resposta_diz_por_que():
     e = espessura_minima(s, res, entrada(natural=110.0))
     assert (e.motivo, texto_da_espessura(e)) == (
         "so_lastro", "Acrescente uma camada abaixo do lastro.")
+    assert mel.NOMES_DO_TIPO["cascalho"] == "Cascalho"
     e = espessura_minima(s, res, entrada(*brita(None), natural=300.0))
     assert (e.bruta, e.arredondada, e.motivo) == (0.0, 0.0, "sem_camada")
+    assert texto_da_espessura(e) == (
+        "O solo natural já atende sem a última camada. Não considera o recalque nem a "
+        "resistência das camadas.")
     # 0,88 cabe em 0,93; 0,90 não
     s, res = calculada(C1, perfil=perfil(2.44))
     e = espessura_minima(s, res, entrada(*brita(None), natural=110.0))
@@ -637,17 +814,21 @@ def mudada(**campos):
     (mudada(gamma=9.9), "Peso de Brita"), (mudada(gamma=30.1), "Peso de Brita"),
     (mudada(sigma_adm=0.0), "σ_adm de Brita"),
     (mudada(compactar_a_cada=0.0), "Compactar a cada, de Brita"),
-    (mudada(tipo="lastro"), "Lastro de concreto"), (mudada(tipo="gelo"), "Camada 2"),
+    (acrescimo(retirado=None), "Peso do solo retirado"),
+    (acrescimo(retirado=9.9), "Peso do solo retirado"),
+    (acrescimo(retirado=30.1), "Peso do solo retirado"),
+    (entrada(tipo_da_sigma="LIQUIDA"), "As σ_adm digitadas são"),
+    (mudada(tipo="lastro"), "Lastro de concreto magro"), (mudada(tipo="gelo"), "Camada 2"),
     (entrada(natural=0.0), "σ_adm do solo natural"),
     (entrada(folga=-0.1), "Folga em planta"),
     (entrada(espalhamento="3H:1V"), "Espalhamento"),
     (entrada(espalhamento=mel.ESPALHA_ANGULO), "Ângulo do espalhamento"),
     (entrada(espalhamento=mel.ESPALHA_ANGULO, angulo=45.1), "Ângulo do espalhamento"),
-    (entrada(espalhamento=mel.ESPALHA_POR_CAMADA), "Ângulo de Lastro de concreto"),
+    (entrada(espalhamento=mel.ESPALHA_POR_CAMADA), "Ângulo de Lastro de concreto magro"),
     (replace(entrada(), camadas=brita(1.0)), "Camada 1"),
     (replace(entrada(), camadas=()), "Camada 1"),
     (replace(entrada(), camadas=(replace(mel.LASTRO_PADRAO, espessura=0.04),)),
-     "Espessura de Lastro de concreto"),
+     "Espessura de Lastro de concreto magro"),
     (so_cunha("+z"), "Cunha de solo"),
     (so_cunha("+x", angulo_da_cunha=None), "Ângulo com a horizontal"),
     (so_cunha("+x", angulo_da_cunha=44.9), "Ângulo com a horizontal"),
@@ -703,7 +884,7 @@ def test_posicoes_do_corte():
     assert (x.eixo, y.eixo, x.terreno) == ("x", "y", -1.5)
     assert x.sapata[:3] == ((-1.0, 0.0), (1.0, 0.0), (1.0, -0.5))
     assert x.pilar[0] == (-0.4, -0.5) and y.pilar[0] == (-0.9, -0.5)
-    assert [n for n, _ in x.camadas] == ["Lastro de concreto", "Brita"]
+    assert [n for n, _ in x.camadas] == ["Lastro de concreto magro", "Brita"]
     assert x.camadas[1][1][0] == pytest.approx((-1.5, 0.05))
     assert x.camadas[1][1][2] == pytest.approx((1.5, 0.95))
     assert x.tronco[2] == pytest.approx((1.475, 0.95))
@@ -764,6 +945,24 @@ def test_memorial():
     assert "norma permite" not in texto and "—" not in texto
 
 
+def test_memorial_no_acrescimo():
+    s, res = calculada(C1)
+    ent = acrescimo(*brita(0.85), natural=80.0)
+    texto = mel.memorial(calcular(s, res, ent), espessura_minima(s, res, ent))
+    for trecho in (
+            ("σ_adm digitadas: só o acréscimo, sem o peso da terra; solo retirado de 18,0 "
+            "kN/m³."),
+            "terra que já existia = 18,0·1,50 = 27,0 kPa",
+            "terra que já existia = 18,0·1,50 + 18,0·0,90 = 43,2 kPa",
+            "acréscimo = 110,5 − 43,2 = 67,3 kPa", "limite de 80,0 kPa: ATENDE.",
+            "Conferida com 0,60 m: acréscimo de 77,8 kPa contra 80,0 kPa.",
+            "no topo do solo natural, sem a terra que já existia:"):
+        assert trecho in texto, trecho
+    total = mel.memorial(calcular(s, res, entrada(*brita(0.85))))
+    assert "σ_adm digitadas: totais, com o peso da terra." in total
+    assert "já existia" not in total
+
+
 def test_memorial_so_cita_o_livro_em_1h_2v():
     s, res = calculada(C1)
     outro = mel.memorial(calcular(s, res, entrada(
@@ -779,14 +978,15 @@ def test_memorial_sem_equilibrio_nao_mostra_infinito():
     r = calcular(*calculada((600.0, 0.0, 700.0)), entrada(
         *brita(0.5), cunha="-x", angulo_da_cunha=60.0))
     texto = mel.memorial(r)
-    assert "Base comprimida (S1): sem cunha 0,0 %; com cunha 0,0 %: NÃO ATENDE" in texto
+    assert "Base comprimida (S1): sem cunha 0,0 %; com cunha 0,0 %; mínimo 66,7 %. " in texto
+    assert [f.chave for f in r.falhas].count("area_com_cunha") == 0
     assert "sem equilíbrio" in texto and not re.search(r"\binf\b|sem equilíbrio kPa", texto)
 
 
 def test_padroes_num_lugar_so_e_no_resultado():
     r = calcular(*calculada(C1), entrada(*brita(0.85)))
-    assert r.padroes == mel.PADROES == ("1H:2V", "NÃO VERIFICADO", "NENHUMA", None, False,
-                                        1.2, 2.0, True, 1.0)
+    assert r.padroes == mel.PADROES == ("1H:2V", "NÃO VERIFICADO", "", "NENHUMA", None,
+                                        False, 1.2, 2.0, True, 1.0)
     sem_divisor = mel.PADROES._replace(divisor_do_peso_da_cunha=1.0)
     s, res = calculada((600.0, 0.0, 420.0), sigma_adm=2000.0)
     f = fator(calcular(s, res, so_cunha("-x"), sem_divisor), "tombamento_x")

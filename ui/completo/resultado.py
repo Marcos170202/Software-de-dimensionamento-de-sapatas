@@ -117,8 +117,19 @@ class PainelResultado(ttk.Frame):
         self.canvas_resumo.configure(yscrollcommand=barra.set)
         barra.pack(side="right", fill="y")
         self.canvas_resumo.pack(side="left", fill="both", expand=True)
+        self._melhoramento = ttk.Label(aba, text="", style="Painel.TLabel")
+        self._quadro_resumo = quadro
         self.linhas: list[Linha] = []
         self.canvas_resumo.bind("<Configure>", self._desenhar_resumo)
+
+    def do_melhoramento(self, texto: str) -> None:
+        """Uma linha sob o quadro, só com o módulo Melhoramento em uso."""
+        self._melhoramento.configure(text=texto)
+        if texto:
+            self._melhoramento.pack(side="bottom", anchor="w", pady=(8, 0),
+                                    before=self._quadro_resumo)
+        else:
+            self._melhoramento.pack_forget()
 
     def _montar_todas(self, pai: ttk.Frame) -> None:
         ttk.Checkbutton(pai, text="Mostrar todas as combinações",

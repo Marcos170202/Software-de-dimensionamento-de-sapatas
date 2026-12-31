@@ -39,7 +39,7 @@ def test_abas_na_ordem_de_trabalho(app):
     titulos = [app.formulario.tab(i, "text") for i in app.formulario.tabs()]
     assert titulos == ["1. Geometria", "2. Cargas", "3. Solo", "4. Armaduras",
                        "5. Resultados", "6. Geotecnia", "7. Desenhos",
-                       "8. Memorial", "Critérios", "Pilarete"]
+                       "8. Memorial", "Critérios", "Pilarete", "Melhoramento"]
 
 
 @pytest.mark.parametrize("etapa", range(9))

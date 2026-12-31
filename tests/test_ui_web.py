@@ -153,6 +153,7 @@ def test_numeros_sao_os_do_nucleo(web):
 def test_todo_desenho_sai_e_o_3d_gira(web):
     # O do pilarete só existe depois de verificado (tests/test_ui_pilarete.py).
     assert web["desenhos"].pop("pilarete") == []
+    assert web["desenhos"].pop("melhoramento") == []    # tests/test_ui_melhoramento.py
     assert all(len(formas) > 5 for formas in web["desenhos"].values())
     assert all(web["girou_" + n] for n in ("armacao", "modelo3d", "rigida", "grelha"))
     assert sum(f[0] == "b" for f in web["desenhos"]["armacao"]) > 30
@@ -205,10 +206,14 @@ def test_na_pagina_so_o_botao_calcula():
         ("try { r = JSON.parse(await chamar('calcular', texto)); } catch (e) "
          "{ r = { erro: esc(e.message) }; }"),
         "if (pendente) { pendente = false; return calcular(); }",
+        # A conta do módulo Melhoramento, que lê a sapata e não a processa.
+        ("try { await melhorar('calcular'); } catch (e) { return avisar(`A conta não "
+         "terminou: ${e.message}`, 'erro', false, 'melhoramento'); }"),
         "processar() { calcular(); },",
         "await calcular();",
         ("$('#b-calcular').onclick = () => modulo === 'pilarete' ? "
-         "verificarPilarete() : calcular();")]
+         "verificarPilarete() : modulo === 'melhoramento' ? calcularMelhoramento() : "
+         "calcular();")]
 
 
 def test_espalhamento_da_carga_na_pagina(web):
@@ -259,11 +264,12 @@ const src = require('fs').readFileSync(process.argv[1], 'utf8');
 const corta = (ini, fim) => { const i = src.indexOf(ini); if (i < 0) throw new Error(ini);
   return src.slice(i, src.indexOf(fim, i) + fim.length); };
 const f = ini => corta(ini, '\\n}');
-const nos = {}, chamados = [];
+const nos = {}, chamados = [], avisos = [];
 const no = () => ({ set textContent(v) { this.t = v; }, get textContent() { return this.t; },
   set innerHTML(v) { this.t = v; }, get innerHTML() { return this.t; } });
 const env = { $: s => nos[s] ??= no(), esc: t => t, PARADO: {}, NOMES: {}, DE_RESULTADO: ['resultados'],
   faltas: () => [], montar: () => dados, receber: p => { dados.nome = p; }, mostrar() {}, ligarCopias() {}, abrirPilarete() {},
+  A_PARTE: ['pilarete', 'melhoramento'], M: {}, abrirMelhoramento() {}, melhorar: async a => { avisos.push(a); },
   perguntar: async t => { chamados.push('pergunta'); return aceita; },
   montarMemorial: async () => ({ arquivo: 'm' }),
   baixar: { save: async a => chamados.push('salvou ' + a.filename) },
@@ -281,7 +287,7 @@ const p = new Function('env', 'dados', `with (env) {
 (async () => {
   const s = {};
   await p.calcular(); s.processado = p.ve();
-  dados.x = 1; p.mudou(); s.mudou = p.ve();
+  dados.x = 1; avisos.length = 0; p.mudou(); p.mudou(); s.mudou = p.ve(); s.avisou = [...avisos];
   await p.salvar('a.json', ''); s.salvo = p.ve();
   chamados.length = 0; await p.exportar('pdf'); s.recusou = [...chamados];
   aceita = true; resposta = { erro: 'motivo' }; chamados.length = 0;
@@ -306,6 +312,8 @@ def test_resultado_vencido_fica_marcado_e_nao_se_exporta():
     mudaram = "Os dados mudaram: toque em Processar"
     assert s["processado"] == ["ok", "Processado", False, True, True, True]
     assert s["mudou"] == ["alerta", mudaram, True, False, True, True]
+    # O módulo Melhoramento, que lê a sapata, fica sabendo uma vez.
+    assert s["avisou"] == ["sapata_mudou"]
     # Salvar o projeto não apaga a marca.
     assert s["salvo"] == ["alerta", f"a.json salvo. {mudaram}", True, False, True, True]
     assert s["recusou"] == ["pergunta"]

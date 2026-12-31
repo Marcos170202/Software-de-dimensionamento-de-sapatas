@@ -41,12 +41,14 @@ from .leitura import linhas_do_resumo
 from .memorial_opcoes import nome_de_arquivo
 from .modelo import construir_modelo_visual
 from .moldura import (
+    MELHORAMENTO,
     PILARETE,
     BarraDeEstado,
     BarraLateral,
     Cabecalho,
     FaixaFerramentas,
 )
+from .painel_melhoramento import PainelMelhoramento
 from .painel_memorial import PainelMemorial
 from .painel_pilarete import PainelPilarete
 from .resultado import PainelResultado
@@ -97,7 +99,10 @@ def _modulo_excel(nome: str):
 
 
 TITULO = "SAPATA ISOLADA"
-PROCESSAR, VERIFICAR_PILARETE = "Processar (F5)", "Verificar pilarete (F5)"
+PROCESSAR = "Processar (F5)"
+A_PARTE = {PILARETE: ("Verificar pilarete", "Escolher armaduras"),
+           MELHORAMENTO: ("Calcular melhoramento", "")}
+"""Módulos à parte da sapata: o botão dourado e o segundo botão de cada um."""
 SUBTITULO = "NBR 6118:2023 · NBR 6122:2022 — escopo amplo"
 
 LARGURA_LATERAL_COMPLETA = 1360
@@ -247,8 +252,8 @@ class AppSapataCompleto(tk.Tk):
              ("salvar", "Salvar", self._salvar_projeto),
              ("exemplo", "Exemplo", self._carregar_exemplo)),
             (("calcular", PROCESSAR, self._principal),)))
-        # O nome muda no módulo Pilarete; o tamanho, não.
-        self.faixa.botoes["calcular"].configure(width=21)
+        # O nome muda nos módulos à parte; o tamanho, não.
+        self.faixa.botoes["calcular"].configure(width=25)
         self.estado = BarraDeEstado(self.faixa, self._segundo_botao)
         self.estado.pack(side="left", fill="y")
         self.faixa.pack(side="top", fill="x")
@@ -292,6 +297,10 @@ class AppSapataCompleto(tk.Tk):
         self.pilarete = PainelPilarete(self.formulario, self._mostrar_situacao)
         self.formulario.insert("end", self.pilarete, text="Pilarete")
         self._cadernos[PILARETE] = self.pilarete.abas
+        self.melhoramento = PainelMelhoramento(self.formulario, self._sapata_em_dia,
+                                               self._mudou_o_melhoramento)
+        self.formulario.insert("end", self.melhoramento, text="Melhoramento")
+        self._cadernos[MELHORAMENTO] = self.melhoramento.abas
         self.memorial.ao_mudar_envio = self._mostrar_envio
         self.memorial.ao_exportar = self._exportar_memorial
         self.memorial.ao_exportar_excel = self._exportar_excel
@@ -304,39 +313,51 @@ class AppSapataCompleto(tk.Tk):
         self._mostrar_envio()
         self._mostrar_situacao()
 
-    # ---------------------------------------------------------- pilarete
+    # ------------------------------------------------- módulos à parte
     @property
-    def _no_pilarete(self) -> bool:
-        return self.formulario.index("current") == PILARETE
+    def _a_parte(self) -> int | None:
+        """O módulo aberto, se não for da sapata."""
+        i = self.formulario.index("current")
+        return i if i in A_PARTE else None
+
+    def _sapata_em_dia(self) -> tuple[Sapata, ResultadoSapata] | None:
+        if self._sapata is None or self._resultado is None or self._desatualizado:
+            return None
+        return self._sapata, self._resultado
 
     def _principal(self) -> None:
-        """O botão dourado e F5: processam a sapata ou verificam o pilarete, nunca
-        os dois (REQ-UI-PILARETE-14)."""
-        if self._no_pilarete:
+        """O botão dourado e F5: processam a sapata ou calculam o módulo aberto, nunca
+        os dois (REQ-UI-PILARETE-14 e REQ-UI-MELHORA-01)."""
+        if self._a_parte == PILARETE:
             self.pilarete.verificar()
+        elif self._a_parte == MELHORAMENTO:
+            self.melhoramento.calcular()
         else:
             self._calcular()
 
     def _segundo_botao(self) -> None:
-        if self._no_pilarete:
+        if self._a_parte == PILARETE:
             self.pilarete.escolher()
         else:
             self._verificar_valores()
 
+    def _mudou_o_melhoramento(self) -> None:
+        self.resultado.do_melhoramento(self.melhoramento.modelo.linha_na_sapata)
+        self._mostrar_situacao()
+
     def _mostrar_situacao(self) -> None:
-        """Botões e situação do módulo aberto: no Pilarete, nada é da sapata."""
-        nele = self._no_pilarete
-        self.faixa.botoes["calcular"].configure(
-            text=f" {VERIFICAR_PILARETE if nele else PROCESSAR}")
-        self._menu_arquivo.entryconfigure(
-            0, label="Verificar pilarete\tF5" if nele else "Processar\tF5")
-        self.estado.botao.configure(
-            text="Escolher armaduras" if nele else "Verificar valores")
-        self.estado.mostrar(not nele)
+        """Botões e situação do módulo aberto: nos módulos à parte, nada é da sapata."""
+        qual = self._a_parte
+        nele = qual is not None
+        principal, segundo = A_PARTE.get(qual, ("Processar", "Verificar valores"))
+        self.faixa.botoes["calcular"].configure(text=f" {principal} (F5)")
+        self._menu_arquivo.entryconfigure(0, label=f"{principal}\tF5")
+        self.estado.mostrar(not nele, segundo)
         # O exemplo é da sapata.
         self.faixa.botoes["exemplo"].configure(
             state="disabled" if nele else "normal")
-        self.lateral.no_lugar(self.pilarete.modelo.situacao if nele else None)
+        self.lateral.no_lugar({PILARETE: self.pilarete, MELHORAMENTO: self.melhoramento}[
+            qual].modelo.situacao if nele else None)
         for rotulo, lado in ((self.status_esquerda, "left"),
                              (self.status_direita, "right")):
             if nele:
@@ -374,6 +395,7 @@ class AppSapataCompleto(tk.Tk):
         self._entrada_editada = True
         if self._resultado is not None:
             self._desatualizado = True
+            self.melhoramento.sapata_mudou()
             self.lateral.definir_situacao("alerta", "Desatualizado",
                                           "Os dados mudaram: F5")
             self.estado.situacao("alerta", "Os dados mudaram: clique em Processar")
@@ -546,6 +568,7 @@ class AppSapataCompleto(tk.Tk):
         self.memorial.atualizar(sapata, resultado, self._modelo, casos,
                                 self._proveniencia_sigma_adm)
         self._desatualizado = False
+        self.melhoramento.sapata_mudou()
         self._atualizar_status(sapata, resultado)
         self.estado.situacao("ok", f"Em dia com os dados "
                                    f"({datetime.now().astimezone():%H:%M:%S})")
@@ -594,7 +617,7 @@ class AppSapataCompleto(tk.Tk):
                                     if v.get()],
                                    self.memorial.opcoes(),
                                    self.formulario.ler_pe_arranque(),
-                                   self.pilarete.bloco())
+                                   self.pilarete.bloco(), self.melhoramento.bloco())
         except ValueError as erro:
             messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
@@ -666,9 +689,10 @@ class AppSapataCompleto(tk.Tk):
         for modulo, var in self.memorial.enviados.items():
             var.set(modulo in dados["memorial"])
         self.memorial.repor_opcoes(dados["documento"])
-        aviso_pilarete = self.pilarete.abrir(dados["pilarete"])
-        if aviso_pilarete:
-            msg_divergentes += f"\n\n{aviso_pilarete}"
+        for aviso in (self.pilarete.abrir(dados["pilarete"]),
+                      self.melhoramento.abrir(dados["melhoramento"])):
+            if aviso:
+                msg_divergentes += f"\n\n{aviso}"
         messagebox.showinfo(
             "Projeto aberto",
             f"Projeto carregado de:\n{caminho}\n\nRevise os campos e calcule "
@@ -701,6 +725,7 @@ class AppSapataCompleto(tk.Tk):
         self._proveniencia_sigma_adm = None
         self._casos = []
         self._desatualizado = False
+        self.melhoramento.sapata_mudou()
         self.estado.situacao("neutro", "Ainda não calculado")
         self.resultado.limpar(mensagem)
         self.memorial.limpar(mensagem)

@@ -38,6 +38,9 @@ ESPALHA_1H_1V = "1H:1V"
 ESPALHA_ANGULO = "ANGULO"
 ESPALHA_POR_CAMADA = "POR_CAMADA"
 SEM_CUNHA = "NENHUMA"
+SEM_TIPO = ""
+TOTAL = "TOTAL"
+ACRESCIMO = "ACRESCIMO"
 
 
 class Padroes(NamedTuple):
@@ -46,6 +49,7 @@ class Padroes(NamedTuple):
 
     espalhamento: str = ESPALHA_1H_2V             # V69
     sigma_adm_vazia: str = NAO_VERIFICADO         # V70
+    tipo_da_sigma: str = SEM_TIPO                 # V70
     cunha: str = SEM_CUNHA                        # V71
     angulo_da_cunha: float | None = None          # V71
     contar_cunha: bool = False                    # V72
@@ -60,12 +64,15 @@ PADROES = Padroes()
 FAIXA = ("A NBR 6122 (§1) não contempla o melhoramento do solo. Módulo de estudo: não "
          "muda a sapata.")
 NOMES_DO_TIPO = {
-    "lastro": "Lastro de concreto", "rachao": "Rachão", "brita": "Brita",
-    "areia": "Areia", "solo_cimento": "Solo-cimento",
+    "lastro": "Lastro de concreto magro", "rachao": "Rachão", "brita": "Brita",
+    "cascalho": "Cascalho", "areia": "Areia", "solo_cimento": "Solo-cimento",
     "solo_compactado": "Solo compactado", "outro": "Outro"}
 NOMES_DO_ESPALHAMENTO = {
     ESPALHA_1H_2V: "1H:2V", ESPALHA_1H_1V: "1H:1V", ESPALHA_ANGULO: "Ângulo digitado",
     ESPALHA_POR_CAMADA: "Um por camada"}
+NOMES_DO_TIPO_DA_SIGMA = {
+    TOTAL: "Totais, com o peso da terra",
+    ACRESCIMO: "Só o acréscimo, sem o peso da terra"}
 NOMES_DA_CUNHA = {
     SEM_CUNHA: "Sem cunha", "+x": "+x", "-x": "−x", "+y": "+y", "-y": "−y",
     "x": "Em x", "y": "Em y"}
@@ -78,6 +85,10 @@ NAO_VERIFICADOS = (
     "puncionamento da camada", "compactação", "durabilidade")
 SOLO_NATURAL = "Solo natural"
 SEM_TERRA_NA_ABA = "Não há terra acima da aba: a cunha não existe."
+SEM_ESPACO_LIVRE = ("Sem espaço livre para o espalhamento: a área alargada não existe "
+                    "inteira.")
+AVISO_DO_TIPO = ("Diga se as σ_adm são totais ou só o acréscimo. Sem isso, a tensão não é "
+                 "comparada.")
 AVISO_DA_BORDA = "A sapata aceita {c}·σ_adm na borda; a camada, não."
 AVISO_DA_SIGMA = ("A σ_adm da sapata ({s} kPa) é maior que a da primeira camada "
                   "({c} kPa).")
@@ -101,7 +112,8 @@ MOTIVOS = {
     "parte_comprimida": "menos de 2/3 da área comprimida",
     "sem_equilibrio": "a carga cai fora da área ou quase toda ela levanta",
     "sem_compressao": "a carga total não comprime o solo",
-    "sigma_adm_vazia": "σ_adm não informada"}
+    "sigma_adm_vazia": "σ_adm não informada",
+    "tipo_da_sigma_vazio": "não se sabe o que a σ_adm inclui"}
 
 
 class EntradaInvalida(ValueError):
@@ -126,7 +138,7 @@ class CamadaMelhoramento:
     tipo: str
     espessura: float | None = None            # [m]
     gamma: float | None = None                # [kN/m³]
-    sigma_adm: float | None = None            # tensão total admitida no topo [kPa]
+    sigma_adm: float | None = None            # admitida no topo [kPa]
     compactar_a_cada: float | None = None     # [m]
     angulo: float | None = None               # com a vertical [graus], um por camada
 
@@ -141,6 +153,8 @@ class EntradaMelhoramento:
     usar_camadas: bool = False
     camadas: tuple[CamadaMelhoramento, ...] = (LASTRO_PADRAO,)
     sigma_adm_natural: float | None = None    # [kPa]
+    tipo_da_sigma: str = PADROES.tipo_da_sigma     # de todas; "" é não respondido
+    gamma_retirado: float | None = None       # solo sob a base [kN/m³], só no acréscimo
     espalhamento: str = PADROES.espalhamento
     angulo: float | None = None               # com a vertical [graus]
     folga: float | None = None                # por lado [m]; None usa a proposta
@@ -185,6 +199,7 @@ class TensaoNoTopo(NamedTuple):
     parte_comprimida: float                   # 0 a 1
     situacao: str
     motivos: tuple[str, ...]                  # chaves de MOTIVOS
+    comparada: float          # o número para pôr ao lado da σ_adm: σ_z ou o acréscimo
 
 
 class Topo(NamedTuple):
@@ -195,13 +210,15 @@ class Topo(NamedTuple):
     a_z: float
     b_z: float
     sigma_adm: float | None
-    limite: float | None                      # σ_adm vezes o coeficiente do pico
+    limite: float | None      # σ_adm vezes o coeficiente do pico; None: não se compara
+    sigma_v0: float | None    # peso da terra que já existia; None fora do acréscimo
     tensoes: tuple[TensaoNoTopo, ...]
     pior: TensaoNoTopo
 
 
 class Comparacoes(NamedTuple):
-    """Só para comparar, no topo do solo natural e na combinação pior [kPa]."""
+    """Só para comparar, no topo do solo natural e na combinação pior [kPa]. No
+    acréscimo, as duas já vêm sem a tensão que existia."""
 
     combinacao: str
     com_cunha: bool
@@ -247,13 +264,22 @@ class LadoDaCunha(NamedTuple):
 
 
 class BaseComCunha(NamedTuple):
-    """Pressão na base da sapata, com os limites dela, sem e com a cunha."""
+    """Pressão máxima [kPa] ou base comprimida [%], sem e com a cunha, com o limite da
+    sapata para a que decide."""
 
     combinacao: str
     sem: EstadoTensao
     com: EstadoTensao
-    decide: str                               # "sem" ou "com": a de maior pico
-    ok: bool                                  # as duas têm de passar
+    valor_sem: float
+    valor_com: float
+    limite: float    # máximo na pressão, mínimo na base comprimida
+    decide: str      # "sem" ou "com": a que falha; se as duas passam ou falham, a pior
+    ok: bool         # as duas têm de passar
+
+    @property
+    def valor(self) -> float:
+        """O número da que decide."""
+        return self.valor_com if self.decide == "com" else self.valor_sem
 
 
 class FatorComCunha(NamedTuple):
@@ -275,9 +301,10 @@ class ResultadoCunha(NamedTuple):
     W: float                                  # peso total [kN]
     dMx: float
     dMy: float
-    base: tuple[BaseComCunha, ...]
-    pior_pico: BaseComCunha                   # maior pico entre as que decidem
-    pior_area: BaseComCunha                   # menor área comprimida
+    pressao: tuple[BaseComCunha, ...]         # uma por combinação
+    area: tuple[BaseComCunha, ...]            # uma por combinação
+    pior_pico: BaseComCunha
+    pior_area: BaseComCunha
     fatores: tuple[FatorComCunha, ...]
     piores_fatores: tuple[FatorComCunha, ...]     # um por verificação
     pediu_contar: bool
@@ -289,7 +316,8 @@ class ResultadoCunha(NamedTuple):
 class Falha(NamedTuple):
     """Uma conta que não passou. `valor` e `limite` na `unidade`; None sem número."""
 
-    chave: str           # "sapata", "tensao", "folga", "base_com_cunha" ou a do fator
+    chave: str           # "sapata", "tensao", "folga", "espaco_livre",
+    #                      "base_com_cunha", "area_com_cunha" ou a do fator
     nome: str
     motivos: tuple[str, ...]
     valor: float | None = None
@@ -297,6 +325,7 @@ class Falha(NamedTuple):
     unidade: str = ""
     combinacao: str = ""
     com_cunha: bool = False
+    acrescimo: bool = False                   # `valor` é σ_z sem o peso da terra
 
 
 Ponto = tuple[float, float]
@@ -341,13 +370,15 @@ class EspessuraMinima(NamedTuple):
     camada: str
     bruta: float | None                       # primeira que atende, em passos de 1 cm
     arredondada: float | None                 # a 5 cm, conferida de novo
-    sigma: float | None                       # σ_z com a arredondada
+    sigma: float | None                       # com a arredondada; o que se compara
     sigma_adm: float
     combinacao: str
     com_cunha: bool
     ate: float                                # soma das camadas até onde se procurou
     limite: str                               # "largura", "agua" ou "perfil"
     motivo: str                               # chave de MOTIVOS_DA_ESPESSURA
+    vezes_o_menor_lado: float                 # limite da procura por "largura"
+    acrescimo: bool                           # `sigma` sem o peso da terra
 
 
 MOTIVOS_DA_ESPESSURA = {
@@ -356,12 +387,13 @@ MOTIVOS_DA_ESPESSURA = {
     "so_lastro": "Acrescente uma camada abaixo do lastro.",
     "sem_espaco": ("As camadas de cima já passam do limite da procura, {z} m abaixo da "
                    "base ({limite})."),
-    "nenhuma": ("Até {z} m de camadas, nenhuma espessura atende. Aumente a base ou "
-                "reveja a solução."),
+    "nenhuma": ("Até {z} m de camadas ({limite}), nenhuma espessura atende. Aumente a "
+                "base ou reveja a solução."),
     "arredondada": ("Com {b} m a tensão no solo natural atende, mas nenhuma espessura "
-                    "arredondada a 5 cm atende até {z} m de camadas."),
-    "sem_camada": "O solo natural já atende sem a última camada."}
-NOMES_DO_LIMITE = {"largura": "múltiplo do menor lado da sapata",
+                    "arredondada a 5 cm atende até {z} m de camadas ({limite})."),
+    "sem_camada": ("O solo natural já atende sem a última camada. Não considera o "
+                   "recalque nem a resistência das camadas.")}
+NOMES_DO_LIMITE = {"largura": "{k} vezes o menor lado da sapata",
                    "agua": "nível d'água", "perfil": "fim do perfil"}
 
 
@@ -437,6 +469,11 @@ def _conferir_camadas(e: EntradaMelhoramento, espessura_da_ultima: bool = True) 
             c.valor(f"Ângulo de {nome}", camada.angulo, no_angulo, regra_do_angulo)
     if e.espalhamento == ESPALHA_ANGULO:
         c.valor("Ângulo do espalhamento", e.angulo, no_angulo, regra_do_angulo)
+    if e.tipo_da_sigma not in (SEM_TIPO, *NOMES_DO_TIPO_DA_SIGMA):
+        raise EntradaInvalida("Camadas", ["As σ_adm digitadas são"], "opção desconhecida.")
+    if e.tipo_da_sigma == ACRESCIMO:
+        c.valor("Peso do solo retirado", e.gamma_retirado,
+                lambda v: minimo <= v <= maximo, "tem de ficar entre 10 e 30 kN/m³.")
     c.valor("σ_adm do solo natural", e.sigma_adm_natural, lambda v: v > 0.0,
             "tem de ser maior que zero.", vazio_pode=True)
     c.valor("Folga em planta", e.folga, lambda v: v >= 0.0, "não pode ser negativa.",
@@ -559,36 +596,50 @@ def tensao_sob_as_camadas(
     return pico, terra, peso, pico + terra + peso, plano.fracao_comprimida
 
 
-def _topo(base: DadosDaBase, cargas: Sequence[_Carga], acima: Sequence[CamadaCalculada],
-          nome: str, sigma_adm: float | None, padroes: Padroes) -> Topo:
+def _sigma_v0(e: EntradaMelhoramento, base: DadosDaBase, z: float) -> float | None:
+    """Tensão da terra que já existia, γ_solo·hf + γ_ret·z [kPa], sem água. None se a
+    σ_adm não é de acréscimo. [req: REQ-MELHORA-03-tensoes-e-veredito]"""
+    if e.tipo_da_sigma != ACRESCIMO:
+        return None
+    assert e.gamma_retirado is not None         # conferido na entrada
+    return base.gamma_solo * base.hf + e.gamma_retirado * z
+
+
+def _topo(e: EntradaMelhoramento, base: DadosDaBase, cargas: Sequence[_Carga],
+          acima: Sequence[CamadaCalculada], nome: str, sigma_adm: float | None,
+          padroes: Padroes) -> Topo:
     """Um plano em todas as combinações. [req: REQ-MELHORA-03-tensoes-e-veredito]"""
     dados = [(c.espessura, c.gamma, c.tangente) for c in acima]
     z = sum(h for h, _, _ in dados)
     avanco = sum(h * t for h, _, t in dados)
-    limite = None if sigma_adm is None else padroes.coef_pico_nas_camadas * sigma_adm
+    limite = (None if sigma_adm is None or e.tipo_da_sigma == SEM_TIPO else
+              padroes.coef_pico_nas_camadas * sigma_adm)
+    sigma_v0 = _sigma_v0(e, base, z)
     tensoes = []
     for c in cargas:
         pico, terra, peso, sigma, parte = tensao_sob_as_camadas(
             base, (c.N, c.Mx, c.My, c.Hx, c.Hy), dados)
+        comparada = sigma - (sigma_v0 or 0.0)
         motivos = []
         if math.isinf(pico):
             motivos.append("sem_compressao" if c.N <= FOLGA_ESFORCO
                            else "sem_equilibrio")
         else:
-            if limite is not None and sigma > limite * (1.0 + _REL):
+            if limite is not None and comparada > limite * (1.0 + _REL):
                 motivos.append("tensao")
             if parte < PARTE_COMPRIMIDA_MINIMA - _REL:
                 motivos.append("parte_comprimida")
         situacao = NAO_ATENDE if motivos else ATENDE
         if not motivos and limite is None:
-            situacao, motivos = padroes.sigma_adm_vazia, ["sigma_adm_vazia"]
+            situacao = padroes.sigma_adm_vazia
+            motivos = ["sigma_adm_vazia" if sigma_adm is None else "tipo_da_sigma_vazio"]
         tensoes.append(TensaoNoTopo(
             c.combinacao, c.com_cunha, c.N, c.Mx + c.Hy * z, c.My + c.Hx * z, pico,
-            terra, peso, sigma, parte, situacao, tuple(motivos)))
+            terra, peso, sigma, parte, situacao, tuple(motivos), comparada))
     # a que falha vem antes, mesmo com tensão menor
     pior = max(tensoes, key=lambda t: (t.situacao == NAO_ATENDE, t.sigma))
     return Topo(nome, z, base.a + 2.0 * avanco, base.b + 2.0 * avanco, sigma_adm, limite,
-                tuple(tensoes), pior)
+                sigma_v0, tuple(tensoes), pior)
 
 
 def _comparar(base: DadosDaBase, solo: Topo) -> Comparacoes | None:
@@ -600,13 +651,13 @@ def _comparar(base: DadosDaBase, solo: Topo) -> Comparacoes | None:
     t = solo.pior
     if t.N <= FOLGA_ESFORCO:
         return None
-    alivio = base.gamma_solo * base.hf
+    alivio, sigma_v0 = base.gamma_solo * base.hf, solo.sigma_v0 or 0.0
     liquida = max(0.0, t.N / (base.a * base.b) - alivio)
     return Comparacoes(
         t.combinacao, t.com_cunha,
-        t.N / (solo.a_z * solo.b_z) + t.terra_em_volta + t.peso_das_camadas,
+        t.N / (solo.a_z * solo.b_z) + t.terra_em_volta + t.peso_das_camadas - sigma_v0,
         acrescimo_tensao_centro(liquida, base.a, base.b, solo.z) + alivio
-        + t.peso_das_camadas)
+        + t.peso_das_camadas - sigma_v0)
 
 
 def _para_cima(valor: float) -> float:
@@ -665,43 +716,69 @@ def tombamento_com_cunha(N: float, M: float, L: float,
                          cunhas: Sequence[tuple[float, float]],
                          divisor: float) -> float:
     """
-    Fator de tombamento numa direção, com o peso das cunhas.
+    Fator de tombamento numa direção, com o peso das cunhas: o menor das duas arestas,
+    s = +1 e s = −1, com ou sem momento da carga.
 
-        braço = L/2 − s·x ,  s = sinal de M ,  x = posição da cunha nesta direção
-        braço > 0: soma (W/divisor)·braço ao que resiste
-        braço < 0: soma W·|braço| ao que tomba
+        braço = L/2 − s·x ,  x = posição da cunha nesta direção
+        resiste = N·L/2 + Σ(W/divisor)·braço ,  nas cunhas com braço > 0
+        tomba = máx(0; s·M) + ΣW·|braço| ,      nas cunhas com braço < 0
 
-    `N` [kN] e `M` [kN·m] na base; cada cunha é (W, x). Sem momento, infinito; com
-    N <= 0, zero: a cunha não resiste a arranque.
+    O momento que alivia uma aresta não soma ao que resiste. A cunha perpendicular ao
+    giro tem x = 0. `N` [kN] e `M` [kN·m] na base; cada cunha é (W, x). Infinito se
+    nada tomba; com N <= 0, zero: a cunha não resiste a arranque.
     [req: REQ-MELHORA-06-cunha] [deriv: DER-ESTATICA-cunha-de-solo]
     """
     if N <= 0.0:
         return 0.0
-    if abs(M) <= FOLGA_ESFORCO:
-        return math.inf
-    resiste, tomba = N * L / 2.0, abs(M)
-    for W, x in cunhas:
-        braco = L / 2.0 - math.copysign(1.0, M) * x
-        if braco > 0.0:
-            resiste += W / divisor * braco
-        else:
-            tomba += W * -braco
-    return resiste / tomba
+    fator = math.inf
+    for s in (1.0, -1.0):
+        resiste, tomba = N * L / 2.0, max(0.0, s * M)
+        for W, x in cunhas:
+            braco = L / 2.0 - s * x
+            if braco > 0.0:
+                resiste += W / divisor * braco
+            else:
+                tomba += W * -braco
+        if tomba > FOLGA_ESFORCO:
+            fator = min(fator, resiste / tomba)
+    return fator
 
 
-def _base_com_cunha(sapata: Sapata, res: ResultadoSapata,
-                    lados: Sequence[LadoDaCunha]) -> list[BaseComCunha]:
-    """Os limites são os da sapata, com o peso inteiro da cunha."""
-    saida = []
+def _decidir(nome: str, sem: EstadoTensao, com: EstadoTensao,
+             passam: tuple[bool, bool], valores: tuple[float, float],
+             limites: tuple[float, float], com_e_pior: bool) -> BaseComCunha:
+    """Decide a que falha; se as duas passam ou falham, a pior. A de menor pressão pode
+    ser a que falha: a sapata aceita mais na borda quando a base levanta."""
+    if passam[0] != passam[1]:
+        com_e_pior = passam[0]
+    return BaseComCunha(nome, sem, com, *valores, limites[com_e_pior],
+                        "com" if com_e_pior else "sem", all(passam))
+
+
+def _comparar_na_base(sapata: Sapata, res: ResultadoSapata, lados: Sequence[LadoDaCunha]
+                      ) -> tuple[list[BaseComCunha], list[BaseComCunha]]:
+    """Pressão e base comprimida em cada combinação, com os limites da sapata e o peso
+    inteiro da cunha. [req: REQ-MELHORA-06-cunha]"""
+    pressao, area = [], []
+    # sem equilíbrio o estado da sapata não traz a área exigida, e a comprimida é zero
+    exigida, por_cento = 100.0 * sapata.op.area_comprimida_minima, 100.0 / (res.a * res.b)
     for comb, sem in zip(sapata.combs_els, res.tensoes, strict=True):
         e = comb.esforcos
         com = sapata._estado_tensao(Combinacao(comb.nome, comb.tipo, replace(
             e, N=e.N + sum(x.W for x in lados), Mx=e.Mx + sum(x.dMx for x in lados),
             My=e.My + sum(x.dMy for x in lados))), res.a, res.b, res.h, res.h0)
-        saida.append(BaseComCunha(comb.nome, sem, com,
-                                  "com" if com.sigma_max > sem.sigma_max else "sem",
-                                  sem.ok and com.ok))
-    return saida
+        pressao.append(_decidir(
+            comb.nome, sem, com,
+            (sem.pico_ok and sem.media_ok, com.pico_ok and com.media_ok),
+            (sem.sigma_max, com.sigma_max), (sem.limite, com.limite),
+            com.sigma_max > sem.sigma_max))
+        area.append(_decidir(
+            comb.nome, sem, com,
+            (sem.area_ok and sem.area_comprimida > 0.0,
+             com.area_ok and com.area_comprimida > 0.0),
+            (por_cento * sem.area_comprimida, por_cento * com.area_comprimida),
+            (exigida, exigida), com.area_comprimida < sem.area_comprimida))
+    return pressao, area
 
 
 def _fatores(sapata: Sapata, res: ResultadoSapata, lados: Sequence[LadoDaCunha],
@@ -743,16 +820,14 @@ def _calcular_cunha(sapata: Sapata, res: ResultadoSapata, e: EntradaMelhoramento
     faltam = tuple(d for d in DECLARACOES_DA_CUNHA if d not in e.declaracoes_da_cunha
                    ) if e.contar_cunha else ()
     conta = e.contar_cunha and not faltam and not agua
-    na_base = _base_com_cunha(sapata, res, lados)
+    pressao, area = _comparar_na_base(sapata, res, lados)
     fatores = _fatores(sapata, res, lados, conta, padroes)
     assert e.angulo_da_cunha is not None        # conferido na entrada
     return ResultadoCunha(
         e.cunha, e.angulo_da_cunha, lados, sum(x.W for x in lados),
-        sum(x.dMx for x in lados), sum(x.dMy for x in lados), tuple(na_base),
-        max(na_base, key=lambda x: (not (x.sem.pico_ok and x.com.pico_ok
-                                         and x.sem.media_ok and x.com.media_ok),
-                                    max(x.sem.sigma_max, x.com.sigma_max))),
-        min(na_base, key=lambda x: min(x.sem.area_comprimida, x.com.area_comprimida)),
+        sum(x.dMx for x in lados), sum(x.dMy for x in lados), tuple(pressao),
+        tuple(area), max(pressao, key=lambda x: (not x.ok, x.valor)),
+        max(area, key=lambda x: (not x.ok, -x.valor)),
         tuple(fatores),
         tuple(min((f for f in fatores if f.verificacao == chave), key=lambda f: f.valor)
               for chave in ("tombamento_x", "tombamento_y", "deslizamento")),
@@ -796,16 +871,15 @@ def _cortar(eixo: str, sapata: Sapata, base: DadosDaBase,
 # --------------------------------------------------------------------------- #
 #  Cálculo
 # --------------------------------------------------------------------------- #
-def _topos(base: DadosDaBase, cargas: Sequence[_Carga],
-           camadas: Sequence[CamadaCalculada], natural: float | None,
-           padroes: Padroes) -> list[Topo]:
-    return [*(_topo(base, cargas, camadas[:i], c.nome, c.sigma_adm, padroes)
+def _topos(e: EntradaMelhoramento, base: DadosDaBase, cargas: Sequence[_Carga],
+           camadas: Sequence[CamadaCalculada], padroes: Padroes) -> list[Topo]:
+    return [*(_topo(e, base, cargas, camadas[:i], c.nome, c.sigma_adm, padroes)
               for i, c in enumerate(camadas)),
-            _topo(base, cargas, camadas, SOLO_NATURAL, natural, padroes)]
+            _topo(e, base, cargas, camadas, SOLO_NATURAL, e.sigma_adm_natural, padroes)]
 
 
 def _falhas(base: DadosDaBase, topos: Sequence[Topo], cava: Escavacao | None,
-            cunha: ResultadoCunha | None) -> list[Falha]:
+            espaco_livre: bool | None, cunha: ResultadoCunha | None) -> list[Falha]:
     falhas = [] if base.aprovada else [Falha("sapata", "Sapata", base.reprovacoes)]
     for topo in topos:
         t = topo.pior
@@ -813,30 +887,28 @@ def _falhas(base: DadosDaBase, topos: Sequence[Topo], cava: Escavacao | None,
             so_area = t.motivos == ("parte_comprimida",)
             falhas.append(Falha(
                 "tensao", topo.nome, t.motivos,
-                100.0 * t.parte_comprimida if so_area else t.sigma,
+                100.0 * t.parte_comprimida if so_area else t.comparada,
                 100.0 * PARTE_COMPRIMIDA_MINIMA if so_area else topo.limite,
-                "%" if so_area else "kPa", t.combinacao, t.com_cunha))
+                "%" if so_area else "kPa", t.combinacao, t.com_cunha,
+                topo.sigma_v0 is not None and not so_area))
     if cava and not cava.folga_ok:
         falhas.append(Falha("folga", "Folga em planta", (), cava.folga_usada,
                             cava.folga_minima, "m"))
+    if cava and espaco_livre is False:
+        falhas.append(Falha("espaco_livre", "Espaço livre", ()))
     if cunha is None:
         return falhas
-    ruins = [x for x in cunha.base if not x.ok]
-    if ruins:
-        x = max(ruins, key=lambda x: max(x.sem.sigma_max, x.com.sigma_max))
-        t_ruim = x.com if not x.com.ok else x.sem
-        so_area = t_ruim.pico_ok and t_ruim.media_ok
-        so_media = t_ruim.pico_ok and not t_ruim.media_ok
-        A = base.a * base.b
+    x = cunha.pior_pico
+    if not x.ok:
         falhas.append(Falha(
             "base_com_cunha", "Pressão na base da sapata",
-            ("parte_comprimida",) if so_area else
-            ("sem_equilibrio",) if math.isinf(t_ruim.sigma_max) else ("tensao",),
-            100.0 * t_ruim.area_comprimida / A if so_area else
-            t_ruim.sigma_media if so_media else t_ruim.sigma_max,
-            100.0 * t_ruim.area_exigida / A if so_area else
-            t_ruim.limite_media if so_media else t_ruim.limite,
-            "%" if so_area else "kPa", x.combinacao, t_ruim is x.com))
+            ("sem_equilibrio",) if math.isinf(x.valor) else ("tensao",),
+            x.valor, x.limite, "kPa", x.combinacao, x.decide == "com"))
+    x = cunha.pior_area
+    if not x.ok and x.valor > 0.0:      # zero é a falta de equilíbrio, já dita acima
+        falhas.append(Falha(
+            "area_com_cunha", "Base comprimida da sapata", ("parte_comprimida",),
+            x.valor, x.limite, "%", x.combinacao, x.decide == "com"))
     falhas.extend(Falha(f.verificacao, NOMES_DO_FATOR[f.verificacao], (), f.valor,
                         f.minimo, "", f.combinacao, f.decide == "com")
                   for f in cunha.piores_fatores if not f.ok)
@@ -879,15 +951,17 @@ def calcular(sapata: Sapata, res: ResultadoSapata, entrada: EntradaMelhoramento,
     pede_agua = False
     if entrada.usar_camadas:
         camadas = _camadas(entrada)
-        topos = _topos(base, _cargas(sapata, res, lados), camadas,
-                       entrada.sigma_adm_natural, padroes)
+        topos = _topos(entrada, base, _cargas(sapata, res, lados), camadas, padroes)
         cava = _escavar(base, camadas, entrada.folga)
         area = cava.lado_x * cava.lado_y
         camadas = [c._replace(volume=area * c.espessura) for c in camadas]
         faltam = [_nome_da_sigma(t.nome) for t in topos[:-1] if t.sigma_adm is None]
         if entrada.sigma_adm_natural is None:
             faltam.append(_nome_da_sigma(SOLO_NATURAL))
-        if not entrada.espaco_livre:
+        if entrada.tipo_da_sigma == SEM_TIPO:
+            faltam.append("tipo das σ_adm")
+            avisos.append(AVISO_DO_TIPO)
+        if entrada.espaco_livre is None:
             faltam.append("espaço livre para o espalhamento")
         perfil = sapata.solo.perfil
         pede_agua = perfil is None or (perfil.nivel_agua is not None and
@@ -895,14 +969,17 @@ def calcular(sapata: Sapata, res: ResultadoSapata, entrada: EntradaMelhoramento,
         if pede_agua and not entrada.sigma_considera_agua:
             faltam.append("água considerada nas σ_adm")
         primeira = topos[0]
-        if primeira.sigma_adm is not None and base.sigma_adm > primeira.sigma_adm:
-            avisos.append(AVISO_DA_SIGMA.format(s=_n(base.sigma_adm, 0),
-                                                c=_n(primeira.sigma_adm, 0)))
+        if primeira.sigma_adm is not None and entrada.tipo_da_sigma != SEM_TIPO:
+            # a da tela Solo é total
+            da_camada = primeira.sigma_adm + (primeira.sigma_v0 or 0.0)
+            if base.sigma_adm > da_camada:
+                avisos.append(AVISO_DA_SIGMA.format(s=_n(base.sigma_adm, 0),
+                                                    c=_n(da_camada, 0)))
         if base.aprovada and "tensao" in primeira.pior.motivos:
             avisos.append(AVISO_DA_BORDA.format(c=_n(base.coef_na_borda, 1)))
     cunha = (_calcular_cunha(sapata, res, entrada, lados, padroes) if lados else None)
 
-    falhas = _falhas(base, topos, cava, cunha)
+    falhas = _falhas(base, topos, cava, entrada.espaco_livre, cunha)
     veredito = (NAO_ATENDE if falhas else NAO_VERIFICADO if faltam
                 else ATENDE_COM_ESCOLHAS)
     return ResultadoMelhoramento(
@@ -927,7 +1004,8 @@ def espessura_minima(sapata: Sapata, res: ResultadoSapata, entrada: EntradaMelho
     [pratica: PC-MELHORAMENTO-tensao-por-camada]
     [deriv: DER-ESTATICA-camadas-sob-a-sapata]
 
-    A espessura da última camada pode estar vazia; a σ_adm do solo natural, não.
+    A espessura da última camada pode estar vazia; a σ_adm do solo natural e o que ela
+    inclui, não.
     Levanta `EntradaInvalida` com o nome do campo.
     """
     base = _dados_da_base(sapata, res)
@@ -935,6 +1013,8 @@ def espessura_minima(sapata: Sapata, res: ResultadoSapata, entrada: EntradaMelho
     natural = entrada.sigma_adm_natural
     if natural is None:
         raise EntradaInvalida("Camadas", ["σ_adm do solo natural"])
+    if entrada.tipo_da_sigma == SEM_TIPO:
+        raise EntradaInvalida("Camadas", ["As σ_adm digitadas são"])
     if entrada.cunha != SEM_CUNHA:
         _conferir_cunha(entrada, base)
     camadas = _camadas(entrada)
@@ -947,7 +1027,9 @@ def espessura_minima(sapata: Sapata, res: ResultadoSapata, entrada: EntradaMelho
             limites.append((perfil.nivel_agua - base.hf, "agua"))
     ate, limite = min(limites, key=lambda x: x[0])
     nada = EspessuraMinima(ultima.nome, None, None, None, natural, "", False,
-                           max(0.0, ate), limite, "so_lastro")
+                           max(0.0, ate), limite, "so_lastro",
+                           padroes.limite_da_espessura,
+                           entrada.tipo_da_sigma == ACRESCIMO)
     if not fixas:
         return nada
     cargas = _cargas(sapata, res, _lados(entrada, base))
@@ -960,7 +1042,7 @@ def espessura_minima(sapata: Sapata, res: ResultadoSapata, entrada: EntradaMelho
         """O topo do solo natural, ou None além do limite."""
         if ja + cm / 100.0 > ate + _M:
             return None
-        return _topo(base, cargas, [*fixas, ultima._replace(espessura=cm / 100.0)],
+        return _topo(entrada, base, cargas, [*fixas, ultima._replace(espessura=cm / 100.0)],
                      SOLO_NATURAL, natural, padroes)
     bruta = None
     cm = 0
@@ -972,7 +1054,7 @@ def espessura_minima(sapata: Sapata, res: ResultadoSapata, entrada: EntradaMelho
             if conferida and conferida.pior.situacao == ATENDE:
                 t = conferida.pior
                 return nada._replace(
-                    bruta=bruta / 100.0, arredondada=redonda / 100.0, sigma=t.sigma,
+                    bruta=bruta / 100.0, arredondada=redonda / 100.0, sigma=t.comparada,
                     combinacao=t.combinacao, com_cunha=t.com_cunha,
                     motivo="" if redonda else "sem_camada")
         cm += PASSO_DA_BUSCA_CM
@@ -986,7 +1068,8 @@ def texto_da_espessura(e: EspessuraMinima) -> str:
     [req: REQ-MELHORA-04-espessura-minima]"""
     return MOTIVOS_DA_ESPESSURA[e.motivo].format(
         t=_n(e.arredondada or 0.0), z=_n(e.ate), b=_n(e.bruta or 0.0),
-        limite=NOMES_DO_LIMITE[e.limite])
+        limite=NOMES_DO_LIMITE[e.limite].format(
+            k=f"{e.vezes_o_menor_lado:g}".replace(".", ",")))
 
 
 # --------------------------------------------------------------------------- #
@@ -1003,6 +1086,10 @@ def _n(valor: float, casas: int = 2) -> str:
 
 def _kpa(valor: float) -> str:
     return _n(valor, 1) + ("" if math.isinf(valor) else " kPa")
+
+
+def _por_cento(valor: float) -> str:
+    return f"{_n(valor, 1)} %"
 
 
 def _fator(valor: float) -> str:
@@ -1030,6 +1117,8 @@ def texto_da_falha(f: Falha) -> str:
     if f.chave == "folga":
         return (f"Folga em planta: {_n(f.valor or 0.0)} m contra "
                 f"{_n(f.limite or 0.0, 3)} m do espalhamento.")
+    if f.chave == "espaco_livre":
+        return SEM_ESPACO_LIVRE
     if f.valor is None or math.isinf(f.valor):
         return f"{f.nome}: {MOTIVOS[f.motivos[0]]} ({onde})."
     if f.unidade == "%":
@@ -1040,7 +1129,8 @@ def texto_da_falha(f: Falha) -> str:
             return f"{f.nome}: {MOTIVOS[f.motivos[0]]} ({onde})."
         extra = ("; " + MOTIVOS["parte_comprimida"] if "parte_comprimida" in f.motivos
                  else "")
-        return (f"{f.nome}: {_n(f.valor, 1)} kPa contra {_n(f.limite, 1)} kPa "
+        nome = f"{f.nome}: " + ("acréscimo de " if f.acrescimo else "")
+        return (f"{nome}{_n(f.valor, 1)} kPa contra {_n(f.limite, 1)} kPa "
                 f"({onde}){extra}.")
     return f"{f.nome}: fator {_n(f.valor)} contra {_n(f.limite or 0.0)} ({onde})."
 
@@ -1066,6 +1156,7 @@ def memorial(r: ResultadoMelhoramento, espessura: EspessuraMinima | None = None)
         linhas += ["", "ESPESSURA MÍNIMA", f"  {texto_da_espessura(espessura)}"]
         if espessura.sigma is not None:
             linhas.append(f"  Conferida com {_n(espessura.arredondada or 0.0)} m: "
+                          f"{'acréscimo de ' if espessura.acrescimo else ''}"
                           f"{_n(espessura.sigma, 1)} kPa contra "
                           f"{_n(espessura.sigma_adm, 1)} kPa.")
     if r.cunha:
@@ -1084,6 +1175,9 @@ def _memorial_padroes(p: Padroes) -> list[str]:
         "PADRÕES DO PROGRAMA",
         f"  Espalhamento: {NOMES_DO_ESPALHAMENTO[p.espalhamento]}.",
         f"  σ_adm não informada: {p.sigma_adm_vazia}.",
+        ("  O que as σ_adm incluem: "
+         + (NOMES_DO_TIPO_DA_SIGMA[p.tipo_da_sigma].lower() if p.tipo_da_sigma
+            else "sem resposta marcada") + "."),
         f"  Limite do pico nas camadas: {_n(p.coef_pico_nas_camadas)}·σ_adm.",
         ("  Espessura mínima procurada até "
         f"{_n(p.limite_da_espessura, 1)} vezes o menor lado."),
@@ -1104,6 +1198,11 @@ def _memorial_escolhas(r: ResultadoMelhoramento) -> list[str]:
         if not r.espalhamento_tem_fonte:
             nome += f" ({SEM_FONTE})"
         linhas.append(f"  Espalhamento: {nome}.")
+        linhas.append("  σ_adm digitadas: " + {
+            SEM_TIPO: "não respondido se são totais ou só o acréscimo.",
+            TOTAL: "totais, com o peso da terra.",
+            ACRESCIMO: "só o acréscimo, sem o peso da terra; solo retirado de "
+                       f"{_n(e.gamma_retirado or 0.0, 1)} kN/m³."}[e.tipo_da_sigma])
         linhas += [f"  {_nome_da_sigma(t.nome)}: {_sigma_adm(t.sigma_adm)}"
                    + ("." if t.sigma_adm is None else f" ({SEM_FONTE}).")
                    for t in r.topos]
@@ -1168,12 +1267,23 @@ def _memorial_camadas(r: ResultadoMelhoramento) -> list[str]:
                 f"{_n(t.peso_das_camadas, 1)} = {_n(t.sigma, 1)} kPa")]
         else:
             linhas.append(f"    σ_z = {_n(t.sigma, 1)} kPa")
-        limite = ("σ_adm não informada" if topo.limite is None else
+        if topo.sigma_v0 is not None:
+            retirado = f" + {_n(r.entrada.gamma_retirado or 0.0, 1)}·{_n(topo.z)}"
+            linhas += [
+                (f"    terra que já existia = {_n(b.gamma_solo, 1)}·{_n(b.hf)}"
+                 f"{retirado if i else ''} = {_n(topo.sigma_v0, 1)} kPa"),
+                (f"    acréscimo = {_n(t.sigma, 1)} − {_n(topo.sigma_v0, 1)} = "
+                 f"{_n(t.comparada, 1)} kPa")]
+        limite = ("σ_adm não informada" if topo.sigma_adm is None else
+                  "σ_adm não comparada" if topo.limite is None else
                   f"limite de {_n(topo.limite, 1)} kPa")
         linhas.append(f"    {limite}: {t.situacao}.")
     if r.comparacoes:
         k = r.comparacoes
-        linhas += ["", ("  Só para comparar, no topo do solo natural: carga centrada "
+        linhas += ["", ("  Só para comparar, no topo do solo natural"
+                        + (", sem a terra que já existia"
+                           if r.topos[-1].sigma_v0 is not None else "")
+                        + ": carga centrada "
                    f"equivalente {_n(k.carga_centrada, 1)} kPa; Boussinesq no centro "
                    f"{_n(k.boussinesq, 1)} kPa.")]
     return linhas
@@ -1197,26 +1307,21 @@ def _memorial_escavacao(r: ResultadoMelhoramento) -> list[str]:
 
 def _memorial_cunha(r: ResultadoMelhoramento, c: ResultadoCunha) -> list[str]:
     linhas = ["CUNHA DE SOLO"]
-    for x in c.lados:
-        eixo = "y" if x.lado[1] == "x" else "x"
+    for lado in c.lados:
+        eixo = "y" if lado.lado[1] == "x" else "x"
         linhas.append(
-            f"  Lado {NOMES_DA_CUNHA[x.lado]}: altura {_n(x.hs)} m, largura "
-            f"{_n(x.p, 3)} m, {_n(x.volume, 3)} m³, {_n(x.W)} kN a {_n(x.d, 3)} m do "
-            f"centro; M_{eixo} muda {_n(x.dMy if eixo == 'y' else x.dMx)} kN·m.")
-    b, A = c.pior_pico, r.base.a * r.base.b
-    linhas += [
-        "",
-        (f"  Pressão na base ({b.combinacao}): sem cunha {_kpa(b.sem.sigma_max)}; "
-        f"com cunha {_kpa(b.com.sigma_max)}. Vale a pressão {b.decide} cunha: "
-        f"{ATENDE if b.ok else NAO_ATENDE}.")]
-    b = c.pior_area
-    # sem equilíbrio não há área exigida na sapata, e a comprimida é zero
-    area_ok = all(x.area_ok and x.area_comprimida > 0.0 for x in (b.sem, b.com))
-    linhas.append(
-        f"  Base comprimida ({b.combinacao}): sem cunha "
-        f"{_n(100.0 * b.sem.area_comprimida / A, 1)} %; com cunha "
-        f"{_n(100.0 * b.com.area_comprimida / A, 1)} %: "
-        f"{ATENDE if area_ok else NAO_ATENDE}.")
+            f"  Lado {NOMES_DA_CUNHA[lado.lado]}: altura {_n(lado.hs)} m, largura "
+            f"{_n(lado.p, 3)} m, {_n(lado.volume, 3)} m³, {_n(lado.W)} kN a "
+            f"{_n(lado.d, 3)} m do centro; M_{eixo} muda "
+            f"{_n(lado.dMy if eixo == 'y' else lado.dMx)} kN·m.")
+    linhas.append("")
+    for nome, x, mostra, limite in (
+            ("Pressão na base", c.pior_pico, _kpa, "máximo"),
+            ("Base comprimida", c.pior_area, _por_cento, "mínimo")):
+        linhas.append(
+            f"  {nome} ({x.combinacao}): sem cunha {mostra(x.valor_sem)}; com cunha "
+            f"{mostra(x.valor_com)}; {limite} {mostra(x.limite)}. Decide a situação "
+            f"{x.decide} cunha: {ATENDE if x.ok else NAO_ATENDE}.")
     for f in c.piores_fatores:
         nome = f"  {NOMES_DO_FATOR[f.verificacao]}"
         if math.isinf(f.valor):

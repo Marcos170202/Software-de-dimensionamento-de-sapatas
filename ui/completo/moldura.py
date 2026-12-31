@@ -18,11 +18,12 @@ ETAPAS = (("geometria", "Geometria"), ("cargas", "Cargas"), ("solo", "Solo"),
           ("armaduras", "Armaduras"), ("resultados", "Resultados"),
           ("geotecnia", "Geotecnia"), ("modelo3d", "Desenhos"),
           ("memorial", "Memorial"),
-          ("criterios", "Critérios"), ("pilarete", "Pilarete"))
+          ("criterios", "Critérios"), ("pilarete", "Pilarete"),
+          ("melhoramento", "Melhoramento"))
 SEPARADA = 8
-"""Critérios e Pilarete não são passos da sapata: ficam abaixo de uma linha e sem
-número."""
-PILARETE = 9
+"""Critérios, Pilarete e Melhoramento não são passos da sapata: ficam abaixo de uma
+linha e sem número."""
+PILARETE, MELHORAMENTO = 9, 10
 
 SITUACOES = {"neutro": "selo_neutro", "ok": "selo_ok", "erro": "selo_erro",
              "alerta": "selo_alerta"}
@@ -167,12 +168,16 @@ class BarraDeEstado(ttk.Frame):
         self._selo.pack(side="left", padx=(16, 0))
         self.situacao("neutro", "Ainda não calculado")
 
-    def mostrar(self, aparece: bool) -> None:
-        """O selo é da sapata: some nos módulos que não são dela."""
-        if aparece:
+    def mostrar(self, selo: bool, botao: str) -> None:
+        """O selo é da sapata: some nos módulos que não são dela. Sem `botao`, o
+        segundo botão também some."""
+        self._selo.pack_forget()
+        self.botao.pack_forget()
+        if botao:
+            self.botao.configure(text=botao)
+            self.botao.pack(side="left", padx=(0, 10))
+        if selo:
             self._selo.pack(side="left", padx=(16, 0))
-        else:
-            self._selo.pack_forget()
 
     def situacao(self, estado: str, texto: str) -> None:
         self._selo.configure(image=imagem(self, SITUACOES[estado]),

@@ -251,6 +251,22 @@ topo e na base. Regras: REQ-UI-PILARETE-13 e 14 e REQ-PILARETE-29, ruleset v27.3
 - `ui/` e `calc_core/` só podem usar a biblioteca padrão
   (`tests/test_so_biblioteca_padrao.py`), senão a web não abre.
 
+### Módulo Melhoramento (2026-12-31)
+
+Pedido pelo Marcos: as funções do aplicativo de melhoramento de solo e a cunha de solo
+de um lado, dos dois ou nenhum. Regras: REQ-MELHORA-01 a 08 e REQ-UI-MELHORA-01 a 03,
+ruleset v28.1. A NBR 6122 (§1) não contempla o melhoramento: o módulo é de estudo, fica
+separado da sapata e não muda o veredito dela.
+
+- `melhoramento.py` tem campos, textos, estado, quadro e o bloco do projeto, sem
+  `tkinter`; a mesa (`painel_melhoramento.py`) e a web (`ponte.melhoramento` e `app.js`)
+  só mostram. `desenho_melhoramento.py` desenha para as duas, com as posições do núcleo.
+- `painel_modulo.py` é a base comum das janelas de Pilarete e Melhoramento.
+- Usa a sapata do último Processar. Se ela muda, a resposta some e o digitado fica.
+- Nunca fica verde: o melhor veredito é "ATENDE com as escolhas declaradas".
+- Aberto com o Marcos: V69 a V75 de `kb/pendencias.md`. A V74 é a principal: falta livro
+  com exemplo resolvido.
+
 ## O que falta
 
 1. **VeigaStruct e LigVeiga: ainda não vistos.** Rodam só no computador do
@@ -280,21 +296,10 @@ topo e na base. Regras: REQ-UI-PILARETE-13 e 14 e REQ-PILARETE-29, ruleset v27.3
 5. Feito: método de Bastos (acima).
 6. Feito: Geotecnia, "Molas de Winkler", mostra a sapata apoiada nas molas de Winkler
    (`ui/completo/molas.py`), ao lado da distribuição linear.
-7. Pilarete: o Marcos pediu dimensionar barras e estribos, com cortante, torção e
-   estribos concentrados no topo (fendilhamento). Levantamento em
-   `kb/pendencias.md`, V55 a V67. Hoje a janela só confere a armadura digitada.
-8. **Melhoramento de solo e cunha de solo**, pedidos em 2026-12-30, para depois das
-   correções e do pilarete. Modelo: o artefato "Melhoramento sob Sapatas" do Marcos.
-   - Melhoramento: camadas sob a sapata (material, espessura, subcamada de
-     compactação, γ, θ), espraiamento 1H:1V, 1H:2V, ângulo dado ou por camada,
-     tensão em cada interface em todas as combinações, espessura mínima, folga em
-     planta, volumes e comparação de métodos. O ruleset recusa isso hoje
-     (REQ-UI-03-sem-lastro e PC-ESPRAIAMENTO-2V1H), porque a NBR 6122 §1 exclui
-     melhoramento do solo. Precisa de regra nova, com fonte própria e aviso.
-   - Cunha: sem cunha, de um lado ou dos dois lados. Com um lado só, dizer qual
-     (±x, ±y) e considerar a excentricidade do peso. O modelo soma o peso no
-     centro, sem esse momento.
-   - A cunha ajuda na estabilidade e aumenta a pressão no solo: conferir os dois.
+7. Feito: dimensionamento do pilarete e módulo Melhoramento (acima).
+8. **Sapata excêntrica** (divisa e canto), pedida em 2026-12-30, com atenção aos eixos.
+   Inclui a punção de borda e canto e a parcela de momento no contorno C. Falta o Marcos
+   responder a V43 de `kb/pendencias.md`.
 9. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 

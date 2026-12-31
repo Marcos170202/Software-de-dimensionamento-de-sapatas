@@ -26,6 +26,7 @@ const D = {
   memorial: '<path d="M6 3h8.500L19 7.500V21H6z"/><path d="M14 3v5h5"/><path stroke="o" d="M9 12h7M9 15h7M9 18h4"/>',
   criterios: '<path d="M5 11h14v9.500H5z"/><path stroke="o" d="M8 11V8a4 4 0 0 1 8 0v3M12 14.500v2.500"/>',
   pilarete: '<path d="M8.500 3h7v12h-7z"/><path d="M3 15h18v5.500H3z"/><path stroke="o" d="M8.500 6h7M8.500 9h7M8.500 12h7"/>',
+  melhoramento: '<path d="M9.5 3h5v4.500H19v4H5v-4h4.500z"/><path stroke="o" d="M4.500 14.500h15M3.500 17.500h17M2.500 20.500h19"/>',
   geotecnia: '<path d="M3 9h18M3 14.500h18M3 20h18"/><path d="M8 9V6h2.500V3h3v3H16v3"/><path stroke="o" d="M7 9c0 5 2 8 5 8s5-3 5-8"/>',
   resultados: '<path d="M4 20V4M4 20h16"/><path stroke="o" d="M8 20v-6M12 20V8M16 20v-9M20 20V6"/>',
 };
@@ -39,7 +40,7 @@ const lista = {};
 for (const n of ['abrir', 'salvar', 'exemplo', 'pdf', 'word', 'excel'])
   lista['faixa_' + n] = icone(n, 26, PETROLEO, '#B08838');
 lista.faixa_calcular = icone('calcular', 26, ESCURO, ESCURO);
-for (const n of ['geometria', 'cargas', 'solo', 'armaduras', 'resultados', 'geotecnia', 'modelo3d', 'memorial', 'criterios', 'pilarete']) {
+for (const n of ['geometria', 'cargas', 'solo', 'armaduras', 'resultados', 'geotecnia', 'modelo3d', 'memorial', 'criterios', 'pilarete', 'melhoramento']) {
   lista['nav_' + n] = icone(n, 22, CREME, OURO);
   lista['nav_' + n + '_ativo'] = icone(n, 22, OURO, OURO);
 }
