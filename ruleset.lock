@@ -5,6 +5,20 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 28 (2026-12-31) — melhoramento do solo e cunha, em módulo separado.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.3: 14 ids novos, nenhum
+# retirado e nenhum status mudou.
+#   novos: PC-MELHORAMENTO-tensao-por-camada; DER-ESTATICA-camadas-sob-a-sapata e
+#          DER-ESTATICA-cunha-de-solo (os três APROVADA_COM_USO_RESTRITO);
+#          REQ-MELHORA-01 a 08; REQ-UI-MELHORA-01 a 03.
+#   mudaram de texto: PC-ESPRAIAMENTO-2V1H, REQ-UI-03-sem-lastro e REQ-UI-PROCESSAR-01.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1 e
+# abrem para o módulo novo, a tela e o bloco do projeto. V69 a V75 abertas.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 27.3 (2026-12-30) — espaçamento máximo do estribo sem cortante e sem torção.
 #
 # Conferido chave a chave com `yaml.safe_load` contra a v27.2: nenhum id novo, nenhum
@@ -775,4 +789,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-db62549b150a03d3f7a2e5daa537507685f9ed53c59d779fd8b979ab777a23b9  ruleset.yaml
+b84c8c5c1929dfb903bb2e6bee562106632a90731c4967520965f575ba56960f  ruleset.yaml

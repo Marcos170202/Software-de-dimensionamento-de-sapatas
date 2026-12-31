@@ -2907,6 +2907,13 @@ Indicações só de memória do extrator, NÃO lidas; não valem como citação,
 - cunha e arrancamento: Meyerhof e Adams; Velloso e Lopes; literatura de fundações de linhas de transmissão;
 - materiais e controle de execução: normas ABNT de compactação, de aterro e de solo-cimento, e especificações do DNIT.
 
+## V75 — A camada aceita 1,2 vez a σ_adm na borda, como a sapata? — decisão HUMANA
+
+**Fonte.** NBR 6122, 7.6.2: a tensão máxima de borda tem de satisfazer "os requisitos de segurança". Não há número. O 1,2 da
+sapata já está pendente.
+**Pergunta.** Nas camadas e no solo natural, a borda pode chegar a 1,2 vez a σ_adm? **Padrão da v28:** não, limite 1,00.
+**Se estiver errado:** o melhoramento sai mais espesso que o necessário, ou a sapata passa e a primeira camada não.
+
 ## Conferência do aplicativo de referência (motor de cálculo; não é fonte)
 
 Certo por dedução própria: plano de pressões sem tração; tronco de pirâmide com cunha nos quatro lados; integração de
