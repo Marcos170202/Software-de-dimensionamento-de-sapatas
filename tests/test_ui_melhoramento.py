@@ -501,3 +501,39 @@ def test_web_da_o_mesmo_que_a_mesa():
     assert s["aberto"] == s["feito"]["guardar"] == m.para_projeto(x.estado)
     assert s["sem"] is False and s["ilegivel"] == m.BLOCO_ILEGIVEL
     assert s["fora"] == [], "o navegador só tem a biblioteca padrão"
+
+
+def test_aviso_repetido_nao_apaga_o_resultado_vencido():
+    x = calculado()
+    assert x.sapata_mudou() and not x.sapata_mudou()
+    assert x.no_lugar_do_resultado == (m.SAPATA_MUDOU, True)
+    assert x.situacao[0] == "alerta"
+
+
+def test_processar_a_sapata_tira_o_pedido_de_processar():
+    x = preenchido(sapata=lambda: None)
+    x.calcular()
+    assert x.problema == m.PROCESSE_ANTES
+    assert x.sapata_mudou() and x.no_lugar_do_resultado == (m.SEM_RESULTADO, False)
+
+
+@pytest.mark.parametrize("chave, valor", [("espessura", "1e150"),
+                                          ("compactar_a_cada", "1e-320")])
+def test_valor_absurdo_vira_texto(chave, valor):
+    x = preenchido()
+    x.mudar_camada(1, chave, valor)
+    x.calcular()
+    x.procurar_espessura()
+    assert x.resultado is None and x.problema
+    assert isinstance(x.da_espessura[0], str)
+
+
+def test_a_espessura_procurada_depois_entra_no_resultado(app):
+    app._calcular()
+    painel = abrir(app)
+    preencher(painel, CAMADAS)
+    painel.calcular()
+    assert painel.modelo.resultado is not None
+    with mock.patch.object(painel, "_mostrar_resultado") as mostrar:
+        painel.procurar()
+    assert painel.modelo.resultado is not None and mostrar.called

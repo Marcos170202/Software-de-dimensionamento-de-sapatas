@@ -177,6 +177,8 @@ class PainelMelhoramento(PainelDeModulo):
     def procurar(self) -> None:
         self.modelo.procurar_espessura()
         self._mostrar_campos()
+        if self.modelo.resultado is not None:      # o memorial traz a espessura
+            self._mostrar_resultado()
 
     def usar(self) -> None:
         self._mudando(self.modelo.usar_espessura)

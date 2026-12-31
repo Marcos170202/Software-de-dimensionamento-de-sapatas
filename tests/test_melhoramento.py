@@ -861,6 +861,45 @@ def test_nos_limites_aceita():
         assert calcular(*calculada(C1), mudada(gamma=gamma)).camadas
 
 
+def test_folga_zero_e_aceita_e_comparada():
+    # 0,05·0 + 0,5·0: sem espalhamento, a folga zero basta
+    r = calcular(*calculada(C1), entrada(
+        *brita(0.5), espalhamento=mel.ESPALHA_ANGULO, angulo=0.0, folga=0.0))
+    assert (r.escavacao.folga_usada, r.escavacao.folga_ok) == (0.0, True)
+    assert r.escavacao.lado_x == 2.0
+    # e, com espalhamento, zero é a folga digitada, e não a proposta
+    r = calcular(*calculada(C1), entrada(*brita(0.5), folga=0.0))
+    assert r.escavacao.folga_usada == 0.0
+    assert [f.chave for f in r.falhas] == ["folga"]
+
+
+def test_fator_igual_ao_minimo_atende():
+    # 600·(2/2)/400 = 1,5 exato; a cunha do outro lado só aumenta, e não decide
+    f = fator(calcular(*calculada((600.0, 0.0, 400.0), sigma_adm=9e3), so_cunha("-x")),
+              "tombamento_x")
+    assert (f.valor, f.minimo, f.decide) == (1.5, 1.5, "sem")
+    assert (f.ok, f.situacao) == (True, ATENDE)
+    f = fator(calcular(*calculada((600.0, 0.0, 400.001), sigma_adm=9e3), so_cunha("-x")),
+              "tombamento_x")
+    assert (f.ok, f.situacao) == (False, NAO_ATENDE)
+
+
+@pytest.mark.parametrize("M, lado, com_cunha", [(330.0, "+x", True), (350.0, "-x", False)])
+def test_falha_de_area_diz_a_situacao_e_o_exigido_em_por_cento(M, lado, com_cunha):
+    s, res = calculada((600.0, 0.0, M), sigma_adm=900.0)
+    r = calcular(s, res, so_cunha(lado))
+    x = r.cunha.pior_area
+    f = next(f for f in r.falhas if f.chave == "area_com_cunha")
+    assert (f.com_cunha, f.unidade) == (com_cunha, "%")
+    assert (f.valor, f.limite) == (x.valor, pytest.approx(200.0 / 3.0))
+    assert [b.limite for b in r.cunha.area] == [pytest.approx(200.0 / 3.0)]
+    # base levantada em x: comprime 3·(a/2 − e) de a = 2
+    assert x.valor_sem == pytest.approx(100.0 * 3.0 * (1.0 - M / 600.0) / 2.0)
+    fim = ", com a cunha)." if com_cunha else "(S1)."
+    assert texto_da_falha(f).endswith("contra 66,7 % exigidos " + (
+        "(S1" + fim if com_cunha else fim))
+
+
 def test_sem_terra_acima_da_aba():
     with pytest.raises(EntradaInvalida, match=re.escape(
             "Não há terra acima da aba: a cunha não existe.")):
@@ -895,6 +934,12 @@ def test_posicoes_do_corte():
     assert lado == "-x" and y.cunhas == ()
     assert [c for p in pontos for c in p] == pytest.approx(
         [-1.0, -0.5, -1.0, -1.5, -2.0, -1.5])
+    # contornos inteiros, na ordem do desenho
+    assert x.pilar == ((-0.4, -0.5), (0.4, -0.5), (0.4, -1.5), (-0.4, -1.5))
+    assert [c for p in x.tronco for c in p] == pytest.approx(
+        [1.0, 0.0, 1.025, 0.05, 1.475, 0.95, -1.475, 0.95, -1.025, 0.05, -1.0, 0.0])
+    assert [c for p in x.camadas[0][1] for c in p] == pytest.approx(
+        [-1.5, 0.0, 1.5, 0.0, 1.5, 0.05, -1.5, 0.05])
     # o tronco cabe na cava
     assert all(abs(s) <= 1.5 for s, _ in x.tronco)
 
@@ -908,6 +953,8 @@ def test_topo_da_sapata_inclinada_no_corte():
     assert x.sapata[2:4] == ((1.0, -0.3), (g["at"] / 2.0, -0.7))
     assert y.sapata[2:4] == ((1.5, -0.3), (g["bt"] / 2.0, -0.7))
     assert g["at"] < 2.0
+    assert x.sapata == ((-1.0, 0.0), (1.0, 0.0), (1.0, -0.3), (g["at"] / 2.0, -0.7),
+                        (-g["at"] / 2.0, -0.7), (-1.0, -0.3))
 
 
 def test_posicoes_so_com_a_cunha():
@@ -943,6 +990,31 @@ def test_memorial():
     assert not re.search(r"\d\.\d", texto)
     assert not INTERNOS.search(texto.replace("a_z", "").replace("σ_adm", ""))
     assert "norma permite" not in texto and "—" not in texto
+
+
+def test_memorial_usa_a_terceira_casa_quando_duas_nao_bastam():
+    s, res = calculada(C1, a=2.125, hf=1.625)
+    ent = acrescimo(*brita(0.125, None), natural=100.0)
+    minima = espessura_minima(s, res, ent)
+    texto = mel.memorial(calcular(s, res, acrescimo(*brita(0.125), folga=0.125,
+                                                    cunha="+x", angulo_da_cunha=60.0)),
+                         minima)
+    for trecho in (
+            "Sapata de 2,125 × 3,00 m, base a 1,625 m", "Brita: 0,125 m, 20,0 kN/m³.",
+            "Lastro de concreto magro: 0,05 m,", "Topo de Solo natural, z = 0,175 m",
+            "a_z = 2,125 + 2·(0,05·0,500 + 0,125·0,500) = 2,300 m",
+            "peso das camadas = 24,0·0,05 + 20,0·0,125 = 3,7 kPa",
+            "terra em volta = 18,0·1,625·[1 − 2,125·3,00/(2,300·3,175)] = 3,7 kPa",
+            "terra que já existia = 18,0·1,625 + 18,0·0,175 = 32,4 kPa",
+            "usada 0,125 m: ATENDE.", "Cava de 2,375 × 3,25 m", "altura 1,125 m,"):
+        assert trecho in texto, trecho
+    r = calcular(s, res, acrescimo(*brita(0.5), folga=0.125))
+    assert texto_da_falha(r.falhas[-1]) == (
+        "Folga em planta: 0,125 m contra 0,275 m do espalhamento.")
+    assert "até 4,25 m de camadas" in texto_da_espessura(
+        minima._replace(motivo="arredondada", bruta=0.1))
+    assert "Até 4,125 m de camadas" in texto_da_espessura(
+        minima._replace(motivo="nenhuma", ate=4.125))
 
 
 def test_memorial_no_acrescimo():

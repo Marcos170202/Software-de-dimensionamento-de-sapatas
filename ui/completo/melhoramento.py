@@ -46,6 +46,7 @@ FAIXA = nucleo.FAIXA
 SOBRE = ("As camadas e a cunha usam a sapata do último Processar. O resultado daqui não "
          "aprova uma sapata reprovada nem entra no cálculo dela.")
 PROCESSE_ANTES = "Processe a sapata antes."
+VALOR_ABSURDO = "A conta não fecha: há um valor grande ou pequeno demais. Confira."
 SAPATA_MUDOU = "A sapata mudou. Calcule o melhoramento de novo."
 SEM_RESULTADO = "Calcule o melhoramento para ver o resultado."
 SEM_DESENHO = "Calcule o melhoramento para ver o desenho."
@@ -474,12 +475,15 @@ class Melhoramento:
         return aviso
 
     def sapata_mudou(self) -> bool:
-        """A resposta era de outra sapata. Devolve se havia alguma."""
+        """A resposta era de outra sapata. Devolve se a tela muda. A tela chama isto várias
+        vezes para uma mudança só: as repetidas não apagam o aviso de vencido."""
         havia = self.resultado is not None or self.espessura is not None
+        vencido = self.vencido or havia
+        muda = havia or bool(self.problema or self.problema_da_espessura)
         self._limpar()
         self._esquecer_a_espessura()
-        self.vencido = havia
-        return havia
+        self.vencido = vencido
+        return muda
 
     def _pedir(self, fazer: Callable[[Any, Any], Any]) -> tuple[Any, str]:
         atual = self.sapata()
@@ -489,6 +493,8 @@ class Melhoramento:
             return fazer(*atual), ""
         except (DadosIncompletos, EntradaInvalida) as erro:
             return None, str(erro)
+        except (OverflowError, ZeroDivisionError):
+            return None, VALOR_ABSURDO
 
     def calcular(self) -> None:
         self._limpar()

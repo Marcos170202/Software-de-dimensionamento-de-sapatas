@@ -1067,7 +1067,7 @@ def texto_da_espessura(e: EspessuraMinima) -> str:
     """A frase da espessura mínima ou de por que não há.
     [req: REQ-MELHORA-04-espessura-minima]"""
     return MOTIVOS_DA_ESPESSURA[e.motivo].format(
-        t=_n(e.arredondada or 0.0), z=_n(e.ate), b=_n(e.bruta or 0.0),
+        t=_metros(e.arredondada or 0.0), z=_metros(e.ate), b=_metros(e.bruta or 0.0),
         limite=NOMES_DO_LIMITE[e.limite].format(
             k=f"{e.vezes_o_menor_lado:g}".replace(".", ",")))
 
@@ -1082,6 +1082,11 @@ def _n(valor: float, casas: int = 2) -> str:
     if float(texto) == 0.0:
         texto = texto.lstrip("-")
     return texto.replace("-", "−").replace(".", ",")
+
+
+def _metros(valor: float) -> str:
+    """Comprimento com 2 casas, ou com 3 quando 2 não bastam: 0,40, mas 0,125."""
+    return _n(valor, 2 if round(valor, 2) == round(valor, 3) else 3)
 
 
 def _kpa(valor: float) -> str:
@@ -1115,7 +1120,7 @@ def texto_da_falha(f: Falha) -> str:
         return "A sapata não está aprovada" + (f": {f.motivos[0]}" if f.motivos else ".")
     onde = f.combinacao + (", com a cunha" if f.com_cunha else "")
     if f.chave == "folga":
-        return (f"Folga em planta: {_n(f.valor or 0.0)} m contra "
+        return (f"Folga em planta: {_metros(f.valor or 0.0)} m contra "
                 f"{_n(f.limite or 0.0, 3)} m do espalhamento.")
     if f.chave == "espaco_livre":
         return SEM_ESPACO_LIVRE
@@ -1155,7 +1160,7 @@ def memorial(r: ResultadoMelhoramento, espessura: EspessuraMinima | None = None)
     if espessura is not None:
         linhas += ["", "ESPESSURA MÍNIMA", f"  {texto_da_espessura(espessura)}"]
         if espessura.sigma is not None:
-            linhas.append(f"  Conferida com {_n(espessura.arredondada or 0.0)} m: "
+            linhas.append(f"  Conferida com {_metros(espessura.arredondada or 0.0)} m: "
                           f"{'acréscimo de ' if espessura.acrescimo else ''}"
                           f"{_n(espessura.sigma, 1)} kPa contra "
                           f"{_n(espessura.sigma_adm, 1)} kPa.")
@@ -1233,21 +1238,21 @@ def _memorial_escolhas(r: ResultadoMelhoramento) -> list[str]:
 def _memorial_camadas(r: ResultadoMelhoramento) -> list[str]:
     b = r.base
     linhas = ["TENSÃO NO TOPO DE CADA CAMADA, NA PIOR COMBINAÇÃO",
-              (f"  Sapata de {_n(b.a)} × {_n(b.b)} m, base a {_n(b.hf)} m, solo de "
+              (f"  Sapata de {_metros(b.a)} × {_metros(b.b)} m, base a {_metros(b.hf)} m, solo de "
               f"{_n(b.gamma_solo, 1)} kN/m³.")]
     for c in r.camadas:
         vezes = (f", lançada e compactada em {c.vezes} "
                  f"{'vez' if c.vezes == 1 else 'vezes'}" if c.vezes else "")
-        linhas.append(f"  {c.nome}: {_n(c.espessura)} m, {_n(c.gamma, 1)} kN/m³{vezes}.")
+        linhas.append(f"  {c.nome}: {_metros(c.espessura)} m, {_n(c.gamma, 1)} kN/m³{vezes}.")
     for i, topo in enumerate(r.topos):
         t = topo.pior
         onde = t.combinacao + (", com a cunha" if t.com_cunha else "")
-        linhas += ["", f"  Topo de {topo.nome}, z = {_n(topo.z)} m ({onde})"]
+        linhas += ["", f"  Topo de {topo.nome}, z = {_metros(topo.z)} m ({onde})"]
         if i:
-            avanco = " + ".join(f"{_n(c.espessura)}·{_n(c.tangente, 3)}"
+            avanco = " + ".join(f"{_metros(c.espessura)}·{_n(c.tangente, 3)}"
                                 for c in r.camadas[:i])
-            linhas += [f"    a_z = {_n(b.a)} + 2·({avanco}) = {_n(topo.a_z, 3)} m",
-                       f"    b_z = {_n(b.b)} + 2·({avanco}) = {_n(topo.b_z, 3)} m"]
+            linhas += [f"    a_z = {_metros(b.a)} + 2·({avanco}) = {_n(topo.a_z, 3)} m",
+                       f"    b_z = {_metros(b.b)} + 2·({avanco}) = {_n(topo.b_z, 3)} m"]
         linhas.append(f"    N = {_n(t.N, 1)} kN; M_x = {_n(t.Mx, 1)} kN·m; "
                       f"M_y = {_n(t.My, 1)} kN·m")
         if math.isinf(t.sigma):
@@ -1257,20 +1262,20 @@ def _memorial_camadas(r: ResultadoMelhoramento) -> list[str]:
                       f"{_n(100.0 * t.parte_comprimida, 1)} % da área comprimida")
         if i:
             linhas += [
-                (f"    terra em volta = {_n(b.gamma_solo, 1)}·{_n(b.hf)}·[1 − "
-                f"{_n(b.a)}·{_n(b.b)}/({_n(topo.a_z, 3)}·{_n(topo.b_z, 3)})] = "
+                (f"    terra em volta = {_n(b.gamma_solo, 1)}·{_metros(b.hf)}·[1 − "
+                f"{_metros(b.a)}·{_metros(b.b)}/({_n(topo.a_z, 3)}·{_n(topo.b_z, 3)})] = "
                 f"{_n(t.terra_em_volta, 1)} kPa"),
                 "    peso das camadas = " + " + ".join(
-                    f"{_n(c.gamma, 1)}·{_n(c.espessura)}" for c in r.camadas[:i])
+                    f"{_n(c.gamma, 1)}·{_metros(c.espessura)}" for c in r.camadas[:i])
                 + f" = {_n(t.peso_das_camadas, 1)} kPa",
                 (f"    σ_z = {_n(t.pico, 1)} + {_n(t.terra_em_volta, 1)} + "
                 f"{_n(t.peso_das_camadas, 1)} = {_n(t.sigma, 1)} kPa")]
         else:
             linhas.append(f"    σ_z = {_n(t.sigma, 1)} kPa")
         if topo.sigma_v0 is not None:
-            retirado = f" + {_n(r.entrada.gamma_retirado or 0.0, 1)}·{_n(topo.z)}"
+            retirado = f" + {_n(r.entrada.gamma_retirado or 0.0, 1)}·{_metros(topo.z)}"
             linhas += [
-                (f"    terra que já existia = {_n(b.gamma_solo, 1)}·{_n(b.hf)}"
+                (f"    terra que já existia = {_n(b.gamma_solo, 1)}·{_metros(b.hf)}"
                  f"{retirado if i else ''} = {_n(topo.sigma_v0, 1)} kPa"),
                 (f"    acréscimo = {_n(t.sigma, 1)} − {_n(topo.sigma_v0, 1)} = "
                  f"{_n(t.comparada, 1)} kPa")]
@@ -1295,9 +1300,9 @@ def _memorial_escavacao(r: ResultadoMelhoramento) -> list[str]:
     return [
         "FOLGA E VOLUMES",
         (f"  Folga por lado: mínima {_n(x.folga_minima, 3)} m; proposta "
-        f"{_n(x.folga_proposta)} m; usada {_n(x.folga_usada)} m: "
+        f"{_metros(x.folga_proposta)} m; usada {_metros(x.folga_usada)} m: "
         f"{ATENDE if x.folga_ok else NAO_ATENDE}."),
-        f"  Cava de {_n(x.lado_x)} × {_n(x.lado_y)} m, com paredes verticais.",
+        f"  Cava de {_metros(x.lado_x)} × {_metros(x.lado_y)} m, com paredes verticais.",
         f"  Escavação abaixo da base: {_n(x.abaixo_da_base)} m³.",
         f"  Escavação acima da base: {_n(x.acima_da_base)} m³.",
         *(f"  {c.nome}: {_n(c.volume)} m³." for c in r.camadas),
@@ -1310,7 +1315,7 @@ def _memorial_cunha(r: ResultadoMelhoramento, c: ResultadoCunha) -> list[str]:
     for lado in c.lados:
         eixo = "y" if lado.lado[1] == "x" else "x"
         linhas.append(
-            f"  Lado {NOMES_DA_CUNHA[lado.lado]}: altura {_n(lado.hs)} m, largura "
+            f"  Lado {NOMES_DA_CUNHA[lado.lado]}: altura {_metros(lado.hs)} m, largura "
             f"{_n(lado.p, 3)} m, {_n(lado.volume, 3)} m³, {_n(lado.W)} kN a "
             f"{_n(lado.d, 3)} m do centro; M_{eixo} muda "
             f"{_n(lado.dMy if eixo == 'y' else lado.dMx)} kN·m.")
