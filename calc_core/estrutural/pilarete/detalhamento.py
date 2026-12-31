@@ -18,6 +18,11 @@ Emenda 1:2026, p. 150-151
 [req: REQ-PILARETE-08-estribos-e-a-recusa-do-CA-60]
 [req: REQ-PILARETE-18-verificacao-de-forca-cortante]  (9)
 
+Ref.: ABNT NBR 6118:2023, itens 9.4.6.1 e 18.2.4, p. 40-41 e 147
+[rule: NBR6118-9.4.6.1-gancho-e-dobra-do-estribo]
+[rule: NBR6118-18.2.4-protecao-contra-flambagem-das-barras]
+[req: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo]  (6)
+
 TETO vs. PISO — É O ERRO DE LADO INSEGURO DESTE MÓDULO, e por isso está no
 alto do arquivo. O último parágrafo de 18.4.3 manda comparar seus limites com
 os de 18.3 "adotando-se o menor dos limites especificados". Aplicada
@@ -41,7 +46,10 @@ espaçamento máximo do estribo para CA-60 é NAO_DECLARADO_NA_FONTE.
 """
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from calc_core.estrutural.dominio import (
     DECLARADO_EM_TEXTO,
@@ -49,29 +57,46 @@ from calc_core.estrutural.dominio import (
     NAO_DECLARADO_NA_FONTE,
     RecusaForaDeDominio,
     exigir_positivo,
+    numero,
 )
-from calc_core.sapata_isolada.materiais import Aco, Concreto
+from calc_core.estrutural.pilarete.ramos import (
+    TOLERANCIA_DE_POSICAO_M,
+    barras_das_faces,
+)
+from calc_core.sapata_isolada.materiais import Aco, Concreto, area_barra
+
+if TYPE_CHECKING:
+    from calc_core.estrutural.pilarete.secao import BarraLongitudinal
 
 __all__ = [
-    "K_PHI_POR_CATEGORIA",
-    "PHI_LONGITUDINAL_MINIMO_MM",
-    "PHI_ESTRIBO_MINIMO_MM",
+    "DECLARACAO_ALTERNATIVA_DE_ESTRIBO_FINO",
     "ESPACAMENTO_LIVRE_MINIMO_MM",
+    "GANCHO_DO_ESTRIBO_GRAUS",
+    "K_PHI_POR_CATEGORIA",
+    "PHI_ESTRIBO_MINIMO_MM",
+    "PHI_LONGITUDINAL_MINIMO_MM",
     "TAXA_MAXIMA_DE_ARMADURA",
-    "A_s_minima",
     "A_s_maxima",
+    "A_s_minima",
+    "Grampo",
+    "LimiteComposto",
+    "ResultadoArmaduraLongitudinal",
+    "ResultadoEstribos",
+    "area_transversal_por_metro",
+    "cantos_sem_barra",
+    "diametro_do_pino_mm",
+    "exigir_area_do_estribo_coerente",
+    "grampos_necessarios",
     "k_phi_de_18_4_3",
+    "phi_t_maximo_18_3_3_2",
     "phi_t_minimo_18_4_3",
+    "ponta_do_gancho_mm",
+    "recuo_pela_dobra_mm",
+    "s_max_18_3_3_2",
     "s_max_18_4_3",
     "s_max_adicional_estribo_fino_18_4_3",
-    "DECLARACAO_ALTERNATIVA_DE_ESTRIBO_FINO",
-    "s_max_18_3_3_2",
     "s_t_max_18_3_3_2",
-    "phi_t_maximo_18_3_3_2",
-    "ResultadoArmaduraLongitudinal",
     "verificar_armadura_longitudinal",
-    "LimiteComposto",
-    "ResultadoEstribos",
     "verificar_estribos",
 ]
 
@@ -420,8 +445,8 @@ class ResultadoArmaduraLongitudinal:
 
 DECLARACAO_N_D_DE_A_S_MIN = (
     "A NBR 6118:2023, 17.3.5.3.1 (p. 133), escreve A_s,mín = "
-    "máx(0,15·N_d/f_yd ; 0,004·A_c) sem dizer QUAL combinação fornece o N_d — "
-    "NAO_DECLARADO_NA_FONTE. Este software adota a combinação mais "
+    "máx(0,15·N_d/f_yd ; 0,004·A_c) sem dizer QUAL combinação fornece o N_d. "
+    "Este software adota a combinação mais "
     "desfavorável (maior N_d), que é o lado conservador. Interpretação "
     "declarada, não transcrição."
 )
@@ -452,6 +477,7 @@ def verificar_armadura_longitudinal(
     espacamento_entre_eixos_maximo_real_mm: float | None = None,
     bitola_implicita_minima_mm: float | None = None,
     fracao_emendada_na_mesma_secao: float = 1.0,
+    A_s_para_a_minima: float | None = None,
 ) -> ResultadoArmaduraLongitudinal:
     """As verificações de 17.3.5.3 e 18.4.2, incluindo a REGIÃO DE EMENDA.
 
@@ -502,6 +528,10 @@ def verificar_armadura_longitudinal(
     ``atende_phi_minimo = True``, isto é, barras reais de 8 mm aprovadas contra
     um piso normativo de 10 mm. O arredondamento comercial legítimo não é
     afetado (2,00 cm² para phi 16 dão 15,96 mm implícitos).
+
+    ``A_s_para_a_minima`` [m²] é a área que sobra para as solicitações normais
+    depois da torção (REQ-PILARETE-22, item 5). É ela que se compara com a
+    mínima; o máximo de 8 % usa sempre a área inteira. Sem torção, não vem.
 
     ESTE MÓDULO NÃO REPROVA POR EXCEÇÃO: devolve o resultado com cada
     ``atende_*`` separado, porque o memorial precisa dizer QUAL limite não foi
@@ -575,7 +605,8 @@ def verificar_armadura_longitudinal(
         espacamento_entre_eixos_maximo_mm=entre_eixos_max,
         espacamento_entre_eixos_adotado_mm=espacamento_entre_eixos_mm,
         espacamento_entre_eixos_verificado_no_teto_mm=entre_eixos_no_teto,
-        atende_A_s_minima=A_s_adotada >= A_s_min,
+        atende_A_s_minima=(A_s_adotada if A_s_para_a_minima is None
+                           else A_s_para_a_minima) >= A_s_min,
         atende_A_s_maxima_secao_corrente=A_s_adotada <= A_s_max,
         atende_A_s_maxima_na_emenda=A_s_emenda <= A_s_max,
         atende_phi_minimo=phi_no_piso >= PHI_LONGITUDINAL_MINIMO_MM,
@@ -629,10 +660,10 @@ class LimiteComposto:
         [deriv: DER-NBR6118-composicao-18.3.3.2-com-18.4.3]
         """
         def _fmt(valor: float | None) -> str:
-            return "não se aplica" if valor is None else f"{valor:.4g}"
+            return "não se aplica" if valor is None else f"{numero(valor, '.4g')}"
         return (f"{self.nome} [{self.natureza}]: 18.4.3 = {_fmt(self.valor_18_4_3)}; "
                 f"18.3.3.2 = {_fmt(self.valor_18_3_3_2)}; "
-                f"adotado = {self.valor_adotado:.4g} "
+                f"adotado = {numero(self.valor_adotado, '.4g')} "
                 f"(governou {self.item_que_governou}).")
 
 
@@ -697,7 +728,7 @@ class ResultadoEstribos:
     s_adotado_mm: float
     k_phi: float
     cortante_verificado: bool
-    """False na FAIXA B: sem V_Sd/V_Rd2, só 18.4.3 tem valor."""
+    """False na FAIXA B e sem cortante nem torção: só 18.4.3 dá o espaçamento."""
     piso_phi_t: LimiteComposto
     teto_phi_t: LimiteComposto
     teto_s: LimiteComposto
@@ -739,7 +770,7 @@ class ResultadoEstribos:
 DECLARACAO_V_D_LIDO_COMO_V_SD = (
     "A NBR 6118:2023, 18.3.3.2 (p. 151), escreve \"V_d\" nos limiares de "
     "0,67·V_Rd2 e 0,20·V_Rd2, enquanto todo o §17.4 escreve \"V_Sd\"; a Norma "
-    "não declara que são o mesmo objeto — NAO_DECLARADO_NA_FONTE. Este "
+    "não declara que são o mesmo objeto. Este "
     "software adota V_d = V_Sd (força cortante de CÁLCULO), leitura "
     "conservadora: um valor menor afrouxaria a escolha do ramo de s_máx."
 )
@@ -797,7 +828,9 @@ def verificar_estribos(
     ``d_util_no_plano_do_cortante``, ``V_Sd`` e ``V_Rd2_valor`` são OPCIONAIS
     porque na FAIXA B de 14.4.1 não existe verificação de cortante e portanto
     não existe V_Rd2: ali só 18.4.3 tem valor, e o campo
-    ``cortante_verificado`` diz isso ao memorial. Fornecer V_Sd sem V_Rd2 (ou
+    ``cortante_verificado`` diz isso ao memorial. Também ficam de fora sem
+    cortante e sem torção: 18.4.3 só manda comparar com 18.3 "quando houver
+    necessidade" (REQ-PILARETE-23, item 11). Fornecer V_Sd sem V_Rd2 (ou
     vice-versa) é erro de wiring e RECUSA.
 
     O PAR DE DESIGUALDADES QUE NENHUMA DAS DUAS FONTES ENUNCIA JUNTO: o
@@ -827,16 +860,20 @@ def verificar_estribos(
     exigir_positivo("s_adotado_mm", s_adotado_mm,
                     fonte="ABNT NBR 6118:2023, 18.4.3, p. 153",
                     apoio_no_ruleset="NBR6118-18.4.3-armaduras-transversais-pilarete")
-    tem_cortante = (d_util_no_plano_do_cortante is not None
-                    and V_Sd is not None and V_Rd2_valor is not None)
+    do_cortante = None
+    if (d_util_no_plano_do_cortante is not None and V_Sd is not None
+            and V_Rd2_valor is not None):
+        do_cortante = {"d_util_mm": d_util_no_plano_do_cortante * 1000.0,
+                       "V_Sd": V_Sd, "V_Rd2_valor": V_Rd2_valor}
     algum_dado_de_cortante = any(valor is not None for valor in
                                  (d_util_no_plano_do_cortante, V_Sd,
                                   V_Rd2_valor))
-    if algum_dado_de_cortante and not tem_cortante:
+    if algum_dado_de_cortante and do_cortante is None:
         raise RecusaForaDeDominio(
             parametro="(d_util_no_plano_do_cortante, V_Sd, V_Rd2_valor)",
             valor=(d_util_no_plano_do_cortante, V_Sd, V_Rd2_valor),
-            intervalo="os TRÊS declarados, ou NENHUM (FAIXA B de 14.4.1)",
+            intervalo="os TRÊS declarados, ou NENHUM (FAIXA B de 14.4.1, ou "
+                      "sem cortante e sem torção)",
             fonte="ABNT NBR 6118:2023, 18.3.3.2, p. 151 — os limiares de "
                   "espaçamento dependem simultaneamente de d, de V_Sd e do "
                   "V_Rd2 do MODELO ADOTADO",
@@ -875,14 +912,10 @@ def verificar_estribos(
         "s máximo [mm]", "TETO",
         s_max_18_4_3(phi_longitudinal_mm=phi_longitudinal_mm,
                      b_min_mm=b_min_mm, k_phi=k_phi),
-        (s_max_18_3_3_2(d_util_mm=float(d_util_no_plano_do_cortante) * 1000.0,
-                        V_Sd=float(V_Sd), V_Rd2_valor=float(V_Rd2_valor))
-         if tem_cortante else None))
-    teto_s_t = (_compor(
+        None if do_cortante is None else s_max_18_3_3_2(**do_cortante))
+    teto_s_t = None if do_cortante is None else _compor(
         "s_t máximo entre ramos [mm]", "TETO", None,
-        s_t_max_18_3_3_2(d_util_mm=float(d_util_no_plano_do_cortante) * 1000.0,
-                         V_Sd=float(V_Sd), V_Rd2_valor=float(V_Rd2_valor)))
-        if tem_cortante else None)
+        s_t_max_18_3_3_2(**do_cortante))
 
     s_adicional = None
     atende_adicional = True
@@ -893,7 +926,7 @@ def verificar_estribos(
         atende_adicional = s_adotado_mm <= s_adicional
 
     declaracoes = [DECLARACAO_PHI_T_TETO_B_SOBRE_10]
-    if tem_cortante:
+    if do_cortante is not None:
         declaracoes.insert(0, DECLARACAO_V_D_LIDO_COMO_V_SD)
     if alternativa:
         declaracoes.append(DECLARACAO_ALTERNATIVA_DE_ESTRIBO_FINO)
@@ -902,7 +935,7 @@ def verificar_estribos(
         phi_t_mm=phi_t_mm,
         s_adotado_mm=s_adotado_mm,
         k_phi=k_phi,
-        cortante_verificado=tem_cortante,
+        cortante_verificado=do_cortante is not None,
         piso_phi_t=piso_phi_t,
         teto_phi_t=teto_phi_t,
         teto_s=teto_s,
@@ -918,3 +951,206 @@ def verificar_estribos(
         nota_C55_a_C90=NOTA_C55_A_C90 if concreto.fck >= 55.0 else None,
         declaracoes=tuple(declaracoes),
     )
+
+
+GANCHO_DO_ESTRIBO_GRAUS = 135.0
+"""Ângulo do gancho do estribo e do grampo nesta versão [graus].
+
+Ref.: ABNT NBR 6118:2023, itens 9.4.6.1 e 18.3.4 (Emenda 1:2026), p. 40 e 151
+[rule: NBR6118-9.4.6.1-gancho-e-dobra-do-estribo]
+[rule: NBR6118-18.3.4-detalhamento-da-torcao]
+
+A Norma prefere 135° em qualquer caso e obriga com torção.
+"""
+
+TOLERANCIA_DA_AREA_DO_ESTRIBO = 0.01
+"""Diferença aceita entre A_sw/s digitado e o do estribo: 1 % (REQ-PILARETE-23)."""
+
+
+def area_transversal_por_metro(*, phi_t_mm: float, s_mm: float,
+                               numero_de_ramos: int) -> float:
+    """A_sw/s [m²/m] do estribo declarado: n·A_phi_t/s.
+
+    Ref.: ABNT NBR 6118:2023, item 17.4.2.2, alínea b), p. 137
+    [rule: NBR6118-17.4.2.2-modelo-I-VRd2-Vsw-Vc]
+    [req: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo]  (6)
+
+    ``numero_de_ramos`` são os ramos paralelos ao cortante, todos da mesma
+    bitola. Grampo não conta como ramo.
+    """
+    if (isinstance(numero_de_ramos, bool) or numero_de_ramos != int(numero_de_ramos)
+            or numero_de_ramos < 2):
+        raise RecusaForaDeDominio(
+            parametro="numero_de_ramos",
+            valor=numero_de_ramos,
+            intervalo="número inteiro, 2 ou mais",
+            fonte="ABNT NBR 6118:2023, 18.4.3, p. 153 — o estribo do pilarete "
+                  "é fechado e tem pelo menos dois ramos em cada direção",
+            forca=DECLARADO_EM_TEXTO,
+            apoio_no_ruleset="REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-"
+                             "estribo",
+        )
+    return numero_de_ramos * area_barra(phi_t_mm) * 1000.0 / s_mm
+
+
+def exigir_area_do_estribo_coerente(
+    *, A_sw_por_s_declarada: float | None, A_sw_por_s_do_estribo: float,
+    phi_t_mm: float, s_mm: float, numero_de_ramos: int,
+) -> None:
+    """RECUSA quando o A_sw/s digitado não é o do estribo declarado.
+
+    Ref.: ABNT NBR 6118:2023, item 17.4.2.2, alínea b), p. 137
+    [rule: NBR6118-17.4.2.2-modelo-I-VRd2-Vsw-Vc]
+    [req: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo]  (6)
+
+    Sem esta comparação, digitar 30 cm²/m com um estribo de 3,14 cm²/m
+    transformava NÃO ATENDIDO em ATENDIDO.
+    """
+    if A_sw_por_s_declarada is None:
+        return
+    diferenca = abs(A_sw_por_s_declarada - A_sw_por_s_do_estribo)
+    if diferenca <= TOLERANCIA_DA_AREA_DO_ESTRIBO * A_sw_por_s_do_estribo:
+        return
+    raise RecusaForaDeDominio(
+        parametro="A_sw_por_s",
+        valor=A_sw_por_s_declarada,
+        intervalo=f"{numero(A_sw_por_s_do_estribo * 1e4, '.4f')} cm²/m, com diferença de "
+                  "no máximo 1 %",
+        fonte="ABNT NBR 6118:2023, 17.4.2.2-b), p. 137 — a armadura do "
+              "cortante é a do estribo que vai para a obra",
+        forca=DECLARADO_EM_TEXTO,
+        apoio_no_ruleset="REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-"
+                         "estribo",
+        sugestao=(
+            f"Digitado A_sw/s = {numero(A_sw_por_s_declarada * 1e4, '.4f')} cm²/m; o "
+            f"estribo de {numero(phi_t_mm, '.1f')} mm a cada {numero(s_mm / 10.0, '.1f')} cm, com "
+            f"{numero_de_ramos} ramos, tem {numero(A_sw_por_s_do_estribo * 1e4, '.4f')} "
+            "cm²/m. Corrija o estribo ou deixe A_sw/s sem valor: o programa "
+            "calcula."),
+    )
+
+
+def ponta_do_gancho_mm(phi_t_mm: float) -> float:
+    """Ponta reta do gancho a 135° [mm]: 5·phi_t, no mínimo 50 mm.
+
+    Ref.: ABNT NBR 6118:2023, item 9.4.6.1, p. 40
+    [rule: NBR6118-9.4.6.1-gancho-e-dobra-do-estribo]
+    """
+    return max(5.0 * phi_t_mm, 50.0)
+
+
+def diametro_do_pino_mm(phi_t_mm: float, categoria_do_estribo: str) -> float:
+    """Diâmetro do pino de dobramento do estribo [mm].
+
+    Ref.: ABNT NBR 6118:2023, item 9.4.6.1 e Tabela 9.2, p. 40-41
+    [rule: NBR6118-9.4.6.1-gancho-e-dobra-do-estribo]
+
+    3·phi_t até 10 mm; de 10 a 20 mm, 4·phi_t (CA-25) ou 5·phi_t.
+    """
+    if phi_t_mm <= 10.0:
+        return 3.0 * phi_t_mm
+    return (4.0 if categoria_do_estribo == "CA-25" else 5.0) * phi_t_mm
+
+
+def recuo_pela_dobra_mm(phi_longitudinal_mm: float, phi_t_mm: float,
+                        categoria_do_estribo: str) -> float:
+    """Quanto a barra de canto se afasta do estribo por causa da dobra [mm].
+
+    Ref.: ABNT NBR 6118:2023, itens 7.4.7.5 e 9.4.6.1, p. 20 e 40-41
+    [deriv: DER-recuo-da-barra-pela-dobra-do-estribo]
+    [req: REQ-PILARETE-30-barra-de-canto-e-dobra-do-estribo]
+
+        delta = max(0 ; (D/2 − phi/2)·(1 − 1/raiz(2)))
+    """
+    D = diametro_do_pino_mm(phi_t_mm, categoria_do_estribo)
+    return max(0.0, (D - phi_longitudinal_mm) / 2.0 * (1.0 - math.sqrt(0.5)))
+
+
+@dataclass(frozen=True)
+class Grampo:
+    """Estribo suplementar que prende duas barras de faces opostas.
+
+    Ref.: ABNT NBR 6118:2023, item 18.2.4 e Figura 18.2, p. 147 (Emenda 1)
+    [rule: NBR6118-18.2.4-protecao-contra-flambagem-das-barras]
+    """
+
+    barras: tuple[int, int]
+    """Índices das duas barras na tupla ``barras`` do pilarete."""
+    direcao: str
+    """``"h"`` ou ``"b"``: o lado da seção que o grampo atravessa."""
+
+
+def cantos_sem_barra(barras: Sequence[BarraLongitudinal]) -> int:
+    """Quantos dos quatro cantos do estribo ficaram sem barra.
+
+    Ref.: ABNT NBR 6118:2023, itens 18.3.4 e 18.4.2.2, p. 151 e 153
+    [rule: NBR6118-18.4.2-armaduras-longitudinais-pilarete]
+    [rule: NBR6118-18.3.4-detalhamento-da-torcao]
+    [req: REQ-PILARETE-22-torcao]  (6)
+
+    Contar quatro barras não basta: elas podem estar no meio das faces. O canto
+    é o encontro da menor e da maior posição em cada direção, com 1 mm de folga.
+    """
+    em_h = [barra.pos_h for barra in barras]
+    em_b = [barra.pos_b for barra in barras]
+    # Conta barras distintas: numa linha só, os cantos coincidem dois a dois.
+    cantos = [(h, b) for h in (min(em_h), max(em_h))
+              for b in (min(em_b), max(em_b))]
+    ocupados = {
+        i for i, barra in enumerate(barras) for h, b in cantos
+        if abs(barra.pos_h - h) <= TOLERANCIA_DE_POSICAO_M
+        and abs(barra.pos_b - b) <= TOLERANCIA_DE_POSICAO_M}
+    return max(0, 4 - len(ocupados))
+
+
+def grampos_necessarios(
+    barras: Sequence[BarraLongitudinal], *, phi_longitudinal_mm: float,
+    phi_t_mm: float, recuo_mm: float, interno: Sequence[int] = (),
+    com_emenda: bool = False,
+) -> tuple[Grampo, ...]:
+    """Grampos que 18.2.4 pede para as barras longe dos cantos do estribo.
+
+    Ref.: ABNT NBR 6118:2023, item 18.2.4 e Figura 18.2, p. 147 (Emenda 1)
+    [rule: NBR6118-18.2.4-protecao-contra-flambagem-das-barras]
+    [req: REQ-PILARETE-25-estribos-por-trecho]  (5)
+
+    [deriv: DER-recuo-da-barra-pela-dobra-do-estribo]
+
+    O estribo protege a barra do canto e, a partir dele, até duas barras a no
+    máximo 20·phi_t, medidos da face externa do estribo até a face mais
+    distante da barra: distância entre eixos + phi + phi_t + ``recuo_mm``. As
+    outras pedem grampo, com a bitola e o espaçamento do estribo, em toda a
+    altura. Grampo não conta como ramo do cortante nem da torção.
+
+    ``interno``: as barras nos cantos do estribo interno. Ele protege essas
+    barras e, do mesmo jeito, as que ficam ENTRE elas; as de fora só contam com
+    o canto do externo. Com emenda ele abre um phi, que se soma à distância.
+    """
+    limite = 20.0 * phi_t_mm / 1000.0
+    alcance = (phi_longitudinal_mm + phi_t_mm + recuo_mm) / 1000.0
+    do_interno = alcance + (phi_longitudinal_mm / 1000.0 if com_emenda else 0.0)
+    grampos: list[Grampo] = []
+    for direcao, ao_longo in (("h", "pos_b"), ("b", "pos_h")):
+        face, oposta = barras_das_faces(barras, direcao)
+        # Barras numa linha só não têm face oposta. Faces com número diferente
+        # de barras não chegam aqui: 17.2.5 exige arranjo simétrico.
+        if face == oposta:
+            continue
+        cota = {i: getattr(barras[i], ao_longo) for i in face}
+        meio = face[1:-1]
+        cantos = [(face[0], meio, alcance), (face[-1], meio[::-1], alcance)]
+        presas = [k for k, i in enumerate(face) if i in interno]
+        if len(presas) == 2:
+            a, b = presas
+            entre = face[a + 1:b]
+            cantos += [(face[a], entre, do_interno),
+                       (face[b], entre[::-1], do_interno)]
+        protegidas = set(interno)
+        for canto, fila, soma in cantos:
+            protegidas.update(
+                i for i in fila[:2]
+                if abs(cota[i] - cota[canto]) + soma <= limite + 1.0e-9)
+        grampos.extend(Grampo(barras=(i, do_outro_lado), direcao=direcao)
+                       for i, do_outro_lado in zip(face, oposta)
+                       if i in meio and i not in protegidas)
+    return tuple(grampos)

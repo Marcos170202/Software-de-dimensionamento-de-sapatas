@@ -5,6 +5,89 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 28.2 (2026-12-31) — junção da v28.1 com a v27.4.
+#
+# Conferido chave a chave com `yaml.safe_load` contra as duas pontas e a base v27.3: tudo
+# que cada ponta mudou está aqui, igual, e nada mais. Nenhum status mudou.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.4 e da v28.1.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 28.1 (2026-12-31) — melhoramento: tipo da σ_adm, duas arestas, textos.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v28: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Mudaram de texto: PC-MELHORAMENTO-tensao-por-camada,
+# REQ-MELHORA-01, 02, 03, 04, 06, 07 e 08, REQ-UI-MELHORA-02 e 03.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v28.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 28 (2026-12-31) — melhoramento do solo e cunha, em módulo separado.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.3: 14 ids novos, nenhum
+# retirado e nenhum status mudou.
+#   novos: PC-MELHORAMENTO-tensao-por-camada; DER-ESTATICA-camadas-sob-a-sapata e
+#          DER-ESTATICA-cunha-de-solo (os três APROVADA_COM_USO_RESTRITO);
+#          REQ-MELHORA-01 a 08; REQ-UI-MELHORA-01 a 03.
+#   mudaram de texto: PC-ESPRAIAMENTO-2V1H, REQ-UI-03-sem-lastro e REQ-UI-PROCESSAR-01.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1 e
+# abrem para o módulo novo, a tela e o bloco do projeto. V69 a V75 abertas.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 27.4 (2026-12-31) — conferência da normal com γf = 1,0 no cortante do pilarete.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.3: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Duas chaves novas em REQ-PILARETE-18.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 27.3 (2026-12-30) — espaçamento máximo do estribo sem cortante e sem torção.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.2: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Mudaram de texto: REQ-PILARETE-23 e 29 e
+# DER-NBR6118-composicao-18.3.3.2-com-18.4.3.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 27.2 (2026-12-30) — pilarete: quatro pontos do código e mais três acertos.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.1: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Mudaram de texto: NBR6118-17.5.1.2 e 18.2.4;
+# DER-soma-de-cortante-e-torcao-por-ramo-externo; REQ-PILARETE-07, 17, 23, 25 e 29.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# V68 é nova, aberta e não bloqueante. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 27.1 (2026-12-30) — junta a v26.1 à v27 e acerta o pilarete.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27: nenhum id retirado e
+# nenhum status mudou. Os registros da v26.1 estão iguais aos da cópia de origem.
+#   derivacoes ............. 22 (+1: DER-recuo-da-barra-pela-dobra-do-estribo)
+#   requisitos_para_a5 ..... 49 (+3: REQ-PILARETE-30; REQ-BASE-08 e 09, da v26.1)
+#   requisitos_para_a3 ..... 48 (+1: REQ-UI-PILARETE-14)
+# Mudaram de texto, além dos da v26.1: NBR6118-18.4.2 e 18.3.3.2; REQ-PILARETE-07,
+#   23, 26, 27 e 29; REQ-UI-PILARETE-01 a 06, 08, 09, 10, 12 e 13.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v26.1 e
+# da v27, mais a gravação do pilarete no projeto. V57 continua sem resposta e nada
+# muda nela. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# =============================================================================
+# VERSÃO 27 (2026-12-30) — dimensionamento do pilarete: torção, cortante com torção,
+# escolha de barras e estribos, estribos por trecho. 13 regras, 3 derivações, 8 requisitos
+# do a5 e 1 do a3 novos. V11, V58, V60, V61 e V65 fechadas. V55, V56, V57, V62, V66 e V67
+# abertas. GATE 1 NÃO CONGELADO. GATE 2 e GATE 3 reabrem para o pilarete.
+#
+# ===========================================================================
 # VERSÃO 26.1 (2026-12-30) — pilar que traciona a sapata reprova; estabilidade sem
 # compressão no solo; textos da prancha de momentos, do recalque e dos elementos
 # finitos.
@@ -734,4 +817,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-2c7852c04341dc3deeebfe7c49bb0864615aed85c6747e489f93df24bc15418f  ruleset.yaml
+878e93ba1bdb1a2dc15848cc2f9fa43e467919246fe61bf4a33da4f652a88b36  ruleset.yaml

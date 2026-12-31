@@ -92,6 +92,8 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     # Botões das barras de desenho: largura do próprio texto (o 'clam' impõe um
     # mínimo de 11 caracteres), para a barra caber na janela mínima.
     style.configure("Barra.TButton", width=-5, padding=(8, 4))
+    style.configure("Ajuda.TButton", width=2, padding=(0, 0), font=FONTE_PEQUENA,
+                    background=FUNDO_PAINEL, foreground=DESTAQUE)
     style.configure("Recolher.TButton", width=2, padding=(0, 4), font=FONTE_TITULO,
                     background=FUNDO_PAINEL, foreground=DESTAQUE,
                     bordercolor=FUNDO_PAINEL, lightcolor=FUNDO_PAINEL,

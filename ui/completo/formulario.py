@@ -38,6 +38,7 @@ from . import tema
 from .criterios import MESMO_ACO, PainelCriterios
 from .dialogo_sigma_adm import AVISO_GAMMA_EFETIVO, DialogoSigmaAdm
 from .esquemas import desenhar_esforcos, desenhar_geometria, desenhar_terreno
+from .moldura import PILARETE
 from .pintura_suave import suavizar_canvas
 from .simbolos import com_simbolos, rotular
 
@@ -308,7 +309,7 @@ class PainelEntrada(ttk.Notebook):
         self._secao_opcoes(armaduras, 1)
 
         self.criterios = c = PainelCriterios(self._pagina("Critérios", 1),
-                                             self._abrir_janela_pilarete)
+                                             self._abrir_pilarete)
         self.v_criterios = c.vars
         self.v_fck, self.v_agregado, self.v_cobrimento = (
             c.v_fck, c.v_agregado, c.v_cobrimento)
@@ -455,13 +456,6 @@ class PainelEntrada(ttk.Notebook):
                                     "0.50", cota="b_p")
         self.v_phi_arranque, _ = self._medida(
             f, 2, "Barras de arranque", "Ø", "mm", "16")
-        # Backlog #13, rodada 5 (REQ-UI-PILARETE-01): botão de acionamento
-        # da janela do pilarete de concreto. Colocado nesta seção porque é
-        # a única do formulário que também descreve um pilar — mas o
-        # pilarete de concreto verificado por aquela janela é um ELEMENTO
-        # DIFERENTE (de fundação, engastado na sapata) e a verificação lá
-        # é STANDALONE: este botão só ABRE a janela, nunca lê nem escreve
-        # nenhum campo daqui (ver `_abrir_janela_pilarete` abaixo).
         self.v_com_pe = tk.BooleanVar(value=True)
         ttk.Checkbutton(f, text="Arranques com pé dobrado (patinha)",
                         variable=self.v_com_pe).grid(
@@ -470,17 +464,10 @@ class PainelEntrada(ttk.Notebook):
                                              "15")
         self.v_com_pe.trace_add("write", lambda *_: entrada_pe.configure(
             state="normal" if self.v_com_pe.get() else "disabled"))
-        ttk.Button(f, text="Verificar pilarete de concreto (NBR 6118)...",
-                   command=self._abrir_janela_pilarete).grid(
-            row=5, column=0, columnspan=4, sticky="w", padx=8, pady=(4, 8))
 
-    def _abrir_janela_pilarete(self) -> None:
-        """Delega a abertura/foco da janela do pilarete à janela principal
-        (REQ-UI-PILARETE-01): a instância ÚNICA e o não-bloqueio pertencem
-        a ela, não a este painel — `PainelEntrada` só aciona o botão.
-        `winfo_toplevel()` é a janela de nível superior que contém este
-        painel (a janela principal do escopo amplo, em produção)."""
-        self.winfo_toplevel()._abrir_janela_pilarete()
+    def _abrir_pilarete(self) -> None:
+        """O módulo Pilarete, que não recebe nada daqui (REQ-UI-PILARETE-06)."""
+        self.select(PILARETE)
 
     # -------------------------------------------------------------- materiais
     def _atualizar_resistencias(self, *_args) -> None:

@@ -37,12 +37,20 @@ from .envio_memorial import MODULOS
 from .formulario import PainelEntrada, _camada_e_abaixo_na, _hf_valido
 from .geotecnia import PainelGeotecnia
 from .imagens import aplicar_icone
-from .janela_pilarete import JanelaPilarete
 from .leitura import linhas_do_resumo
 from .memorial_opcoes import nome_de_arquivo
 from .modelo import construir_modelo_visual
-from .moldura import BarraDeEstado, BarraLateral, Cabecalho, FaixaFerramentas
+from .moldura import (
+    MELHORAMENTO,
+    PILARETE,
+    BarraDeEstado,
+    BarraLateral,
+    Cabecalho,
+    FaixaFerramentas,
+)
+from .painel_melhoramento import PainelMelhoramento
 from .painel_memorial import PainelMemorial
+from .painel_pilarete import PainelPilarete
 from .resultado import PainelResultado
 from .simbolos import plano
 from .visualizacao import PainelVisualizacao
@@ -91,6 +99,10 @@ def _modulo_excel(nome: str):
 
 
 TITULO = "SAPATA ISOLADA"
+PROCESSAR = "Processar (F5)"
+A_PARTE = {PILARETE: ("Verificar pilarete", "Escolher armaduras"),
+           MELHORAMENTO: ("Calcular melhoramento", "")}
+"""Módulos à parte da sapata: o botão dourado e o segundo botão de cada um."""
 SUBTITULO = "NBR 6118:2023 · NBR 6122:2022 — escopo amplo"
 
 LARGURA_LATERAL_COMPLETA = 1360
@@ -107,14 +119,6 @@ AVISO_ESCOPO_COMPLETO = avisos.AVISO_ESCOPO_COMPLETO
 
 
 class AppSapataCompleto(tk.Tk):
-    janela_pilarete: JanelaPilarete | None = None
-    """Instância ÚNICA da janela de verificação do pilarete de concreto
-    (REQ-UI-PILARETE-01) — atributo de CLASSE, default `None`. Cada
-    instância de `AppSapataCompleto` grava a SUA janela aqui (via
-    `_abrir_janela_pilarete`), sombreando o default de classe — mesmo
-    padrão de `JanelaPilarete.ultimo_resultado`. Reabrir com a janela já
-    aberta traz a existente para a frente; nunca constrói uma segunda."""
-
     def __init__(self) -> None:
         super().__init__()
         self.title(f"Basis — {TITULO} (escopo amplo) · Veiga Projetos Estruturais")
@@ -141,10 +145,11 @@ class AppSapataCompleto(tk.Tk):
         self._montar_banner()
         self._montar_corpo()
         self._montar_menu()
+        self._mudar_etapa()
         self.cabecalho.pack(side="top", fill="x")
         self.formulario.pack(side="top", fill="both", expand=True)
 
-        self.bind("<F5>", lambda evento: self._calcular())
+        self.bind("<F5>", lambda evento: self._principal())
 
     # ---------------------------------------------------- rede de segurança
     def report_callback_exception(self, exc, val, tb) -> None:
@@ -182,7 +187,8 @@ class AppSapataCompleto(tk.Tk):
         self.option_add("*Menu.relief", "flat")
         barra = tk.Menu(self)
         arquivo = tk.Menu(barra, tearoff=0)
-        arquivo.add_command(label="Processar\tF5", command=self._calcular)
+        arquivo.add_command(label="Processar\tF5", command=self._principal)
+        self._menu_arquivo = arquivo
         arquivo.add_command(label="Salvar projeto...", command=self._salvar_projeto)
         arquivo.add_command(label="Abrir projeto...", command=self._abrir_projeto)
         arquivo.add_separator()
@@ -210,8 +216,6 @@ class AppSapataCompleto(tk.Tk):
         ferramentas = tk.Menu(barra, tearoff=0)
         ferramentas.add_command(label="Tensão admissível por SPT...",
                                 command=self._abrir_sigma_adm)
-        ferramentas.add_command(label="Pilarete de concreto...",
-                                command=self._abrir_janela_pilarete)
         barra.add_cascade(label="Ferramentas", menu=ferramentas)
 
         ajuda = tk.Menu(barra, tearoff=0)
@@ -247,8 +251,10 @@ class AppSapataCompleto(tk.Tk):
             (("abrir", "Abrir", self._abrir_projeto),
              ("salvar", "Salvar", self._salvar_projeto),
              ("exemplo", "Exemplo", self._carregar_exemplo)),
-            (("calcular", "Processar (F5)", self._calcular),)))
-        self.estado = BarraDeEstado(self.faixa, self._verificar_valores)
+            (("calcular", PROCESSAR, self._principal),)))
+        # O nome muda nos módulos à parte; o tamanho, não.
+        self.faixa.botoes["calcular"].configure(width=25)
+        self.estado = BarraDeEstado(self.faixa, self._segundo_botao)
         self.estado.pack(side="left", fill="y")
         self.faixa.pack(side="top", fill="x")
         tk.Frame(self, bg=tema.BORDA_CARTAO, height=1).pack(side="top", fill="x")
@@ -288,17 +294,76 @@ class AppSapataCompleto(tk.Tk):
         self._cadernos = {4: self.resultado.abas, 5: self.geotecnia,
                           6: self.visualizacao, 7: self.memorial.abas,
                           8: self.formulario.criterios.abas}
+        self.pilarete = PainelPilarete(self.formulario, self._mostrar_situacao)
+        self.formulario.insert("end", self.pilarete, text="Pilarete")
+        self._cadernos[PILARETE] = self.pilarete.abas
+        self.melhoramento = PainelMelhoramento(self.formulario, self._sapata_em_dia,
+                                               self._mudou_o_melhoramento)
+        self.formulario.insert("end", self.melhoramento, text="Melhoramento")
+        self._cadernos[MELHORAMENTO] = self.melhoramento.abas
         self.memorial.ao_mudar_envio = self._mostrar_envio
         self.memorial.ao_exportar = self._exportar_memorial
         self.memorial.ao_exportar_excel = self._exportar_excel
         self.formulario.bind("<<NotebookTabChanged>>", self._mudar_etapa, add="+")
-        self._mudar_etapa()
 
     def _mudar_etapa(self, _evento: tk.Event | None = None) -> None:
         i = self.formulario.index("current")
         self.lateral.marcar(i)
         self.cabecalho.definir(i, self._cadernos.get(i))
         self._mostrar_envio()
+        self._mostrar_situacao()
+
+    # ------------------------------------------------- módulos à parte
+    @property
+    def _a_parte(self) -> int | None:
+        """O módulo aberto, se não for da sapata."""
+        i = self.formulario.index("current")
+        return i if i in A_PARTE else None
+
+    def _sapata_em_dia(self) -> tuple[Sapata, ResultadoSapata] | None:
+        if self._sapata is None or self._resultado is None or self._desatualizado:
+            return None
+        return self._sapata, self._resultado
+
+    def _principal(self) -> None:
+        """O botão dourado e F5: processam a sapata ou calculam o módulo aberto, nunca
+        os dois (REQ-UI-PILARETE-14 e REQ-UI-MELHORA-01)."""
+        if self._a_parte == PILARETE:
+            self.pilarete.verificar()
+        elif self._a_parte == MELHORAMENTO:
+            self.melhoramento.calcular()
+        else:
+            self._calcular()
+
+    def _segundo_botao(self) -> None:
+        if self._a_parte == PILARETE:
+            self.pilarete.escolher()
+        else:
+            self._verificar_valores()
+
+    def _mudou_o_melhoramento(self) -> None:
+        self.resultado.do_melhoramento(self.melhoramento.modelo.linha_na_sapata)
+        self._mostrar_situacao()
+
+    def _mostrar_situacao(self) -> None:
+        """Botões e situação do módulo aberto: nos módulos à parte, nada é da sapata."""
+        qual = self._a_parte
+        nele = qual is not None
+        principal, segundo = A_PARTE.get(qual, ("Processar", "Verificar valores"))
+        self.faixa.botoes["calcular"].configure(text=f" {principal} (F5)")
+        self._menu_arquivo.entryconfigure(0, label=f"{principal}\tF5")
+        self.estado.mostrar(not nele, segundo)
+        # O exemplo é da sapata.
+        self.faixa.botoes["exemplo"].configure(
+            state="disabled" if nele else "normal")
+        self.lateral.no_lugar({PILARETE: self.pilarete, MELHORAMENTO: self.melhoramento}[
+            qual].modelo.situacao if nele else None)
+        for rotulo, lado in ((self.status_esquerda, "left"),
+                             (self.status_direita, "right")):
+            if nele:
+                rotulo.pack_forget()
+            else:
+                rotulo.pack(side=lado, padx=10, pady=4)
 
     # ------------------------------------------------- envio para o memorial
     def _etapa(self) -> str | None:
@@ -330,6 +395,7 @@ class AppSapataCompleto(tk.Tk):
         self._entrada_editada = True
         if self._resultado is not None:
             self._desatualizado = True
+            self.melhoramento.sapata_mudou()
             self.lateral.definir_situacao("alerta", "Desatualizado",
                                           "Os dados mudaram: F5")
             self.estado.situacao("alerta", "Os dados mudaram: clique em Processar")
@@ -429,24 +495,6 @@ class AppSapataCompleto(tk.Tk):
             "Exemplo carregado — clique em Processar (F5).")
         self._entrada_editada = False
 
-    # -------------------------------------------------- pilarete de concreto
-    def _abrir_janela_pilarete(self) -> None:
-        """Abre `JanelaPilarete` (verificação STANDALONE do pilarete de
-        concreto, NBR 6118) ou traz a janela já aberta para a frente —
-        REQ-UI-PILARETE-01: instância ÚNICA, janela NÃO modal (o
-        engenheiro pode continuar consultando esta tela com ela aberta).
-        Nada do pilarete se propaga para o cálculo da sapata: este método
-        não lê nem escreve `self.formulario`, `self._sapata` nem
-        `self._resultado`, e `JanelaPilarete` não guarda referência
-        nenhuma para eles."""
-        if (self.janela_pilarete is not None
-                and self.janela_pilarete.winfo_exists()):
-            self.janela_pilarete.deiconify()
-            self.janela_pilarete.lift()
-            self.janela_pilarete.focus_force()
-            return
-        self.janela_pilarete = JanelaPilarete(self)
-
     def _montar_status(self) -> None:
         barra = ttk.Frame(self, style="Painel.TFrame")
         barra.pack(side="bottom", fill="x")
@@ -520,6 +568,7 @@ class AppSapataCompleto(tk.Tk):
         self.memorial.atualizar(sapata, resultado, self._modelo, casos,
                                 self._proveniencia_sigma_adm)
         self._desatualizado = False
+        self.melhoramento.sapata_mudou()
         self._atualizar_status(sapata, resultado)
         self.estado.situacao("ok", f"Em dia com os dados "
                                    f"({datetime.now().astimezone():%H:%M:%S})")
@@ -567,7 +616,8 @@ class AppSapataCompleto(tk.Tk):
                                    [m for m, v in self.memorial.enviados.items()
                                     if v.get()],
                                    self.memorial.opcoes(),
-                                   self.formulario.ler_pe_arranque())
+                                   self.formulario.ler_pe_arranque(),
+                                   self.pilarete.bloco(), self.melhoramento.bloco())
         except ValueError as erro:
             messagebox.showerror("Entrada inválida", plano(str(erro)))
             return
@@ -639,6 +689,10 @@ class AppSapataCompleto(tk.Tk):
         for modulo, var in self.memorial.enviados.items():
             var.set(modulo in dados["memorial"])
         self.memorial.repor_opcoes(dados["documento"])
+        for aviso in (self.pilarete.abrir(dados["pilarete"]),
+                      self.melhoramento.abrir(dados["melhoramento"])):
+            if aviso:
+                msg_divergentes += f"\n\n{aviso}"
         messagebox.showinfo(
             "Projeto aberto",
             f"Projeto carregado de:\n{caminho}\n\nRevise os campos e calcule "
@@ -671,6 +725,7 @@ class AppSapataCompleto(tk.Tk):
         self._proveniencia_sigma_adm = None
         self._casos = []
         self._desatualizado = False
+        self.melhoramento.sapata_mudou()
         self.estado.situacao("neutro", "Ainda não calculado")
         self.resultado.limpar(mensagem)
         self.memorial.limpar(mensagem)

@@ -132,7 +132,7 @@ def test_faixa_de_vencido_se_confere_ao_trocar_de_tela():
     fonte = (RAIZ / "ui/web/pagina/app.js").read_text(encoding="utf-8")
     corpo = fonte[(i := fonte.index("function mostrar(")):fonte.index("\n}", i)]
     assert "marcarVencido();" in corpo
-    assert "modulo(m) { modulo = m; mostrar(); }" in fonte
+    assert "modulo(m) { modulo = m; travadoPil = true; mostrar();" in fonte
 
 
 def test_numeros_sao_os_do_nucleo(web):
@@ -151,6 +151,9 @@ def test_numeros_sao_os_do_nucleo(web):
 
 
 def test_todo_desenho_sai_e_o_3d_gira(web):
+    # O do pilarete só existe depois de verificado (tests/test_ui_pilarete.py).
+    assert web["desenhos"].pop("pilarete") == []
+    assert web["desenhos"].pop("melhoramento") == []    # tests/test_ui_melhoramento.py
     assert all(len(formas) > 5 for formas in web["desenhos"].values())
     assert all(web["girou_" + n] for n in ("armacao", "modelo3d", "rigida", "grelha"))
     assert sum(f[0] == "b" for f in web["desenhos"]["armacao"]) > 30
@@ -196,16 +199,21 @@ def test_na_pagina_so_o_botao_calcula():
     que pergunta antes) chama o cálculo."""
     fonte = (RAIZ / "ui/web/pagina/app.js").read_text(encoding="utf-8")
     chamadas = [linha.strip() for linha in fonte.splitlines()
-                if re.search(r"\bcalcular\b", linha)
+                if re.search(r"(?<!b-)\bcalcular\b", linha)
                 and not linha.lstrip().startswith("//")]
     assert chamadas == [
         "async function calcular() {",
         ("try { r = JSON.parse(await chamar('calcular', texto)); } catch (e) "
          "{ r = { erro: esc(e.message) }; }"),
         "if (pendente) { pendente = false; return calcular(); }",
+        # A conta do módulo Melhoramento, que lê a sapata e não a processa.
+        ("try { await melhorar('calcular'); } catch (e) { return avisar(`A conta não "
+         "terminou: ${e.message}`, 'erro', false, 'melhoramento'); }"),
         "processar() { calcular(); },",
         "await calcular();",
-        "$('#b-calcular').onclick = calcular;"]
+        ("$('#b-calcular').onclick = () => modulo === 'pilarete' ? "
+         "verificarPilarete() : modulo === 'melhoramento' ? calcularMelhoramento() : "
+         "calcular();")]
 
 
 def test_espalhamento_da_carga_na_pagina(web):
@@ -256,11 +264,12 @@ const src = require('fs').readFileSync(process.argv[1], 'utf8');
 const corta = (ini, fim) => { const i = src.indexOf(ini); if (i < 0) throw new Error(ini);
   return src.slice(i, src.indexOf(fim, i) + fim.length); };
 const f = ini => corta(ini, '\\n}');
-const nos = {}, chamados = [];
+const nos = {}, chamados = [], avisos = [];
 const no = () => ({ set textContent(v) { this.t = v; }, get textContent() { return this.t; },
   set innerHTML(v) { this.t = v; }, get innerHTML() { return this.t; } });
 const env = { $: s => nos[s] ??= no(), esc: t => t, PARADO: {}, NOMES: {}, DE_RESULTADO: ['resultados'],
-  faltas: () => [], montar: () => dados, receber: p => { dados.nome = p; }, mostrar() {}, ligarCopias() {},
+  faltas: () => [], montar: () => dados, receber: p => { dados.nome = p; }, mostrar() {}, ligarCopias() {}, abrirPilarete() {},
+  A_PARTE: ['pilarete', 'melhoramento'], M: {}, abrirMelhoramento() {}, melhorar: async a => { avisos.push(a); },
   perguntar: async t => { chamados.push('pergunta'); return aceita; },
   montarMemorial: async () => ({ arquivo: 'm' }),
   baixar: { save: async a => chamados.push('salvou ' + a.filename) },
@@ -268,7 +277,8 @@ const env = { $: s => nos[s] ??= no(), esc: t => t, PARADO: {}, NOMES: {}, DE_RE
 let dados = { nome: 'A' }, aceita = false, resposta = { combinacoes: 1, aprovada: true, medidas: '2 × 2' };
 const p = new Function('env', 'dados', `with (env) {
   let R = null, E = {}, atual = false, calculando = false, pendente = false, memorial = null, filme = {}, modulo = 'resultados';
-  ${f('function mudou')}${f('async function calcular')}${f('function avisar')}${f('function situar()')}
+  ${f('function mudou')}${f('async function calcular')}${corta('const recados', '\\n')}${corta('const deQuem', '\\n')}
+  ${f('function avisar')}${f('function mostrarRecado')}${f('function situar()')}
   ${corta('function marcarVencido', '\\n')}${corta('const FALTA_PROCESSAR', '\\n')}${f('function trocarProjeto')}
   ${f('async function salvar')}
   const ACOES = { ${corta('async exportar(', '\\n  },')} };
@@ -277,7 +287,7 @@ const p = new Function('env', 'dados', `with (env) {
 (async () => {
   const s = {};
   await p.calcular(); s.processado = p.ve();
-  dados.x = 1; p.mudou(); s.mudou = p.ve();
+  dados.x = 1; avisos.length = 0; p.mudou(); p.mudou(); s.mudou = p.ve(); s.avisou = [...avisos];
   await p.salvar('a.json', ''); s.salvo = p.ve();
   chamados.length = 0; await p.exportar('pdf'); s.recusou = [...chamados];
   aceita = true; resposta = { erro: 'motivo' }; chamados.length = 0;
@@ -302,6 +312,8 @@ def test_resultado_vencido_fica_marcado_e_nao_se_exporta():
     mudaram = "Os dados mudaram: toque em Processar"
     assert s["processado"] == ["ok", "Processado", False, True, True, True]
     assert s["mudou"] == ["alerta", mudaram, True, False, True, True]
+    # O módulo Melhoramento, que lê a sapata, fica sabendo uma vez.
+    assert s["avisou"] == ["sapata_mudou"]
     # Salvar o projeto não apaga a marca.
     assert s["salvo"] == ["alerta", f"a.json salvo. {mudaram}", True, False, True, True]
     assert s["recusou"] == ["pergunta"]

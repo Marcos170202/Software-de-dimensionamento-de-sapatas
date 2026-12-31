@@ -92,6 +92,10 @@ def _utilizacao(res: ResultadoSapata, todas: bool) -> list[
     linhas += [("Ancoragem das barras", f"Direção {a.direcao}",
                 a.lb_necessario, a.lb_disponivel, "m", a.ancoragem_ok)
                for a in res.armaduras]
+    if res.ancoragem_arranque:
+        a = res.ancoragem_arranque
+        linhas.append(("Ancoragem das barras", "Arranques do pilar",
+                       a["lb_necessario"], a["disponivel"], "m", a["ok"]))
     if res.recalques is not None:
         r = res.recalques
         linhas.append(("Recalque", "Total estimado", r.recalque_total_mm,
@@ -140,9 +144,13 @@ def linhas_do_resumo(res: ResultadoSapata, todas: bool) -> list[Linha]:
     recalque = uso.get("Recalque") or [Linha(
         "Recalque", "Total estimado", "não avaliado: sem perfil de camadas ou "
         "verificação desligada")]
-    return [*cargas_sem_calculo(res), *uso.get("Tensão no solo", []), *estabilidade,
-            *rigidez, *uso.get("Punção e cisalhamento", []), *flexao,
-            *uso.get("Ancoragem das barras", []), *recalque]
+    linhas = [*cargas_sem_calculo(res), *uso.get("Tensão no solo", []), *estabilidade,
+              *rigidez, *uso.get("Punção e cisalhamento", []), *flexao,
+              *uso.get("Ancoragem das barras", []), *recalque, *outros_motivos(res)]
+    if all(x.ok is not False for x in linhas):
+        linhas[:0] = [Linha("Dimensionamento", "Reprovado", r, ok=False)
+                      for r in res.reprovacoes]
+    return linhas
 
 
 def cargas_sem_calculo(res: ResultadoSapata) -> list[Linha]:
@@ -158,6 +166,30 @@ def cargas_sem_calculo(res: ResultadoSapata) -> list[Linha]:
                             "momento sem compressão", ok=False))
     return linhas + [Linha("Carga do pilar", comb, "cai fora da base", ok=False)
                      for comb in res.sem_equilibrio]
+
+
+def outros_motivos(res: ResultadoSapata) -> list[Linha]:
+    """O que reprova e não tem linha fixa no quadro: só aparece quando reprova."""
+    area = res.a * res.b
+    apoiadas = [t for t in res.tensoes if t.N_total > 0 and math.isfinite(t.sigma_max)]
+    linhas = []
+    if media := [t for t in apoiadas if not t.media_ok]:
+        t = max(media, key=lambda t: t.sigma_media)
+        linhas.append(Linha("Outros motivos", "Tensão média no solo",
+                            f"{t.sigma_media:.4g} kPa", f"{t.limite_media:.4g} kPa",
+                            ok=False))
+    if base := [t for t in apoiadas if not t.area_ok]:
+        t = min(base, key=lambda t: t.area_comprimida)
+        linhas.append(Linha("Outros motivos", "Base comprimida, mínimo",
+                            f"{100 * t.area_comprimida / area:.1f} %",
+                            f"{100 * t.area_exigida / area:.1f} %", ok=False))
+    if not res.convergiu:
+        linhas.append(Linha("Outros motivos", "Dimensionamento automático",
+                            "não convergiu", ok=False))
+    if res.momento_bastos and not res.momento_bastos.aplicado:
+        linhas.append(Linha("Outros motivos", "Método de Bastos", "não se aplica",
+                            ok=False))
+    return linhas
 
 
 def _contorno_curto(nome: str) -> str:

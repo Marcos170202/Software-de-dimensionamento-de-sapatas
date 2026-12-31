@@ -18,9 +18,12 @@ ETAPAS = (("geometria", "Geometria"), ("cargas", "Cargas"), ("solo", "Solo"),
           ("armaduras", "Armaduras"), ("resultados", "Resultados"),
           ("geotecnia", "Geotecnia"), ("modelo3d", "Desenhos"),
           ("memorial", "Memorial"),
-          ("criterios", "Critérios"))
-SEPARADA = len(ETAPAS) - 1
-"""Critérios não é um passo: fica abaixo de uma linha e sem número."""
+          ("criterios", "Critérios"), ("pilarete", "Pilarete"),
+          ("melhoramento", "Melhoramento"))
+SEPARADA = 8
+"""Critérios, Pilarete e Melhoramento não são passos da sapata: ficam abaixo de uma
+linha e sem número."""
+PILARETE, MELHORAMENTO = 9, 10
 
 SITUACOES = {"neutro": "selo_neutro", "ok": "selo_ok", "erro": "selo_erro",
              "alerta": "selo_alerta"}
@@ -74,6 +77,7 @@ class BarraLateral(tk.Frame):
         self.compacta: bool | None = None
         self._ativa = 0
         self._situacao = ("neutro", "Não calculado", "")
+        self._outra: tuple[str, str, str] | None = None
         self.compactar(False)
 
     def compactar(self, compacta: bool) -> None:
@@ -85,7 +89,7 @@ class BarraLateral(tk.Frame):
             self, "emblema_compacto" if compacta else "emblema"),
             padx=10 if compacta else 12)
         self.marcar(self._ativa)
-        self.definir_situacao(*self._situacao)
+        self._escrever(*(self._outra or self._situacao))
 
     def marcar(self, ativa: int) -> None:
         self._ativa = ativa
@@ -104,11 +108,20 @@ class BarraLateral(tk.Frame):
         nome = ETAPAS[i][1]
         if self.compacta:
             return nome
-        return f"        {nome}" if i == SEPARADA else f"  {i + 1}   {nome}"
+        return f"        {nome}" if i >= SEPARADA else f"  {i + 1}   {nome}"
 
     def definir_situacao(self, estado: str, titulo: str,
                          detalhe: str = "") -> None:
+        """A situação da sapata. Com outra no lugar, fica guardada."""
         self._situacao = (estado, titulo, detalhe)
+        self._escrever(*(self._outra or self._situacao))
+
+    def no_lugar(self, outra: tuple[str, str, str] | None) -> None:
+        """A situação do módulo aberto, se ele não for da sapata."""
+        self._outra = outra
+        self._escrever(*(outra or self._situacao))
+
+    def _escrever(self, estado: str, titulo: str, detalhe: str) -> None:
         self._titulo.configure(image=imagem(self, SITUACOES[estado]),
                                text="" if self.compacta else f"  {titulo}")
         # O detalhe ocupa a linha dele mesmo vazio: o quadro não muda de altura.
@@ -147,12 +160,24 @@ class BarraDeEstado(ttk.Frame):
 
     def __init__(self, master: tk.Misc, ao_verificar: Callable[[], None]) -> None:
         super().__init__(master, style="Faixa.TFrame")
-        ttk.Button(self, text="Verificar valores", style="Barra.TButton",
-                   command=ao_verificar).pack(side="left", padx=(0, 10))
+        self.botao = ttk.Button(self, style="Barra.TButton", command=ao_verificar,
+                                text="Verificar valores", width=18)
+        self.botao.pack(side="left", padx=(0, 10))
         # Por último: o texto muda de tamanho e não pode empurrar os botões.
         self._selo = ttk.Label(self, style="TLabel")
         self._selo.pack(side="left", padx=(16, 0))
         self.situacao("neutro", "Ainda não calculado")
+
+    def mostrar(self, selo: bool, botao: str) -> None:
+        """O selo é da sapata: some nos módulos que não são dela. Sem `botao`, o
+        segundo botão também some."""
+        self._selo.pack_forget()
+        self.botao.pack_forget()
+        if botao:
+            self.botao.configure(text=botao)
+            self.botao.pack(side="left", padx=(0, 10))
+        if selo:
+            self._selo.pack(side="left", padx=(16, 0))
 
     def situacao(self, estado: str, texto: str) -> None:
         self._selo.configure(image=imagem(self, SITUACOES[estado]),

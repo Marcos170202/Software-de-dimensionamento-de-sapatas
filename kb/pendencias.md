@@ -2834,3 +2834,121 @@ sugestões de prática, sem item normativo.
 
 Nenhum exemplo de torção, cortante com torção ou fendilhamento no acervo. **Recomendação:** pedir ao usuário um
 exercício resolvido de viga à torção pela NBR 6118 e um de bloco parcialmente carregado.
+
+## V68 — A barra e a espera encostada nela contam como uma ou duas em 18.2.4 — decisão humana
+
+18.2.4 (NBR 6118:2023, p. 147) protege da flambagem as barras a até 20 φt do canto do estribo, "se nesse trecho
+de comprimento 20 φt não houver mais de duas barras, não contando a de canto". Na emenda, cada barra tem uma
+espera encostada, e a Norma não diz se o par conta como uma ou duas.
+**Hoje:** conta como uma, com a hipótese escrita no memorial sempre que há emenda.
+**Se for duas:** faltam grampos na emenda da maioria dos pilaretes com barras intermediárias.
+
+## Situação das V11, V57 a V68 em 2026-12-31 (regras v27.3)
+
+- **Decididas pelo a2 e aplicadas:** V11, V58, V60, V61 e V65. V59 e V63 viraram escolha ou hipótese declarada.
+- **Abertas, para o usuário:** V57 (pilarete baixo: hoje o cortante e a torção não são verificados, e o programa
+  recusa quando há força horizontal na escolha), V62, V66, V68.
+- **Faltam livros:** V56 (fendilhamento) e V67 (exemplo resolvido).
+
+---
+
+# Rodada 2026-12-31 — melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+**Tem fonte:** espalhamento a 1:2 e verificação da camada de baixo (Cintra, 2.5.1 e 2.5.2, solo natural, carga
+centrada); lastro de 5 cm e preenchimento com concreto não estrutural (NBR 6122, A.3); pesos específicos (NBR 6120);
+peso favorável dividido por 1,2 (NBR 6122, 6.2.1.1.2).
+**Não tem fonte:** espalhamento a 45° ou por material, tensão admissível de brita, cascalho, areia, solo-cimento e
+solo compactado, ângulo da cunha, licença para contar a cunha como peso. A NBR 6122, §1, exclui o melhoramento.
+
+## V69 — Ângulo do espalhamento — decisão humana, PRIORIDADE ALTA
+
+O padrão do aplicativo é 45° (1:1). O livro do Cintra usa 1 na horizontal para 2 na vertical. A 45° a espessura
+calculada é sempre a metade.
+**Pergunta.** Qual ângulo é o padrão? **Recomendação:** 1:2. Ângulo maior, inclusive por camada, só digitado pelo
+engenheiro, com aviso na tela e no memorial de que não tem fonte. No concreto magro, 45° ainda passa da abertura de
+30° com a vertical que a NBR 6122, 7.8.2, exige de bloco sem armadura (analogia do extrator).
+
+## V70 — Tensão admissível de cada camada e do solo natural — decisão humana, PRIORIDADE ALTA
+
+Com camadas são precisos pelo menos dois valores: o da camada em que a sapata apoia, que dimensiona a sapata, e o do
+solo natural no fundo da escavação.
+**Pergunta.** Quem informa os valores? **Recomendação:** o engenheiro digita todos, sem valor sugerido pelo programa.
+Camada sem valor fica "não verificada" e o melhoramento não sai aprovado. A σ_adm do solo natural é comparada com a
+tensão total, com o peso das camadas.
+
+## V71 — Onde pode haver cunha e com que ângulo — decisão humana, PRIORIDADE ALTA
+
+**Pergunta.** Em que faces há solo que nunca será retirado, e com que ângulo? **Recomendação:** começar sem cunha.
+Para ligar, o usuário marca as faces (+x, −x, +y, −y), digita o ângulo e declara que ali há reaterro compactado, sem
+divisa, sem vala futura e sem a cunha de outra sapata. O programa não sugere ângulo.
+
+## V72 — A cunha pode aprovar uma sapata que sem ela não passa? — decisão humana, PRIORIDADE ALTA
+
+A cunha pode aumentar ou diminuir a pressão máxima, conforme a excentricidade e o lado.
+**Pergunta.** O peso da cunha conta como segurança? **Recomendação:** pressão no solo e base comprimida têm de passar
+COM e SEM a cunha. No tombamento e no deslizamento, mostrar os dois resultados e aprovar pelo resultado sem cunha. Se
+o engenheiro aceitar contar, usar o peso dividido por 1,2.
+**Arrancamento:** a cunha não muda o resultado de hoje. A sapata com pilar tracionado continua reprovada, porque falta
+a armadura de cima (REQ-BASE-08).
+
+## V73 — O que a espessura mínima significa — decisão humana
+
+**Pergunta.** A espessura mínima pode sair só da tensão no solo natural? **Recomendação:** sim, com o nome "espessura
+mínima pela tensão no solo natural". O texto diz que não cobre recalque nem a resistência das camadas. Lastro de
+concreto: nunca menos de 5 cm. O recalque continua calculado sem ganho do melhoramento, com aviso.
+
+## V74 — Livro para o que o acervo não cobre — falta BIBLIOGRAFIA
+
+**Pergunta.** Você tem livro ou norma de melhoramento de solo e de arrancamento de sapata? **Recomendação:** sem ele, o
+módulo fica como estudo, fora da aprovação da sapata.
+Indicações só de memória do extrator, NÃO lidas; não valem como citação, e o conteúdo precisa ser conferido:
+- espalhamento e camada forte sobre fraca: Terzaghi e Peck; Bowles; Das; Perloff e Baron; Meyerhof e Hanna; Velloso e
+  Lopes; manual NAVFAC DM-7;
+- cunha e arrancamento: Meyerhof e Adams; Velloso e Lopes; literatura de fundações de linhas de transmissão;
+- materiais e controle de execução: normas ABNT de compactação, de aterro e de solo-cimento, e especificações do DNIT.
+
+## V75 — A camada aceita 1,2 vez a σ_adm na borda, como a sapata? — decisão HUMANA
+
+**Fonte.** NBR 6122, 7.6.2: a tensão máxima de borda tem de satisfazer "os requisitos de segurança". Não há número. O 1,2 da
+sapata já está pendente.
+**Pergunta.** Nas camadas e no solo natural, a borda pode chegar a 1,2 vez a σ_adm? **Padrão da v28:** não, limite 1,00.
+**Se estiver errado:** o melhoramento sai mais espesso que o necessário, ou a sapata passa e a primeira camada não.
+
+## Conferência do aplicativo de referência (motor de cálculo; não é fonte)
+
+Certo por dedução própria: plano de pressões sem tração; tronco de pirâmide com cunha nos quatro lados; integração de
+Boussinesq em meio homogêneo; soma dos avanços por camada; volumes.
+
+| # | O que o aplicativo faz | Problema | Lado |
+|---|---|---|---|
+| 1 | Cunha de "um lado" alarga meia medida em cada face, nas duas direções | Não é uma face: é uma face em x mais uma em y, com o canto. Não pergunta o lado nem gera momento. Com B = 2, L = 3, hs = 1 m e 60°: 1,55 m³ contra 0,87 m³ de uma face em x | pressão pode sair baixa; inseguro se usado no tombamento |
+| 2 | Espalhamento a 45° por padrão | Sem fonte; metade da espessura de 1:2 | inseguro |
+| 3 | Tensão admissível por material já preenchida | Sem fonte; os valores não foram copiados para cá de propósito | inseguro |
+| 4 | Tensão nas camadas não é verificada por padrão | O resultado diz que atende só pelo solo natural | inseguro |
+| 5 | Peso das camadas desligado por padrão | Falta Σγh no solo natural | inseguro |
+| 6 | Momento de H na profundidade desligado por padrão, e ignorado em "máxima uniforme" e Boussinesq | Não fecha o equilíbrio | inseguro |
+| 7 | "Máxima uniforme": pressão máxima vezes a razão de áreas | A resultante passa de N. Erra para mais sem força horizontal; para menos quando H·B > 2M·tan θ | depende |
+| 8 | Área efetiva em profundidade | É média, não pico: fica abaixo da linear | menos severo |
+| 9 | Boussinesq junto com camadas | Supõe solo homogêneo, sem diferença de rigidez | só comparação |
+| 10 | No modo de cálculo, a cunha é majorada com o resto | Quando ajuda, deveria ser reduzida (NBR 6122, 6.2.1.1.2) | inseguro |
+| 11 | Dica de até 30 % a mais com vento | A regra geral é 15 %; 30 % só na lista fechada de 6.3.2; FS global de pelo menos 1,6 | inseguro |
+| 12 | Não verifica tombamento, deslizamento, arrancamento, recalque, água, divisa nem sapata vizinha | A cunha só entra como peso que reduz a excentricidade | falta |
+| 13 | Volume e folga supõem espaço livre em volta | Com divisa ou vizinha, a área alargada não existe inteira. Escavar abaixo da vizinha cai em 7.7.4 | inseguro |
+
+A tensão a 1:2 também tem limite: é média, e fica abaixo da elástica no eixo perto da base (0,69 contra 0,95 da tensão
+aplicada, a 0,5 m, com B = 2 m e L = 3 m). Mostrar Boussinesq ao lado como alerta.
+
+## O que muda no ruleset, se o a2 aprovar
+
+- **REQ-UI-03-sem-lastro:** hoje proíbe até nomear camada de reforço. Teria de ser substituída por permissão com
+  rótulo de método sem norma.
+- **PC-ESPRAIAMENTO-2V1H:** corrigir a frase "sem nenhum documento no acervo": há o Cintra, 2.5.1, 2.5.2 e 3.1.4-b.
+  Reavaliar `nao_autorizado` (b), (c) e (d) e `espaco_de_aplicacao`. O motivo físico continua: o ângulo único não
+  enxerga a diferença de rigidez. A proibição (a), de recalque, pode ficar.
+- **REQ-BASE-04:** pico, média e base comprimida, com e sem cunha.
+- **REQ-BASE-08:** não muda.
+- **NBR6122-6.2.1.1.2 (tombamento e deslizamento):** definir como a cunha entra. O programa ainda usa fator 1,5, e a
+  pergunta sobre migrar para os coeficientes parciais continua aberta. Cunha de um lado traz momento próprio, com sinal.
+- **REQ-RECALQUE:** sem ganho pelo melhoramento.
+- **REQ-BLOCOS e REQ-UI-BLOCOS:** os blocos usam Boussinesq em solo homogêneo; não pintar neles o efeito das camadas.
+- **Marcador CUNHA-SOLO-LATERAL-SEM-FONTE:** continua valendo para o ângulo e para a permissão.

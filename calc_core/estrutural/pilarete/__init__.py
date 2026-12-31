@@ -18,6 +18,9 @@ porque cada guarda é pré-condição da seguinte:
     13.2.3 (geometria)  ->  15.8.1/15.8.2 (pilar curto)  ->  14.4.1 (faixa)
         ->  17.2 (N+M, sempre)  ->  17.4 (V, só na FAIXA A)
 
+Com torção na FAIXA A, 17.4, 17.5 e 17.7 vêm antes de 17.2: a flexocompressão
+é conferida com o aço que sobra da torção.
+
 Um V_Rd2 calculado antes de a FAIXA ser conhecida é defeito com veto do a6,
 mesmo que o valor nunca chegue à tela.
 
@@ -42,8 +45,20 @@ Módulos, um por matéria:
 ``detalhamento``     17.3.5.3, 18.4.2, 18.4.3 e 18.3.3.2 (+ Em1:2026) — as
                      armaduras longitudinal e transversal, com a COMPOSIÇÃO
                      de tetos pelo menor e pisos pelo maior.
-``ligacao``          9.5.2.1/9.5.2.3/9.5.2.4.2 (emenda por traspasse) e 21.6
-                     (junta de concretagem, com as DUAS recusas).
+``ligacao``          9.5.2.1 a 9.5.2.4.2 (emenda por traspasse, comprimida e
+                     tracionada), 9.4.2.5/9.4.2.6 (ancoragem) e 21.6 (junta
+                     de concretagem, com as DUAS recusas).
+``torcao``           17.5 e 17.7 — seção vazada equivalente, T_Rd2, A90, A_sl,
+                     soma com o cortante e compressão com torção.
+``fendilhamento``    21.2.1 — só com força, altura e fonte do engenheiro.
+``ramos``            estribo simples (2 ramos) ou duplo (4), e a distância
+                     entre ramos de 18.3.3.2.
+``trechos``          estribos na base, no meio e no topo, com a exigência que
+                     manda em cada trecho.
+``posicionamento``   coordenadas de barras, esperas, estribos e grampos.
+``verificacoes``     uma linha por conferência; o veredito sai daqui.
+``escolha``          propõe até quatro armaduras, todas verificadas por
+                     ``elemento``.
 ``elemento``         orquestração na ordem acima, veredito por FAIXA e o
                      memorial de REQ-PILARETE-12.
 ===================  ========================================================

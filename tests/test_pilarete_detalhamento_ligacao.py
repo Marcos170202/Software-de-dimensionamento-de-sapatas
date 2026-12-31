@@ -484,34 +484,57 @@ def test_bitola_acima_de_32_mm_proibe_o_traspasse():
     assert "32" in erro.value.mensagem
 
 
-def test_armadura_tracionada_derruba_a_autorizacao_de_9_5_2_1():
-    """A hipótese é sobre o ESFORÇO: se alguma combinação tracionar, RECUSA.
+@pytest.mark.parametrize("phi_mm, ell_0t_cm", [
+    (12.5, 94.17), (16.0, 120.54), (20.0, 150.67)])
+def test_barra_tracionada_emenda_por_9_5_2_2(phi_mm, ell_0t_cm):
+    """Até a v26 era RECUSA; a v27 traz a regra: ell_0t = 2,0·ell_b,nec.
 
-    Caem a autorização de emendar 100 % na mesma seção; passariam a valer
-    9.5.2.2 e a Tabela 9.4, não implementadas nesta versão.
+    Valores do a2: C25, CA-50, boa aderência, todas as barras emendadas.
     """
+    resultado = comprimento_de_traspasse(
+        concreto=C25, aco=CA50, phi_mm=phi_mm, boa_aderencia=True,
+        armadura_tracionada_em_alguma_combinacao=True,
+        A_s_calculada=QUATRO_PHI_16, A_s_efetiva=QUATRO_PHI_16)
+    assert resultado.tracionada is True
+    assert resultado.alpha_0t == pytest.approx(2.0)
+    assert resultado.ell_0t * 100.0 == pytest.approx(ell_0t_cm, abs=0.01)
+    assert resultado.ell_0 == resultado.ell_0t
+    assert resultado.ell_0c is None and resultado.ell_0c_minimo is None
+
+
+def test_barra_tracionada_respeita_o_minimo_de_9_5_2_2():
+    """max(0,3·alpha_0t·ell_b ; 15·phi ; 200 mm), com pouca armadura calculada."""
+    resultado = comprimento_de_traspasse(
+        concreto=C25, aco=CA50, phi_mm=16.0, boa_aderencia=True,
+        armadura_tracionada_em_alguma_combinacao=True,
+        A_s_calculada=QUATRO_PHI_16 / 10.0, A_s_efetiva=QUATRO_PHI_16)
+    assert resultado.ell_0t_minimo == pytest.approx(0.6 * resultado.ell_b)
+    assert resultado.ell_0t == pytest.approx(resultado.ell_0t_minimo)
+
+
+def test_barra_lisa_tracionada_e_recusada_e_comprimida_nao():
+    """Tabela 9.3: barra lisa tracionada não emenda toda na mesma seção."""
+    pedido = dict(concreto=C25, aco=CA25, phi_mm=16.0, boa_aderencia=True,
+                  A_s_calculada=QUATRO_PHI_16, A_s_efetiva=QUATRO_PHI_16)
     with pytest.raises(RecusaForaDeDominio) as erro:
         comprimento_de_traspasse(
-            concreto=C25, aco=CA50, phi_mm=16.0, boa_aderencia=True,
-            armadura_tracionada_em_alguma_combinacao=True,
-            A_s_calculada=QUATRO_PHI_16, A_s_efetiva=QUATRO_PHI_16)
-    assert "9.5.2.1" in erro.value.mensagem
-    assert "permanentemente comprimida" in erro.value.mensagem
+            armadura_tracionada_em_alguma_combinacao=True, **pedido)
+    assert "9.5.2.1" in erro.value.mensagem and "Tabela 9.3" in erro.value.mensagem
+    assert comprimento_de_traspasse(
+        armadura_tracionada_em_alguma_combinacao=False, **pedido).ell_0c > 0.0
 
 
-def test_armadura_transversal_da_emenda_impoe_o_TEXTO_e_nao_dimensiona():
-    """9.5.2.4.2: estribo a 4·phi além de cada extremidade; Soma A_st REMETIDA.
-
-    Os valores que existem SÓ na Figura 9.5 não foram conferidos por leitura
-    vetorial e o software NÃO dimensiona por eles.
-    """
-    exigencias = exigencias_de_armadura_transversal_da_emenda(
-        phi_mm=16.0, ell_0c=0.6027)
-    texto = " ".join(exigencias)
-    assert "64 mm (4·phi)" in texto
-    assert "160 mm (10·phi)" in texto
-    assert "terços extremos" in texto
-    assert "NÃO é" in texto and "projetista" in texto
+def test_texto_da_armadura_transversal_da_emenda():
+    """9.5.2.4: 4·phi além das pontas (só comprimida), terços e 150 mm."""
+    comprimida = " ".join(exigencias_de_armadura_transversal_da_emenda(
+        phi_mm=16.0, ell_0c=0.6027))
+    assert "64 mm (4·phi)" in comprimida and "DENTRO da sapata" in comprimida
+    assert "160 mm (10·phi)" in comprimida
+    assert "terços extremos" in comprimida and "150 mm" in comprimida
+    assert "projetista" not in comprimida
+    tracionada = " ".join(exigencias_de_armadura_transversal_da_emenda(
+        phi_mm=16.0, ell_0c=1.2054, tracionada=True))
+    assert "4·phi" not in tracionada and "terços extremos" in tracionada
 
 
 def test_o_pilarete_nao_reusa_a_ancoragem_do_motor_amplo():
@@ -598,7 +621,7 @@ def test_junta_aderente_com_H_de_0_001_kN_RECUSA():
         verificar_junta(tipo_de_junta=JUNTA_COM_ADERENCIA_DECLARADA,
                         H_x=0.001, H_y=0.0)
     mensagem = erro.value.mensagem
-    assert "0.001" in mensagem                    # (i) o valor de H
+    assert "0,001" in mensagem                    # (i) o valor de H
     assert "ADERENTE" in mensagem                 # (ii) a declaração
     assert "21.6" in mensagem and "181" in mensagem   # (iii) item e página
     assert "9062" in mensagem                     # (iv) a norma ausente

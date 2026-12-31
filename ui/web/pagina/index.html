@@ -22,10 +22,11 @@
       <button id="b-salvar" class="plano">Salvar</button>
       <button id="b-exemplo" class="plano">Exemplo</button>
       <button id="b-calcular" class="ouro">Processar</button>
+      <button id="b-escolher" hidden>Escolher armaduras</button>
       <span id="estado" role="status"></span>
     </div>
     <header id="cabecalho"><h1 id="titulo"></h1><div id="paginas" role="tablist"></div><button id="b-enviar"></button></header>
-    <div id="meio"><p id="vencido" role="status" hidden>Estes resultados são do último cálculo. Os dados já mudaram: toque em Processar.</p><section id="conteudo"></section></div>
+    <div id="meio"><div id="tarja" hidden></div><p id="vencido" role="status" hidden>Estes resultados são do último cálculo. Os dados já mudaram: toque em Processar.</p><section id="conteudo"></section></div>
     <footer id="rodape"><p id="aviso"></p><button id="b-escopo">Ler o texto completo</button></footer>
   </main>
 </div>
@@ -34,6 +35,7 @@
   <p id="carga-texto">Abrindo o programa. Na primeira vez leva alguns segundos.</p>
   <progress id="carga-barra" max="1" value="0"></progress>
 </div>
+<div id="ajuda" role="note" hidden></div>
 <dialog id="dialogo"><div id="d-texto"></div><div class="d-botoes"><button id="d-nao">Cancelar</button><button id="d-sim" class="ouro">Continuar</button></div></dialog>
 <input type="file" id="arquivo" accept=".s7proj,.json,application/json" hidden>
 <script src="pintor.js"></script>

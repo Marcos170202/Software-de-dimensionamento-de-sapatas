@@ -112,7 +112,7 @@ def test_faixa_B_recusa_de_verdade_e_com_as_duas_frases():
             A_sw_por_s=A_SW_POR_S, N_gamma_f_1=714.0,
             normal_de_compressao_em_todas_as_combinacoes=True)
     mensagem = erro.value.mensagem
-    assert "14.4.1" in mensagem and "2.6667" in mensagem
+    assert "14.4.1" in mensagem and "2,6667" in mensagem
     primeira, segunda = frases_obrigatorias_da_faixa_B(geometria_B)
     assert "não satisfaz" in primeira.lower()
     assert "NÃO FOI VERIFICADO" in segunda

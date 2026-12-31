@@ -1520,3 +1520,126 @@ Punção com a base levantada (pendência 8 de `kb/pendencias.md`: alívio por
 N/(a·b)); área comprimida de Meyerhof em duas direções (pendência 6); V38 em sua
 forma geral (o recalque usa o centro flexível; não há medição de terceiros);
 pilar de borda ou de canto; desenhos e 3D; os 340 testes de interface pulados.
+
+## Adendo — GATE 3, pilarete (`calc_core/estrutural/pilarete/`, ruleset v27.4)
+
+## (a7) — **APROVADO**: 88 de 88, todos tratados como ALTA
+
+Ramo `nucleo-pilar`, commit `d455167`, `ruleset.yaml` 28341256. Testes em
+`tests/test_conformidade_pilarete.py`. Referências próprias: fibras com o plano
+de deformações dos domínios e expressões de 9.4, 9.5, 17.4, 17.5, 17.7, 18.3 e
+18.4 reescritas. Não há no acervo exemplo resolvido de pilarete, de torção com
+cortante nem de fendilhamento; para eles a conferência é interna.
+
+| Caso | Testes | Resultado |
+|---|---|---|
+| Bastos 1.13, cortante modelo I (viga, não pilar) | 1 | V_Rd2 869,4 (fonte 857,5, com 0,35 arredondado) e A_sw, mínima, dentro de 2 % |
+| Bastos ex. 1, ancoragem φ 16, C25 | 1 | 42,2 cm (fonte 42) |
+| REQ-13: M_Rd 30×30 e 20×40, índice 0,5114 | 1 | passa |
+| REQ-18: normal com γf = 1,0 | 6 | passa |
+| REQ-29: casos 1 a 4, 6, 8, 11 e 12 (5 e 7 pela suíte própria e pelas referências) | 4 | passa |
+| M_Rd uniaxial, 60 seções, C20 a C50, contra fibras | 1 | 0,2 % |
+| Todo ATENDIDO dentro da superfície oblíqua de fibras, com e sem torção | 1 | passa |
+| M_1d,mín, γn e esbeltez | 1 | passa |
+| Cortante, modelos I e II, e espaçamentos de 18.3.3.2 | 4 | 1e-6 |
+| Torção (T_Rd2, A_90, A_sl), interação e ramo do estribo | 3 | 1e-6 |
+| σ_1 da compressão com torção, por outro equilíbrio de seção | 1 | 1,5 % |
+| Ancoragem e emenda, comprimida e tracionada | 40 | passa |
+| Fendilhamento | 4 | passa |
+| Equilíbrio, giro de 90°, espelho, monotonia na carga, seção e aço, unidades | 8 | passa |
+| Escolha: atende do zero, ordem, cobrimento, vão, fibras | 6 | passa |
+| Escolha: nada com menos aço atende (varredura própria) | 6 | passa |
+
+Varredura extra, fora do arquivo: 305 pilaretes sorteados, 888 opções conferidas
+do zero, com cobrimento, vão e fibras; nenhuma falha.
+
+### Observação, BAIXA, para o a2 (a favor da segurança)
+
+Na segunda tentativa de h_e (h_e = A/u > 2·c1), u_e fica menor que o contorno
+das barras, e ΔA_sl = A_sl·Δu/u_e, como o ruleset escreve, retira das barras
+até 1,2 vez A_sl (visto 10,6 %). A flexocompressão sai com menos aço que o
+necessário retirar.
+
+### Fora
+
+Comparação externa de torção, fendilhamento, flexão oblíqua, majoração de V_c
+pela normal, modelo II, emenda e escolha; CA-25 e CA-60; C55 a C90;
+pilar `VINCULADO_DOIS_EXTREMOS`; γn só em um caso; posições assimétricas
+(recusadas); tela, memorial em PDF e desenhos.
+
+
+---
+
+# Adendo: GATE 3 do módulo Melhoramento (ruleset v28.2, commit 8d58387)
+
+Objeto: `calc_core/sapata_isolada/melhoramento.py`, REQ-MELHORA-01 a 08.
+Testes: `tests/test_conformidade_melhoramento.py`. Com `tests/test_melhoramento.py`:
+233 passam em 21 s. A suíte inteira não foi rodada aqui.
+
+## Veredito: APROVADO
+
+Casos ALTA C1 a C21: 21 de 21. Nenhum defeito de cálculo encontrado.
+
+Cada caso foi refeito por caminho próprio (Newton com região comprimida recortada
+e integrada; prisma da cunha por quadratura; tombamento por momentos em cada
+aresta) e comparado com o ruleset (0,1 kPa) e com o núcleo (1e-6).
+
+| Caso | Assunto | Resultado |
+|---|---|---|
+| C1, C2, C3 | σ_z nos três planos, centrada, com H, duas direções | passa |
+| C4, C5 | troca de eixos; solo no lugar da sapata | passa |
+| C6, C17 | espessura mínima, total e acréscimo | passa |
+| C7 | folga e volumes | passa |
+| C8, C9, C10 | pressão e tombamento com cunha; 1,496 não atende | passa |
+| C11, C12 | deslizamento; espelho | passa |
+| C13 | a sapata não muda (PDF, Word e Excel: pela suíte do módulo) | passa |
+| C14, C15, C16, C18, C19 | vereditos e acréscimo | passa |
+| C20, C21 | duas arestas; cunha perpendicular ao giro | passa |
+
+C2, "Brita a 1H:1V: 85,9": vale com o lastro em 1H:2V e só a brita em 1H:1V. Com
+as duas camadas em 1H:1V o número é 84,85. O núcleo dá os dois corretamente; o
+texto do ruleset pode dizer "só a brita".
+
+## Exemplos do acervo
+
+| Fonte | Caso | Livro | Núcleo (parcela da carga) |
+|---|---|---|---|
+| Cintra, p. 59 | ex. 6a, B = 3, z = 4 | 0,41 MPa | 0,408 |
+| Cintra, p. 60 | ex. 6b | 0,36 MPa | 0,362 |
+| Cintra, p. 124 | cap. 4, B = 2, z = 2 | 0,24 MPa | 0,240 |
+| Cintra, p. 125 | cap. 4, B = 3, z = 2 | 0,33 MPa | 0,331 |
+
+Conferem só a propagação centrada a 1:2, em solo natural. Páginas 59 e 124 lidas
+na imagem nesta rodada; os outros números vêm de `kb/exemplos.yaml` (status
+AGUARDA_A2). Não há no acervo exemplo resolvido de camada de melhoramento, de
+carga excêntrica propagada em profundidade nem de cunha de solo.
+
+## Física e contorno (passam)
+
+Equilíbrio de N, Mx + Hy·z e My + Hx·z integrado em 150 casos sorteados, com mais
+de 20 de base parcialmente comprimida; espelho e giro de 90°; espessura tendendo
+a zero devolve o σ_máx da sapata; pico linear na carga (N, M e H juntos) e não
+crescente com a espessura quando H = 0; espessura mínima não cresce com σ_adm;
+semelhança dimensional; nenhum, um e dois lados; N <= 0; recusas; peso próprio
+real; a sapata e o resultado não mudam; nenhum outro módulo importa este; sapata
+reprovada continua reprovada.
+
+Com N variando e M fixo o pico pode cair quando N sobe (e > L/4). É propriedade
+da base levantada, não defeito.
+
+## Observações, BAIXA (texto, não mudam veredito)
+
+1. Fator 1,496 com a cunha contada aparece como "Tombamento em x: fator 1,50
+   contra 1,50" numa falha. A comparação está certa (sem arredondar, como manda
+   C10); duas casas escondem o motivo.
+2. O aviso "A sapata aceita 1,2·σ_adm na borda; a camada, não." sai também com
+   carga centrada (sapata com σ_máx = 150 kPa e camada com σ_adm = 100 kPa), em
+   que o 1,2 não tem relação com a reprovação.
+
+## Sem comparação externa
+
+Excentricidade em uma e duas direções, base levantada, H·z, terra em volta, peso
+das camadas, ângulos diferentes de 1:2, acréscimo, espessura mínima, folga e
+volumes, e toda a cunha (peso, pressão, tombamento, deslizamento). O que há é
+conta refeita e equilíbrio: provam a conta, não o modelo. σ_adm, ângulo e cunha
+continuam escolhas do engenheiro (V69 a V75 abertas). Tela fora deste gate.

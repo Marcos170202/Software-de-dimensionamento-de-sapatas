@@ -39,7 +39,7 @@ def test_abas_na_ordem_de_trabalho(app):
     titulos = [app.formulario.tab(i, "text") for i in app.formulario.tabs()]
     assert titulos == ["1. Geometria", "2. Cargas", "3. Solo", "4. Armaduras",
                        "5. Resultados", "6. Geotecnia", "7. Desenhos",
-                       "8. Memorial", "Critérios"]
+                       "8. Memorial", "Critérios", "Pilarete", "Melhoramento"]
 
 
 @pytest.mark.parametrize("etapa", range(9))
@@ -413,8 +413,9 @@ def test_botoes_da_faixa_acionam_cada_funcao(app):
     with mock.patch.object(app.formulario, "_abrir_calculadora_sigma_adm") as spt:
         app._abrir_sigma_adm()
     spt.assert_called_once()
-    app._abrir_janela_pilarete()
-    assert app.janela_pilarete.winfo_exists()
+    app.formulario._abrir_pilarete()
+    app.update()
+    assert app.pilarete.winfo_ismapped()
 
 
 def test_corte_do_terreno_segue_o_que_foi_digitado(app):

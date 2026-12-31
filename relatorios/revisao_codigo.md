@@ -2305,3 +2305,22 @@ aprovação não muda o status PENDENTE_HUMANO dos itens em conferência.
 combinação quando o desenho falha, com teste no node; testes da caixa
 "Deformação" e do andamento na versão de mesa. Abertos, BAIXA: três detalhes de
 aparência das barras sem teste.
+
+---
+
+## Pilarete, dimensionamento (ruleset v27.4) — GATE 2, ciclo 2: APROVADO, 4,6
+
+Ramo `nucleo-pilar`, 5e0eec7. E1 4,7; E2 4,8; E3 4,5; E4 4,6; E5 4,3. Os doze defeitos
+do ciclo 1 foram conferidos pelo comportamento. Em 5.000 pilaretes sorteados não houve
+exceção nova; o modelo independente (400 casos) coincide. Aberto, BAIXA: divisão de
+`verificar_pilarete` (complexidade 48), o limite de 2,0 m da busca ainda fora do ruleset
+e alguns limites sem teste próprio.
+
+## Melhoramento (ruleset v28.2) — GATE 2, ciclo 1: APROVADO, 4,7
+
+Ramo `nucleo-solo`, a723aa6. E1 4,9; E2 4,8; E3 4,2; E4 4,8; E5 4,6. Modelo independente
+em 755 sapatas aleatórias, sem divergência de veredito e com diferença relativa de até
+8·10⁻⁷ nas tensões. O módulo não altera o resultado da sapata nem aprova a que ela
+reprova. Os cinco defeitos BAIXOS (casas da espessura no memorial, valor absurdo,
+espessura mínima no memorial da mesa, aviso de vencido e limites sem teste) foram
+corrigidos depois, sem nova nota do a6.
