@@ -64,6 +64,24 @@ def test_motivo_sem_linha_propria_aparece_por_extenso():
     s = exemplo([G(300)], 2, 2, 0.8)
     res = s.dimensionar()
     assert res.aprovado and motivos(s, res) == ([], [])
-    texto = "O dimensionamento automático não convergiu."
-    res = replace(res, convergiu=False, reprovacoes=[texto])
+    texto = "Um motivo novo do núcleo."
+    res = replace(res, reprovacoes=[texto])
     assert motivos(s, res) == (["Dimensionamento: Reprovado"], [texto])
+
+
+def test_base_levantada_aparece_mesmo_com_outra_reprovacao():
+    """GATE 2 do pilarete, D11: o motivo sumia quando a tensão também reprovava."""
+    s = exemplo([G(400, 260)], 1.6, 1.6, 0.6)
+    res = s.dimensionar()
+    assert any(r.startswith("Base comprimida") for r in res.reprovacoes)
+    tela, memorial = motivos(s, res)
+    assert "Tensão no solo: Pior combinação" in tela
+    assert "Outros motivos: Base comprimida, mínimo" in tela
+    assert "Base comprimida, mínimo" in memorial
+
+
+def test_nao_convergiu_tem_linha():
+    s = exemplo([G(300)], 2, 2, 0.8)
+    res = replace(s.dimensionar(), convergiu=False)
+    assert motivos(s, res) == (["Outros motivos: Dimensionamento automático"],
+                               ["Dimensionamento automático: não convergiu"])

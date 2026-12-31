@@ -5,6 +5,15 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 27.4 (2026-12-31) — conferência da normal com γf = 1,0 no cortante do pilarete.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.3: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Duas chaves novas em REQ-PILARETE-18.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 27.3 (2026-12-30) — espaçamento máximo do estribo sem cortante e sem torção.
 #
 # Conferido chave a chave com `yaml.safe_load` contra a v27.2: nenhum id novo, nenhum
@@ -775,4 +784,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-db62549b150a03d3f7a2e5daa537507685f9ed53c59d779fd8b979ab777a23b9  ruleset.yaml
+28341256c933627abb750e7ac75a954e192e35787ceb0db0958af7924eaeb60c  ruleset.yaml

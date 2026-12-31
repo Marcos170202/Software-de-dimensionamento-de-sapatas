@@ -57,6 +57,7 @@ from calc_core.estrutural.dominio import (
     NAO_DECLARADO_NA_FONTE,
     RecusaForaDeDominio,
     exigir_positivo,
+    numero,
 )
 from calc_core.estrutural.pilarete.ramos import (
     TOLERANCIA_DE_POSICAO_M,
@@ -68,35 +69,35 @@ if TYPE_CHECKING:
     from calc_core.estrutural.pilarete.secao import BarraLongitudinal
 
 __all__ = [
-    "K_PHI_POR_CATEGORIA",
-    "PHI_LONGITUDINAL_MINIMO_MM",
-    "PHI_ESTRIBO_MINIMO_MM",
+    "DECLARACAO_ALTERNATIVA_DE_ESTRIBO_FINO",
     "ESPACAMENTO_LIVRE_MINIMO_MM",
+    "GANCHO_DO_ESTRIBO_GRAUS",
+    "K_PHI_POR_CATEGORIA",
+    "PHI_ESTRIBO_MINIMO_MM",
+    "PHI_LONGITUDINAL_MINIMO_MM",
     "TAXA_MAXIMA_DE_ARMADURA",
-    "A_s_minima",
     "A_s_maxima",
+    "A_s_minima",
+    "Grampo",
+    "LimiteComposto",
+    "ResultadoArmaduraLongitudinal",
+    "ResultadoEstribos",
+    "area_transversal_por_metro",
+    "cantos_sem_barra",
+    "diametro_do_pino_mm",
+    "exigir_area_do_estribo_coerente",
+    "grampos_necessarios",
     "k_phi_de_18_4_3",
+    "phi_t_maximo_18_3_3_2",
     "phi_t_minimo_18_4_3",
+    "ponta_do_gancho_mm",
+    "recuo_pela_dobra_mm",
+    "s_max_18_3_3_2",
     "s_max_18_4_3",
     "s_max_adicional_estribo_fino_18_4_3",
-    "DECLARACAO_ALTERNATIVA_DE_ESTRIBO_FINO",
-    "s_max_18_3_3_2",
     "s_t_max_18_3_3_2",
-    "phi_t_maximo_18_3_3_2",
-    "ResultadoArmaduraLongitudinal",
     "verificar_armadura_longitudinal",
-    "LimiteComposto",
-    "ResultadoEstribos",
     "verificar_estribos",
-    "GANCHO_DO_ESTRIBO_GRAUS",
-    "area_transversal_por_metro",
-    "exigir_area_do_estribo_coerente",
-    "ponta_do_gancho_mm",
-    "diametro_do_pino_mm",
-    "Grampo",
-    "cantos_sem_barra",
-    "recuo_pela_dobra_mm",
-    "grampos_necessarios",
 ]
 
 K_PHI_POR_CATEGORIA: dict[str, float] = {"CA-25": 24.0, "CA-50": 12.0}
@@ -444,8 +445,8 @@ class ResultadoArmaduraLongitudinal:
 
 DECLARACAO_N_D_DE_A_S_MIN = (
     "A NBR 6118:2023, 17.3.5.3.1 (p. 133), escreve A_s,mín = "
-    "máx(0,15·N_d/f_yd ; 0,004·A_c) sem dizer QUAL combinação fornece o N_d — "
-    "NAO_DECLARADO_NA_FONTE. Este software adota a combinação mais "
+    "máx(0,15·N_d/f_yd ; 0,004·A_c) sem dizer QUAL combinação fornece o N_d. "
+    "Este software adota a combinação mais "
     "desfavorável (maior N_d), que é o lado conservador. Interpretação "
     "declarada, não transcrição."
 )
@@ -659,10 +660,10 @@ class LimiteComposto:
         [deriv: DER-NBR6118-composicao-18.3.3.2-com-18.4.3]
         """
         def _fmt(valor: float | None) -> str:
-            return "não se aplica" if valor is None else f"{valor:.4g}"
+            return "não se aplica" if valor is None else f"{numero(valor, '.4g')}"
         return (f"{self.nome} [{self.natureza}]: 18.4.3 = {_fmt(self.valor_18_4_3)}; "
                 f"18.3.3.2 = {_fmt(self.valor_18_3_3_2)}; "
-                f"adotado = {self.valor_adotado:.4g} "
+                f"adotado = {numero(self.valor_adotado, '.4g')} "
                 f"(governou {self.item_que_governou}).")
 
 
@@ -769,7 +770,7 @@ class ResultadoEstribos:
 DECLARACAO_V_D_LIDO_COMO_V_SD = (
     "A NBR 6118:2023, 18.3.3.2 (p. 151), escreve \"V_d\" nos limiares de "
     "0,67·V_Rd2 e 0,20·V_Rd2, enquanto todo o §17.4 escreve \"V_Sd\"; a Norma "
-    "não declara que são o mesmo objeto — NAO_DECLARADO_NA_FONTE. Este "
+    "não declara que são o mesmo objeto. Este "
     "software adota V_d = V_Sd (força cortante de CÁLCULO), leitura "
     "conservadora: um valor menor afrouxaria a escolha do ramo de s_máx."
 )
@@ -859,12 +860,15 @@ def verificar_estribos(
     exigir_positivo("s_adotado_mm", s_adotado_mm,
                     fonte="ABNT NBR 6118:2023, 18.4.3, p. 153",
                     apoio_no_ruleset="NBR6118-18.4.3-armaduras-transversais-pilarete")
-    tem_cortante = (d_util_no_plano_do_cortante is not None
-                    and V_Sd is not None and V_Rd2_valor is not None)
+    do_cortante = None
+    if (d_util_no_plano_do_cortante is not None and V_Sd is not None
+            and V_Rd2_valor is not None):
+        do_cortante = {"d_util_mm": d_util_no_plano_do_cortante * 1000.0,
+                       "V_Sd": V_Sd, "V_Rd2_valor": V_Rd2_valor}
     algum_dado_de_cortante = any(valor is not None for valor in
                                  (d_util_no_plano_do_cortante, V_Sd,
                                   V_Rd2_valor))
-    if algum_dado_de_cortante and not tem_cortante:
+    if algum_dado_de_cortante and do_cortante is None:
         raise RecusaForaDeDominio(
             parametro="(d_util_no_plano_do_cortante, V_Sd, V_Rd2_valor)",
             valor=(d_util_no_plano_do_cortante, V_Sd, V_Rd2_valor),
@@ -908,14 +912,10 @@ def verificar_estribos(
         "s máximo [mm]", "TETO",
         s_max_18_4_3(phi_longitudinal_mm=phi_longitudinal_mm,
                      b_min_mm=b_min_mm, k_phi=k_phi),
-        (s_max_18_3_3_2(d_util_mm=float(d_util_no_plano_do_cortante) * 1000.0,
-                        V_Sd=float(V_Sd), V_Rd2_valor=float(V_Rd2_valor))
-         if tem_cortante else None))
-    teto_s_t = (_compor(
+        None if do_cortante is None else s_max_18_3_3_2(**do_cortante))
+    teto_s_t = None if do_cortante is None else _compor(
         "s_t máximo entre ramos [mm]", "TETO", None,
-        s_t_max_18_3_3_2(d_util_mm=float(d_util_no_plano_do_cortante) * 1000.0,
-                         V_Sd=float(V_Sd), V_Rd2_valor=float(V_Rd2_valor)))
-        if tem_cortante else None)
+        s_t_max_18_3_3_2(**do_cortante))
 
     s_adicional = None
     atende_adicional = True
@@ -926,7 +926,7 @@ def verificar_estribos(
         atende_adicional = s_adotado_mm <= s_adicional
 
     declaracoes = [DECLARACAO_PHI_T_TETO_B_SOBRE_10]
-    if tem_cortante:
+    if do_cortante is not None:
         declaracoes.insert(0, DECLARACAO_V_D_LIDO_COMO_V_SD)
     if alternativa:
         declaracoes.append(DECLARACAO_ALTERNATIVA_DE_ESTRIBO_FINO)
@@ -935,7 +935,7 @@ def verificar_estribos(
         phi_t_mm=phi_t_mm,
         s_adotado_mm=s_adotado_mm,
         k_phi=k_phi,
-        cortante_verificado=tem_cortante,
+        cortante_verificado=do_cortante is not None,
         piso_phi_t=piso_phi_t,
         teto_phi_t=teto_phi_t,
         teto_s=teto_s,
@@ -1014,7 +1014,7 @@ def exigir_area_do_estribo_coerente(
     raise RecusaForaDeDominio(
         parametro="A_sw_por_s",
         valor=A_sw_por_s_declarada,
-        intervalo=f"{A_sw_por_s_do_estribo * 1e4:.4f} cm²/m, com diferença de "
+        intervalo=f"{numero(A_sw_por_s_do_estribo * 1e4, '.4f')} cm²/m, com diferença de "
                   "no máximo 1 %",
         fonte="ABNT NBR 6118:2023, 17.4.2.2-b), p. 137 — a armadura do "
               "cortante é a do estribo que vai para a obra",
@@ -1022,9 +1022,9 @@ def exigir_area_do_estribo_coerente(
         apoio_no_ruleset="REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-"
                          "estribo",
         sugestao=(
-            f"Digitado A_sw/s = {A_sw_por_s_declarada * 1e4:.4f} cm²/m; o "
-            f"estribo de {phi_t_mm:.1f} mm a cada {s_mm / 10.0:.1f} cm, com "
-            f"{numero_de_ramos} ramos, tem {A_sw_por_s_do_estribo * 1e4:.4f} "
+            f"Digitado A_sw/s = {numero(A_sw_por_s_declarada * 1e4, '.4f')} cm²/m; o "
+            f"estribo de {numero(phi_t_mm, '.1f')} mm a cada {numero(s_mm / 10.0, '.1f')} cm, com "
+            f"{numero_de_ramos} ramos, tem {numero(A_sw_por_s_do_estribo * 1e4, '.4f')} "
             "cm²/m. Corrija o estribo ou deixe A_sw/s sem valor: o programa "
             "calcula."),
     )
@@ -1129,7 +1129,7 @@ def grampos_necessarios(
     limite = 20.0 * phi_t_mm / 1000.0
     alcance = (phi_longitudinal_mm + phi_t_mm + recuo_mm) / 1000.0
     do_interno = alcance + (phi_longitudinal_mm / 1000.0 if com_emenda else 0.0)
-    grampos = []
+    grampos: list[Grampo] = []
     for direcao, ao_longo in (("h", "pos_b"), ("b", "pos_h")):
         face, oposta = barras_das_faces(barras, direcao)
         # Barras numa linha só não têm face oposta. Faces com número diferente

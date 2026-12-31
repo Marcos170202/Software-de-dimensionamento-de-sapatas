@@ -32,24 +32,25 @@ from calc_core.estrutural.dominio import (
     RecusaForaDeDominio,
     exigir_positivo,
     exigir_um_de,
+    numero,
 )
 from calc_core.estrutural.pilarete.geometria import raio_de_giracao
 
 __all__ = [
-    "VINCULACOES",
-    "ENGASTADO_BASE_LIVRE_TOPO",
-    "VINCULADO_DOIS_EXTREMOS",
     "ALPHA_B_PILARETE",
+    "ENGASTADO_BASE_LIVRE_TOPO",
     "FRASE_16_3",
-    "momento_minimo_1a_ordem",
-    "excentricidade_de_1a_ordem",
-    "classificar_elemento_isolado",
-    "comprimento_equivalente",
-    "verificar_campo_de_aplicacao_15_8",
-    "indice_de_esbeltez",
-    "limite_lambda1",
+    "VINCULACOES",
+    "VINCULADO_DOIS_EXTREMOS",
     "EsbeltezPorDirecao",
     "ResultadoEsbeltez",
+    "classificar_elemento_isolado",
+    "comprimento_equivalente",
+    "excentricidade_de_1a_ordem",
+    "indice_de_esbeltez",
+    "limite_lambda1",
+    "momento_minimo_1a_ordem",
+    "verificar_campo_de_aplicacao_15_8",
     "verificar_pilar_curto",
 ]
 
@@ -255,8 +256,8 @@ def comprimento_equivalente(*, vinculacao: str, ell: float,
         raise RecusaForaDeDominio(
             parametro="ell_e_declarado / ell_0 / h_secao",
             valor=(ell_e_declarado, ell_0, h_secao),
-            intervalo="os três declarados quando vinculacao = "
-                      "VINCULADO_DOIS_EXTREMOS",
+            intervalo="os três declarados quando o pilarete é "
+                      "vinculado nos dois extremos",
             fonte="ABNT NBR 6118:2023, 15.6, p. 105 — ell_e = min(ell_0 + h, "
                   "ell) pressupõe elementos horizontais que vinculam o pilar; "
                   "o software não os conhece e não pode adivinhar ell_0",
@@ -268,12 +269,12 @@ def comprimento_equivalente(*, vinculacao: str, ell: float,
         raise RecusaForaDeDominio(
             parametro="ell_e_declarado",
             valor=ell_e_declarado,
-            intervalo=f"= min(ell_0 + h, ell) = {esperado:.6f} m",
+            intervalo=f"= min(ell_0 + h, ell) = {numero(esperado, '.6f')} m",
             fonte="ABNT NBR 6118:2023, 15.6, p. 105",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-15.6-comprimento-equivalente",
-            sugestao=(f"Declarados ell_0 = {ell_0} m, ell = {ell} m e "
-                      f"h = {h_secao} m; 15.6 dá ell_e = {esperado:.4f} m."),
+            sugestao=(f"Declarados ell_0 = {numero(ell_0)} m, ell = {numero(ell)} m e "
+                      f"h = {numero(h_secao)} m; 15.6 dá ell_e = {numero(esperado, '.4f')} m."),
         )
     return ell_e_declarado
 
@@ -297,7 +298,7 @@ def verificar_campo_de_aplicacao_15_8(*, secao_constante: bool | None,
             raise RecusaForaDeDominio(
                 parametro=nome,
                 valor=valor,
-                intervalo="declaração explícita True",
+                intervalo="resposta sim",
                 fonte="ABNT NBR 6118:2023, 15.8.1, p. 107 — 15.8 aplica-se a "
                       "elementos de seção e armadura CONSTANTES ao longo do "
                       "eixo",
@@ -517,8 +518,8 @@ def verificar_pilar_curto(
                   "0,10·f_cd·A_c",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-15.8.1-campo-de-aplicacao-esbeltez",
-            sugestao=(f"N_d = {N_d:.2f} kN contra 0,10·f_cd·A_c = "
-                      f"{0.10 * f_cd_MPa * 1000.0 * A_c:.2f} kN."),
+            sugestao=(f"N_d = {numero(N_d, '.2f')} kN contra 0,10·f_cd·A_c = "
+                      f"{numero(0.10 * f_cd_MPa * 1000.0 * A_c, '.2f')} kN."),
         )
 
     # (6) fronteira ESTRITA do pilar curto.
@@ -528,24 +529,21 @@ def verificar_pilar_curto(
         # namespace por busca textual, e um `lambda` de linguagem no meio de
         # um módulo cujo símbolo proibido se chama `lambda` custa mais tempo
         # de auditoria do que a tupla ordenada abaixo (REQ-PILARETE-01).
-        pior = sorted(
-            reprovadas,
-            key=_folga_de_esbeltez,
-        )[-1]
+        pior = max(reprovadas, key=_folga_de_esbeltez)
         raise RecusaForaDeDominio(
             parametro=f"lambda_esbeltez (direção {pior.direcao})",
             valor=round(pior.lambda_esbeltez, 4),
-            intervalo=f"< lambda_1 = {pior.lambda_1:.4f} (desigualdade ESTRITA)",
+            intervalo=f"< lambda_1 = {numero(pior.lambda_1, '.4f')} (desigualdade ESTRITA)",
             fonte="ABNT NBR 6118:2023, 15.8.2, p. 107 — a dispensa dos efeitos "
                   "locais de 2ª ordem vale 'quando o índice de esbeltez for "
                   "MENOR QUE o valor-limite'; acima disso valem os métodos de "
                   "15.8.3 (p. 108), que esta versão NÃO implementa",
             forca=ESCOPO_DESTA_VERSAO,
             apoio_no_ruleset="NBR6118-15.8.2-dispensa-2a-ordem-local",
-            sugestao=(f"Direção {pior.direcao}: ell_e = {ell_e:.4f} m, "
-                      f"i = {pior.i_raio_de_giracao:.5f} m, "
-                      f"lambda = {pior.lambda_esbeltez:.4f} >= "
-                      f"lambda_1 = {pior.lambda_1:.4f}. Este software só "
+            sugestao=(f"Direção {pior.direcao}: ell_e = {numero(ell_e, '.4f')} m, "
+                      f"i = {numero(pior.i_raio_de_giracao, '.5f')} m, "
+                      f"lambda = {numero(pior.lambda_esbeltez, '.4f')} >= "
+                      f"lambda_1 = {numero(pior.lambda_1, '.4f')}. Este software só "
                       "verifica PILAR CURTO; 15.8.3 exige fluência acima de "
                       "lambda = 90 e método geral acima de 140."),
         )

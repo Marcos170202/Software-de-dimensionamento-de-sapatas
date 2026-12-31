@@ -27,7 +27,9 @@ caixa de diálogo que permita prosseguir.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import FrozenInstanceError, dataclass
+from typing import TypeVar
 
 DECLARADO_EM_TEXTO = "declarado_em_texto_na_fonte"
 """Limite escrito com todas as letras na Norma (ex.: b >= 14 cm em 13.2.3)."""
@@ -45,6 +47,83 @@ situação de aderência). A ausência da declaração é recusa, não default."
 ESCOPO_DESTA_VERSAO = "escopo_desta_versao_nao_limite_da_norma"
 """Limite do SOFTWARE, não da Norma (ex.: alpha_estribo != 90°, que a Norma
 admite entre 45° e 90°). A mensagem cita o ESCOPO, nunca a Norma."""
+
+FORCA_POR_EXTENSO: dict[str, str] = {
+    DECLARADO_EM_TEXTO: "O limite está escrito na Norma.",
+    NAO_DECLARADO_NA_FONTE: "A Norma não traz regra para este caso.",
+    DECLARADO_PELO_USUARIO: "Depende de informação do projetista.",
+    ESCOPO_DESTA_VERSAO: "É limite desta versão do programa, não da Norma.",
+}
+"""A força da guarda em uma frase, para o texto da recusa."""
+
+ROTULO_POR_EXTENSO: dict[str, str] = {
+    "MODELO_I": "Modelo I",
+    "MODELO_II": "Modelo II",
+    "PLANO_DE_H": "plano de h",
+    "PLANO_DE_B": "plano de b",
+    "ENGASTADO_BASE_LIVRE_TOPO": "engastado na base e livre no topo",
+    "VINCULADO_DOIS_EXTREMOS": "vinculado nos dois extremos",
+    "MONOLITICO": "ligação monolítica",
+    "JUNTA_COM_ADERENCIA_DECLARADA": "junta com aderência declarada",
+    "JUNTA_SEM_ADERENCIA_ASSEGURADA": "junta sem aderência assegurada",
+    "COM_EMENDA": "com emenda",
+    "SEM_EMENDA": "sem emenda",
+    "DIGITADAS": "digitadas",
+    "DO_PROGRAMA": "do programa",
+    "calculo": "valores de cálculo",
+    "FAIXA_A_ELEMENTO_LINEAR": "elemento linear (FAIXA A)",
+    "FAIXA_B_FORA_DE_14_4_1": "fora de 14.4.1 (FAIXA B)",
+    "TRACIONADO_COM_LN_FORA_DA_SECAO": "tracionada, com a linha neutra fora dela",
+    "FLEXAO_SIMPLES_OU_FLEXO_TRACAO_LN_CORTANDO":
+        "flexão simples ou flexo-tração, com a linha neutra dentro dela",
+    "FLEXO_COMPRESSAO": "flexo-compressão",
+    "NAO_INFORMADO": "não informado",
+    "PILAR_MESMA_SECAO": "pilar da mesma seção",
+    "PILAR_MENOR": "pilar menor",
+    "PLACA_METALICA": "placa metálica",
+}
+"""Nome para ler de cada rótulo que o núcleo usa nas entradas e nos resultados."""
+
+
+def numero(valor: float | None, formato: str = "") -> str:
+    """Número com vírgula decimal, para memorial e recusa.
+
+    Ref.: ABNT NBR 6118:2023, item 13.2.3, p. 73
+    [rule: NBR6118-13.2.3-dimensoes-limites-pilarete]
+
+    ``formato`` é o do Python (``".2f"``, ``".4g"``); sem ele, o número sai
+    com os algarismos que tem.
+    """
+    if valor is None:
+        return "não informado"
+    try:
+        valor = float(valor)
+    except OverflowError:  # inteiro com mais de 308 algarismos
+        return "número grande demais"
+    if math.isnan(valor):
+        return "número inválido"
+    if math.isinf(valor):
+        return "infinito" if valor > 0.0 else "menos infinito"
+    texto = format(valor, formato) if formato else format(valor, ".10g")
+    return texto.replace(".", ",")
+
+
+def por_extenso(valor: object) -> str:
+    """Valor de entrada como se escreve: número com vírgula, rótulo com nome.
+
+    Ref.: ABNT NBR 6118:2023, item 13.2.3, p. 73
+    [rule: NBR6118-13.2.3-dimensoes-limites-pilarete]
+    """
+    if valor is None:
+        return "não informado"
+    if isinstance(valor, bool):
+        return "sim" if valor else "não"
+    if isinstance(valor, (int, float)):
+        return numero(valor)
+    if isinstance(valor, (tuple, list)):
+        return "(" + "; ".join(por_extenso(item) for item in valor) + ")"
+    return ROTULO_POR_EXTENSO.get(str(valor), str(valor))
+
 
 _ATRIBUTOS_DA_MAQUINA_DE_EXCECOES = frozenset({
     "__traceback__", "__context__", "__cause__", "__suppress_context__",
@@ -99,11 +178,11 @@ class RecusaForaDeDominio(ValueError):
         Mensagem sem número é defeito."
         """
         partes = [
-            f"{self.parametro} = {self.valor!r} fora do domínio "
-            f"({self.intervalo}).",
+            (f"{self.parametro} = {por_extenso(self.valor)}, fora do domínio "
+             f"({self.intervalo})."),
             f"Fonte do limite: {self.fonte}.",
-            f"Força da guarda: {self.forca}.",
-            f"Apoio no ruleset: {self.apoio_no_ruleset}.",
+            FORCA_POR_EXTENSO.get(self.forca, self.forca),
+            f"[rule: {self.apoio_no_ruleset}].",
         ]
         if self.sugestao:
             partes.append(self.sugestao)
@@ -154,11 +233,14 @@ def _congelar_campos_mas_deixar_a_maquina_de_excecoes_trabalhar(
 
 
 RecusaForaDeDominio.__setattr__ = (  # type: ignore[method-assign]
-    _congelar_campos_mas_deixar_a_maquina_de_excecoes_trabalhar)
+    _congelar_campos_mas_deixar_a_maquina_de_excecoes_trabalhar)  # type: ignore[assignment]
 
 
-def exigir_declarado(parametro: str, valor: object, *, fonte: str,
-                     apoio_no_ruleset: str, sugestao: str = "") -> object:
+_T = TypeVar("_T")
+
+
+def exigir_declarado(parametro: str, valor: _T | None, *, fonte: str,
+                     apoio_no_ruleset: str, sugestao: str = "") -> _T:
     """Recusa ``None``: entrada obrigatória SEM default silencioso.
 
     Ref.: ABNT NBR 6118:2023, item 17.4.2.3, p. 138-139
@@ -175,7 +257,7 @@ def exigir_declarado(parametro: str, valor: object, *, fonte: str,
         raise RecusaForaDeDominio(
             parametro=parametro,
             valor=None,
-            intervalo="declaração explícita obrigatória (sem default)",
+            intervalo="declaração obrigatória, sem valor automático",
             fonte=fonte,
             forca=DECLARADO_PELO_USUARIO,
             apoio_no_ruleset=apoio_no_ruleset,
@@ -201,7 +283,7 @@ def exigir_um_de(parametro: str, valor: object, admitidos: tuple[str, ...], *,
         raise RecusaForaDeDominio(
             parametro=parametro,
             valor=valor,
-            intervalo="um de " + ", ".join(repr(a) for a in admitidos),
+            intervalo="um de: " + "; ".join(por_extenso(a) for a in admitidos),
             fonte=fonte,
             forca=DECLARADO_PELO_USUARIO,
             apoio_no_ruleset=apoio_no_ruleset,
@@ -226,7 +308,7 @@ def exigir_intervalo(parametro: str, valor: float, minimo: float,
         raise RecusaForaDeDominio(
             parametro=parametro,
             valor=valor,
-            intervalo=f"{minimo} a {maximo}",
+            intervalo=f"{numero(minimo)} a {numero(maximo)}",
             fonte=fonte,
             forca=forca,
             apoio_no_ruleset=apoio_no_ruleset,

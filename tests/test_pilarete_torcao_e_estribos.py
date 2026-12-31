@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import pytest
 
-from calc_core.estrutural.dominio import RecusaForaDeDominio
+from calc_core.estrutural.dominio import RecusaForaDeDominio, numero
 from calc_core.estrutural.pilarete import fendilhamento as fd
 from calc_core.estrutural.pilarete import torcao as tc
 from calc_core.estrutural.pilarete.classificacao import classificar_faixa
@@ -111,7 +111,7 @@ def test_a_area_digitada_nao_vale_mais_que_o_estribo():
     with pytest.raises(RecusaForaDeDominio) as erro:
         verificar_pilarete(_trinta_por_trinta(A_sw_por_s=30.0e-4))
     mensagem = str(erro.value)
-    assert "A_sw_por_s = 0.003" in mensagem and "3.1416" in mensagem
+    assert "A_sw_por_s = 0,003" in mensagem and "3,1416" in mensagem
 
 
 @pytest.mark.parametrize("digitada", [None, 3.1416e-4, 3.16e-4])
@@ -308,7 +308,7 @@ def test_a_faixa_do_meio_so_passa_com_motivo_escrito():
     assert aceito.atendido is True, aceito.exigencias_nao_atendidas
     memorial = " ".join(aceito.memorial())
     assert "torção de ação breve" in memorial
-    assert "9.643" in memorial and "13.661" in memorial
+    assert "9,643" in memorial and "13,661" in memorial
 
 
 FENDILHAMENTO = dict(tipo_de_topo=fd.TOPO_PLACA_METALICA, F_fend_x_d=100.0,
@@ -489,7 +489,7 @@ def test_emenda_maior_que_o_pilarete_nao_atende(phi):
     assert r.traspasse.ell_0 > r.ell and r.cabe_a_emenda is False
     assert "Emenda na altura do pilarete" in r.exigencias_nao_atendidas
     memorial = " ".join(r.memorial())
-    assert f"{r.traspasse.ell_0 * 100:.1f}" in memorial and "130.0" in memorial
+    assert numero(r.traspasse.ell_0 * 100, ".1f") in memorial and "130,0" in memorial
 
 
 @pytest.mark.parametrize("emenda", [COM_EMENDA, SEM_EMENDA])
@@ -854,7 +854,7 @@ def test_caso_11_b_com_torcao_a_minima_so_conta_o_estribo_externo(s, adotado, at
     assert minima.exigido == perto(4.104) and minima.adotado == perto(adotado)
     assert minima.atende is atende and r.atendido is atende, r.exigencias_nao_atendidas
     memorial = "\n".join(r.memorial())
-    assert f"os 2 ramos do estribo externo, os únicos que contam na mínima da torção, {adotado:.4f}"[:-2] in memorial
+    assert f"os 2 ramos do estribo externo, os únicos que contam na mínima da torção, {numero(adotado, '.4f')}"[:-2] in memorial
     # O cortante continua dividido pelos quatro.
     assert r.exigencias_dos_estribos.numero_de_ramos == 4
 

@@ -32,6 +32,11 @@ import math
 from dataclasses import dataclass
 from functools import cache
 
+from calc_core.estrutural.dominio import (
+    ESCOPO_DESTA_VERSAO,
+    RecusaForaDeDominio,
+    numero,
+)
 from calc_core.estrutural.pilarete.detalhamento import (
     GANCHO_DO_ESTRIBO_GRAUS,
     Grampo,
@@ -51,19 +56,11 @@ __all__ = [
     "Contorno",
     "EstribosDoTrecho",
     "GrampoPosicionado",
-    "cotas_dos_estribos",
     "posicionar",
 ]
 
 PILARETE = "PILARETE"
 ESPERA = "ESPERA"
-
-PRIMEIRO_ESTRIBO_M = 0.05
-"""Altura do primeiro estribo sobre a sapata [m]. Critério de desenho."""
-
-FOLGA_MINIMA_M = 0.04
-"""Entre dois estribos seguidos cabem os dois do duplo e os grampos das duas
-direções: 4·phi_t, e no mínimo isto. Critério de desenho."""
 
 Ponto = tuple[float, float]
 
@@ -215,54 +212,6 @@ class ArmaduraPosicionada:
             for conjunto in self.estribos)
 
 
-def _repartir(a: float, b: float, s: float, folga: float) -> list[float]:
-    """Cotas em (a, b], de s em s a partir de ``a`` e sempre com ``b``."""
-    cotas = []
-    k = 1
-    while a + k * s < b - 1.0e-9:
-        cotas.append(a + k * s)
-        k += 1
-    if cotas and b - cotas[-1] < folga:
-        cotas[-1] = b - (s + b - cotas[-1]) / 2.0
-    return [*cotas, b]
-
-
-def cotas_dos_estribos(
-    trechos: tuple[TrechoDeEstribos, ...], *, z_topo: float,
-    acima_da_emenda: float | None,
-) -> tuple[float, ...]:
-    """z de todos os estribos acima da sapata [m].
-
-    Ref.: ABNT NBR 6118:2023, itens 9.5.2.4.2 e 18.4.3, p. 44 e 153
-    [rule: NBR6118-9.5.2.4.2-armadura-transversal-na-emenda]
-    [req: REQ-PILARETE-25-estribos-por-trecho]
-
-    Dentro de um trecho, nunca há vão maior que o espaçamento dele. Por isso
-    todo pedaço de comprimento L tem pelo menos a parte inteira de L/s
-    estribos, que é o que a verificação conta. ``z_topo`` é o último estribo;
-    ``acima_da_emenda``, o de 4·phi além da ponta da emenda comprimida.
-    """
-    com_altura = [trecho for trecho in trechos if trecho.comprimento > 1.0e-9]
-    primeiro = min(PRIMEIRO_ESTRIBO_M, com_altura[0].s_mm / 2000.0)
-    folga = max(FOLGA_MINIMA_M, 4.0 * com_altura[0].phi_t_mm / 1000.0)
-    fixas = [z_topo]
-    if acima_da_emenda is not None and (
-            z_topo - acima_da_emenda >= folga):
-        fixas.append(acima_da_emenda)
-    for trecho in com_altura[1:]:
-        if all(abs(trecho.z_inicio - cota) >= folga
-               for cota in [primeiro, *fixas]):
-            fixas.append(trecho.z_inicio)
-    cotas = [primeiro]
-    for fim in sorted(cota for cota in fixas if cota > primeiro):
-        inicio = cotas[-1]
-        s = min(trecho.s_mm for trecho in com_altura
-                if trecho.z_inicio < fim - 1.0e-9
-                and trecho.z_fim > inicio + 1.0e-9) / 1000.0
-        cotas.extend(_repartir(inicio, fim, s, folga))
-    return tuple(cotas)
-
-
 def _ponta(centro: Ponto, sentido: Ponto, lado: Ponto, afastamento: float,
            ponta_m: float) -> tuple[Ponto, Ponto]:
     """Ponta reta que sai de uma volta de raio ``afastamento`` em ``centro``."""
@@ -299,7 +248,20 @@ def _posicionar_grampo(
              for indice in grampo.barras]
     centros = [(barras[indice].pos_h, barras[indice].pos_b)
                for indice in grampo.barras]
-    inclina = (lados[0] - lados[1]) * raio / math.dist(*centros)
+    distancia = math.dist(centros[0], centros[1])
+    if distancia <= 2.0 * raio:
+        raise RecusaForaDeDominio(
+            parametro="barras",
+            valor=round(distancia * 1000.0, 1),
+            intervalo="mais de " + numero(2000.0 * raio, ".1f")
+                      + " mm entre os eixos das duas barras que o grampo prende",
+            fonte="ABNT NBR 6118:2023, 18.2.4, p. 147 — o grampo atravessa a "
+                  "seção e envolve as duas barras",
+            forca=ESCOPO_DESTA_VERSAO,
+            apoio_no_ruleset="NBR6118-18.2.4-protecao-contra-flambagem-das-barras",
+            sugestao="As barras das duas faces estão encostadas: não há lugar "
+                     "para o grampo. Use barras mais finas ou seção maior.")
+    inclina = (lados[0] - lados[1]) * raio / distancia
     for posicao, indice in enumerate(grampo.barras):
         centro, lado = centros[posicao], lados[posicao]
         reto = [centro[0], centro[1]]
@@ -367,6 +329,7 @@ def posicionar(
     ell_0: float | None,
     emenda_comprimida: bool,
     trechos: tuple[TrechoDeEstribos, ...],
+    cotas: tuple[float, ...],
     grampos: tuple[Grampo, ...],
     ramos: RamosDoEstribo,
     recuo_mm: float,
@@ -385,6 +348,7 @@ def posicionar(
     Com emenda, a barra do pilarete começa no topo da sapata e a espera vai de
     ell_b,nec dentro da sapata até ell_0 acima. Sem emenda, a própria barra
     desce ell_b,nec. Se isso cabe na sapata, quem confere é o módulo dela.
+    ``cotas``: as de :func:`...trechos.dispor_estribos`, que a conta também usa.
     """
     phi, phi_t = phi_longitudinal_mm / 1000.0, phi_t_mm / 1000.0
     raio = (phi + phi_t) / 2.0
@@ -439,14 +403,7 @@ def posicionar(
             raio=raio, phi_t=phi_t, ponta_m=ponta_mm / 1000.0,
             raio_de_dobra=diametro_do_pino_mm / 2000.0) for grampo in grampos)
 
-    dentro = acima = None
-    if ell_0 is not None and emenda_comprimida:
-        dentro = -4.0 * phi
-        acima = ell_0 + 4.0 * phi
-    # O último estribo, com o interno em cima, não passa da ponta da barra.
-    cotas = cotas_dos_estribos(
-        trechos, z_topo=topo_da_barra - (1.5 if ramos.interno else 0.5) * phi_t,
-        acima_da_emenda=acima)
+    dentro = -4.0 * phi if ell_0 is not None and emenda_comprimida else None
     conjuntos = []
     for posicao, trecho in enumerate(trechos):
         if trecho.comprimento <= 1.0e-9:

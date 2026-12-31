@@ -17,8 +17,8 @@ from calc_core.estrutural.dominio import (
     DECLARADO_PELO_USUARIO,
     RecusaForaDeDominio,
     exigir_um_de,
+    numero,
 )
-from calc_core.estrutural.pilarete.ligacao import numero_de_estribos_no_trecho
 
 __all__ = [
     "FENDILHAMENTO_ATENDE",
@@ -97,7 +97,7 @@ class FendilhamentoNumaDirecao:
     """2·e·h_fend [m²]."""
     area_exigida: float
     area_existente: float
-    """Parte inteira de h_fend/s, vezes dois ramos [m²]."""
+    """Estribos que contam no trecho, vezes dois ramos [m²]."""
 
     @property
     def atende(self) -> bool:
@@ -154,12 +154,12 @@ class ResultadoFendilhamento:
                 linhas.append(
                     "NBR 6118:2023, 21.2.1 e 22.3.3 (p. 177 e 184): "
                     f"fendilhamento na direção de {conta.direcao}, F_d = "
-                    f"{conta.F_d:.2f} kN em {self.dados.h_fend * 100.0:.1f} cm "
+                    f"{numero(conta.F_d, '.2f')} kN em {numero(self.dados.h_fend * 100.0, '.1f')} cm "
                     f"de altura: precisa de "
-                    f"{conta.area_do_fendilhamento * 1e4:.3f} + "
-                    f"{conta.area_do_cortante_e_torcao * 1e4:.3f} (cortante e "
-                    f"torção no trecho) = {conta.area_exigida * 1e4:.3f} cm²; "
-                    f"os estribos dão {conta.area_existente * 1e4:.3f} cm²: "
+                    f"{numero(conta.area_do_fendilhamento * 1e4, '.3f')} + "
+                    f"{numero(conta.area_do_cortante_e_torcao * 1e4, '.3f')} (cortante e "
+                    f"torção no trecho) = {numero(conta.area_exigida * 1e4, '.3f')} cm²; "
+                    f"os estribos dão {numero(conta.area_existente * 1e4, '.3f')} cm²: "
                     + ("atende." if conta.atende else "NÃO ATENDE."))
         if self.tipo_de_topo == TOPO_PLACA_METALICA:
             linhas.append(DECLARACAO_DA_PLACA)
@@ -207,7 +207,7 @@ def preparar(
         if valor is not None and valor < 0.0:
             _recusar(nome, valor, ">= 0")
     if h_fend is not None and not 0.0 < h_fend <= ell:
-        _recusar("h_fend", h_fend, f"maior que 0 e até {ell:.3f} m, a altura "
+        _recusar("h_fend", h_fend, f"maior que 0 e até {numero(ell, '.3f')} m, a altura "
                                    "do pilarete")
     faltam = [nome for nome, falta in (
         ("a força na direção de h", F_fend_x_d is None),
@@ -241,7 +241,7 @@ def area_exigida(*, F_d: float, f_ywd_MPa: float, exigencia_por_ramo: float,
 
 
 def verificar(
-    *, dados: DadosDeFendilhamento, tipo_de_topo: str, s_mm: float,
+    *, dados: DadosDeFendilhamento, tipo_de_topo: str, estribos_no_trecho: int,
     area_do_ramo: float, f_ywd_MPa: float, exigencia_no_ramo_h: float,
     exigencia_no_ramo_b: float,
 ) -> ResultadoFendilhamento:
@@ -252,8 +252,9 @@ def verificar(
     [req: REQ-PILARETE-27-fendilhamento-no-topo]  (3)
 
     Em cada direção trabalham os dois ramos paralelos a ela. Grampo não conta.
+    ``estribos_no_trecho``: os que contam em h_fend
+    (:meth:`...trechos.DisposicaoDosEstribos.quantos`).
     """
-    contagem = numero_de_estribos_no_trecho(dados.h_fend, s_mm)
     direcoes = []
     for direcao, forca, exigencia in (
             ("h", dados.F_x_d, exigencia_no_ramo_h),
@@ -266,7 +267,7 @@ def verificar(
             area_do_fendilhamento=do_fendilhamento,
             area_do_cortante_e_torcao=das_outras,
             area_exigida=do_fendilhamento + das_outras,
-            area_existente=contagem * 2.0 * area_do_ramo))
+            area_existente=estribos_no_trecho * 2.0 * area_do_ramo))
     atende = all(conta.atende for conta in direcoes)
     return ResultadoFendilhamento(
         situacao=FENDILHAMENTO_ATENDE if atende else FENDILHAMENTO_NAO_ATENDE,

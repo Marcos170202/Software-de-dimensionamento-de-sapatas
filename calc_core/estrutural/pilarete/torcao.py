@@ -36,6 +36,7 @@ from calc_core.estrutural.dominio import (
     RecusaForaDeDominio,
     exigir_intervalo,
     exigir_positivo,
+    numero,
 )
 from calc_core.estrutural.materiais_6118 import (
     EPS_S_MAXIMO,
@@ -168,12 +169,12 @@ def secao_equivalente(*, h_secao: float, b_secao: float, c1: float,
         raise RecusaForaDeDominio(
             parametro="he",
             valor=round(he, 5),
-            intervalo=f"<= b_w − 2·c1 = {limite:.5f} m",
+            intervalo=f"<= b_w − 2·c1 = {numero(limite, '.5f')} m",
             fonte="ABNT NBR 6118:2023, 17.5.1.4.1, p. 141 — a parede da seção "
                   "vazada equivalente não cabe na seção",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-17.5.1.4.1-secao-vazada-equivalente",
-            sugestao=f"c1 = {c1 * 100.0:.2f} cm. Aumente a seção.",
+            sugestao=f"c1 = {numero(c1 * 100.0, '.2f')} cm. Aumente a seção.",
         )
     return SecaoEquivalente(c1=c1, A_sobre_u=A_sobre_u, he=he,
                             origem_de_he=origem, Ae=Ae, ue=ue)
@@ -397,7 +398,7 @@ def _tensao_media(h: float, b: float, acos: tuple[_Vetor, ...], *, P: float,
             forca[0] += tensao * area
             forca[1] += tensao * area * x
             forca[2] += tensao * area * y
-        return (tuple(f - a for f, a in zip(forca, alvo)),
+        return ((forca[0] - alvo[0], forca[1] - alvo[1], forca[2] - alvo[2]),
                 [(k[0], k[1], k[2]), (k[1], k[3], k[4]), (k[2], k[4], k[5])],
                 no_concreto)
 
@@ -418,7 +419,8 @@ def _tensao_media(h: float, b: float, acos: tuple[_Vetor, ...], *, P: float,
              for i, linha in enumerate(rigidez)], [-r for r in residuo])
         fator = 1.0
         while fator > 1.0e-3:
-            novo_v = tuple(a + fator * d for a, d in zip(v, passo))
+            novo_v = (v[0] + fator * passo[0], v[1] + fator * passo[1],
+                      v[2] + fator * passo[2])
             tentativa = _estado(novo_v)
             nova = _norma(tentativa[0])
             if nova < norma:
@@ -663,7 +665,7 @@ def recusar_torcao_na_faixa_B(classificacao: ResultadoClassificacao,
               "torção de 17.5 é escrita para elementos lineares",
         forca=DECLARADO_EM_TEXTO,
         apoio_no_ruleset="NBR6118-17.5.1.2-armadura-minima-de-torcao",
-        sugestao=f"T = {T_Sd:.4f} kN·m não foi verificado.",
+        sugestao=f"T = {numero(T_Sd, '.4f')} kN·m não foi verificado.",
     )
 
 

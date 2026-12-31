@@ -63,6 +63,7 @@ from calc_core.estrutural.dominio import (
     exigir_intervalo,
     exigir_positivo,
     exigir_um_de,
+    numero,
 )
 from calc_core.estrutural.pilarete.classificacao import (
     ResultadoClassificacao,
@@ -71,30 +72,30 @@ from calc_core.estrutural.pilarete.classificacao import (
 from calc_core.sapata_isolada.materiais import Aco, Concreto
 
 __all__ = [
-    "MODELO_I",
-    "MODELO_II",
-    "MODELOS_DE_CALCULO",
     "ALPHA_ESTRIBO_DESTA_VERSAO",
-    "TETO_F_YWD_MPA",
-    "PLANO_DE_H",
-    "PLANO_DE_B",
-    "ESTADO_TRACIONADO_LN_FORA",
     "ESTADO_FLEXAO_SIMPLES_OU_FLEXO_TRACAO",
     "ESTADO_FLEXO_COMPRESSAO",
-    "alpha_v2",
-    "f_ywd",
+    "ESTADO_TRACIONADO_LN_FORA",
+    "MODELOS_DE_CALCULO",
+    "MODELO_I",
+    "MODELO_II",
+    "PLANO_DE_B",
+    "PLANO_DE_H",
+    "TETO_F_YWD_MPA",
+    "M_0_e_fibra_governante",
+    "PlanoDeCortante",
+    "ResultadoCortante",
     "V_Rd2",
-    "V_sw",
     "V_c0",
     "V_c1",
-    "rho_sw_min",
-    "taxa_rho_sw_adotada",
-    "M_0_e_fibra_governante",
+    "V_sw",
+    "alpha_v2",
     "classificar_estado_da_secao",
     "dispensa_17_4_1_1_2_c",
-    "PlanoDeCortante",
+    "f_ywd",
     "plano_de_verificacao",
-    "ResultadoCortante",
+    "rho_sw_min",
+    "taxa_rho_sw_adotada",
     "verificar",
 ]
 
@@ -165,24 +166,24 @@ DECLARACAO_F_CTK_SEM_SUFIXO = (
 
 DECLARACAO_PREDOMINANTEMENTE_A_COMPRESSAO = (
     "\"Predominantemente à compressão\", em 17.4.1.1.2-c), NÃO é quantificado "
-    "pela NBR 6118:2023 em lugar nenhum de §17.4 — NAO_DECLARADO_NA_FONTE. "
+    "pela NBR 6118:2023 em lugar nenhum de §17.4 — a Norma não declara. "
     "Enquanto não houver decisão humana, este software só aplica a dispensa "
     "quando a força normal for de COMPRESSÃO em todas as combinações "
     "verificadas; em qualquer outro caso, NÃO dispensa (lado conservador)."
 )
 
 AUSENCIAS_DELIBERADAS = (
-    "As reduções de V_Sd junto aos apoios (NBR 6118:2023, 17.4.1.2.1, p. 135) "
+    ("As reduções de V_Sd junto aos apoios (NBR 6118:2023, 17.4.1.2.1, p. 135) "
     "NÃO foram aplicadas: são facultativas, valem só em apoio direto, só para "
     "a armadura transversal, e a Norma as proíbe em V_Rd2 — aplicá-las ao "
     "engaste do pilarete seria interpretação sobre um item que ALIVIA a "
-    "solicitação. V_Sd entra integral, o que é conservador.",
-    "A decalagem do diagrama de força no banzo tracionado (NBR 6118:2023, "
+    "solicitação. V_Sd entra integral, o que é conservador."),
+    ("A decalagem do diagrama de força no banzo tracionado (NBR 6118:2023, "
     "17.4.2.2-c) e 17.4.2.3-c), p. 138-139) NÃO foi calculada: ela pressupõe "
     "armadura longitudinal determinada por equilíbrio em seção normal ao eixo "
     "e um diagrama de momentos de vão; o pilarete tem armadura simétrica "
     "dimensionada por flexão composta oblíqua e não tem banzo tracionado de "
-    "vão.",
+    "vão."),
 )
 """As duas ausências que o memorial declara na FAIXA A (REQ-PILARETE-12-q)."""
 
@@ -383,7 +384,7 @@ def V_c1(*, V_Sd: float, V_c0_valor: float, V_Rd2_do_modelo_II: float) -> float:
         raise RecusaForaDeDominio(
             parametro="V_Sd",
             valor=round(V_Sd, 4),
-            intervalo=f"<= V_Rd2 = {V_Rd2_do_modelo_II:.4f} kN",
+            intervalo=f"<= V_Rd2 = {numero(V_Rd2_do_modelo_II, '.4f')} kN",
             fonte="ABNT NBR 6118:2023, 17.4.2.3-b), p. 139 — a interpolação de "
                   "V_c1 é definida entre V_c0 e V_Rd2; acima de V_Rd2 a "
                   "condição de 17.4.2.1 já está violada",
@@ -730,7 +731,7 @@ def plano_de_verificacao(*, H_x: float, H_y: float, h_secao: float,
             forca=NAO_DECLARADO_NA_FONTE,
             apoio_no_ruleset="NBR6118-17.4.2.1-duas-condicoes-simultaneas-do-"
                              "ELU-de-cortante",
-            sugestao=(f"Declaradas H_x = {H_x} kN e H_y = {H_y} kN. É PROIBIDO "
+            sugestao=(f"Declaradas H_x = {numero(H_x)} kN e H_y = {numero(H_y)} kN. É PROIBIDO "
                       "compor sqrt(V_x² + V_y²), somar linearmente ou "
                       "verificar cada direção isoladamente. Sem tolerância "
                       "numérica: o gatilho é o zero exato."),
@@ -880,14 +881,14 @@ def verificar(
     # (1)/(5) A GUARDA DE FAIXA VEM ANTES DE QUALQUER EXPRESSÃO DE §17.4.
     recusar_cortante_na_faixa_B(classificacao)
 
-    exigir_declarado(
+    modelo_de_calculo = exigir_declarado(
         "modelo_de_calculo", modelo_de_calculo,
         fonte="ABNT NBR 6118:2023, 17.4.2, p. 136 — a Norma apresenta os "
               "Modelos I e II SEM critério de escolha; a escolha é do "
               "PROJETISTA",
         apoio_no_ruleset="NBR6118-17.4.2.1-duas-condicoes-simultaneas-do-ELU-"
                          "de-cortante",
-        sugestao="É PROIBIDO default, é PROIBIDO 'tentar os dois' e é "
+        sugestao="É PROIBIDO valor automático, é PROIBIDO 'tentar os dois' e é "
                  "PROIBIDO adotar o que aprova.",
     )
     exigir_um_de("modelo_de_calculo", modelo_de_calculo, MODELOS_DE_CALCULO,
@@ -896,17 +897,17 @@ def verificar(
                                   "do-ELU-de-cortante")
 
     if modelo_de_calculo == MODELO_II:
-        exigir_declarado(
+        theta_biela_graus = exigir_declarado(
             "theta_biela_graus", theta_biela_graus,
             fonte="ABNT NBR 6118:2023, 17.4.2.3, p. 138 — theta é ARBITRADO "
                   "pelo projeto, entre 30° e 45°",
             apoio_no_ruleset="NBR6118-17.4.2.3-modelo-II-theta-arbitrado",
             sugestao="Sem theta declarado, o Modelo II NÃO está disponível. É "
-                     "PROIBIDO adotar 30°, 45° ou qualquer outro como default "
+                     "PROIBIDO adotar 30°, 45° ou qualquer outro como valor "
                      "silencioso, e é PROIBIDO otimizar.",
         )
         exigir_intervalo(
-            "theta_biela_graus", float(theta_biela_graus), 30.0, 45.0,
+            "theta_biela_graus", theta_biela_graus, 30.0, 45.0,
             fonte="ABNT NBR 6118:2023, 17.4.2.3, p. 138",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-17.4.2.3-modelo-II-theta-arbitrado")
@@ -914,29 +915,29 @@ def verificar(
         raise RecusaForaDeDominio(
             parametro="theta_biela_graus",
             valor=theta_biela_graus,
-            intervalo="ausente (None) quando o modelo é MODELO_I",
+            intervalo="sem valor quando se usa o Modelo I",
             fonte="ABNT NBR 6118:2023, 17.4.2.2, p. 136 — no Modelo I as "
                   "diagonais são fixas a 45° e NÃO há escolha de theta",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-17.4.2.2-modelo-I-VRd2-Vsw-Vc",
         )
 
-    exigir_declarado(
+    alpha_estribo_graus = exigir_declarado(
         "alpha_estribo_graus", alpha_estribo_graus,
         fonte="ABNT NBR 6118:2023, 17.4.1.1.5, p. 135",
         apoio_no_ruleset="NBR6118-17.4.1.1.5-17.4.1.1.6-intervalo-de-alpha-e-"
                          "remissao-a-secao-18")
     exigir_intervalo(
-        "alpha_estribo_graus", float(alpha_estribo_graus), 45.0, 90.0,
+        "alpha_estribo_graus", alpha_estribo_graus, 45.0, 90.0,
         fonte="ABNT NBR 6118:2023, 17.4.1.1.5, p. 135 — 45° <= alpha <= 90°",
         forca=DECLARADO_EM_TEXTO,
         apoio_no_ruleset="NBR6118-17.4.1.1.5-17.4.1.1.6-intervalo-de-alpha-e-"
                          "remissao-a-secao-18")
-    if float(alpha_estribo_graus) != ALPHA_ESTRIBO_DESTA_VERSAO:
+    if alpha_estribo_graus != ALPHA_ESTRIBO_DESTA_VERSAO:
         raise RecusaForaDeDominio(
             parametro="alpha_estribo_graus",
             valor=alpha_estribo_graus,
-            intervalo=f"= {ALPHA_ESTRIBO_DESTA_VERSAO}° NESTA VERSÃO",
+            intervalo=f"= {numero(ALPHA_ESTRIBO_DESTA_VERSAO)}° NESTA VERSÃO",
             fonte="ESCOPO deste software, NÃO da Norma: a NBR 6118:2023, "
                   "17.4.1.1.5 (p. 135), admite 45° <= alpha <= 90°",
             forca=ESCOPO_DESTA_VERSAO,
@@ -946,12 +947,12 @@ def verificar(
                      "que 18.4.3 detalha para pilar, e o caminho com sen/cos "
                      "não trivial ficaria sem nenhum caso de validação.",
         )
-    exigir_declarado(
+    A_sw_por_s = exigir_declarado(
         "A_sw_por_s", A_sw_por_s,
         fonte="ABNT NBR 6118:2023, 17.4.2.2-b), p. 137 — a verificação é de um "
               "estribo CONCRETO (A_sw e s adotados), não de uma área abstrata",
         apoio_no_ruleset="NBR6118-17.4.2.2-modelo-I-VRd2-Vsw-Vc")
-    exigir_positivo("A_sw_por_s", float(A_sw_por_s),
+    exigir_positivo("A_sw_por_s", A_sw_por_s,
                     fonte="ABNT NBR 6118:2023, 17.4.2.2-b), p. 137",
                     apoio_no_ruleset="NBR6118-17.4.2.2-modelo-I-VRd2-Vsw-Vc")
 
@@ -964,18 +965,18 @@ def verificar(
     fator_v2 = alpha_v2(concreto.fck)
     tensao_do_estribo = f_ywd(aco_do_estribo)
     V_Rd2_valor = V_Rd2(
-        modelo_de_calculo=str(modelo_de_calculo), f_ck_MPa=concreto.fck,
+        modelo_de_calculo=modelo_de_calculo, f_ck_MPa=concreto.fck,
         f_cd_MPa=concreto.fcd,
         b_w_no_plano_do_cortante=plano.b_w_no_plano_do_cortante,
         d_util_no_plano_do_cortante=plano.d_util_no_plano_do_cortante,
-        alpha_estribo_graus=float(alpha_estribo_graus),
+        alpha_estribo_graus=alpha_estribo_graus,
         theta_biela_graus=theta_biela_graus)
     V_sw_valor = V_sw(
-        modelo_de_calculo=str(modelo_de_calculo),
-        A_sw_por_s=float(A_sw_por_s),
+        modelo_de_calculo=modelo_de_calculo,
+        A_sw_por_s=A_sw_por_s,
         d_util_no_plano_do_cortante=plano.d_util_no_plano_do_cortante,
         f_ywd_MPa=tensao_do_estribo,
-        alpha_estribo_graus=float(alpha_estribo_graus),
+        alpha_estribo_graus=alpha_estribo_graus,
         theta_biela_graus=theta_biela_graus)
     V_c0_valor = V_c0(
         concreto=concreto,
@@ -1045,9 +1046,9 @@ def verificar(
     # (8) armadura mínima por resistência, com a exceção de 17.4.1.1.2-c).
     rho_minima = rho_sw_min(concreto=concreto, f_ywk_MPa=aco_do_estribo.fyk)
     rho_adotada = taxa_rho_sw_adotada(
-        A_sw_por_s=float(A_sw_por_s),
+        A_sw_por_s=A_sw_por_s,
         b_w_no_plano_do_cortante=plano.b_w_no_plano_do_cortante,
-        alpha_estribo_graus=float(alpha_estribo_graus))
+        alpha_estribo_graus=alpha_estribo_graus)
     V_c_modelo_I_para_dispensa = (
         0.0 if estado == ESTADO_TRACIONADO_LN_FORA else
         (min(V_c0_valor * (1.0 + governante.razao), 2.0 * V_c0_valor)
@@ -1060,9 +1061,9 @@ def verificar(
             normal_de_compressao_em_todas_as_combinacoes))
 
     return ResultadoCortante(
-        modelo_de_calculo=str(modelo_de_calculo),
+        modelo_de_calculo=modelo_de_calculo,
         theta_biela_graus=theta_biela_graus,
-        alpha_estribo_graus=float(alpha_estribo_graus),
+        alpha_estribo_graus=alpha_estribo_graus,
         plano=plano,
         alpha_v2_valor=fator_v2,
         f_ywd_MPa=tensao_do_estribo,

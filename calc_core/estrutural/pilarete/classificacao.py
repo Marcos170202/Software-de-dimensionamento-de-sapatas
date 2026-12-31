@@ -40,17 +40,18 @@ from calc_core.estrutural.dominio import (
     DECLARADO_EM_TEXTO,
     RecusaForaDeDominio,
     exigir_positivo,
+    numero,
 )
 
 __all__ = [
+    "FAIXAS",
     "FAIXA_A_ELEMENTO_LINEAR",
     "FAIXA_B_FORA_DE_14_4_1",
-    "FAIXAS",
     "LIMITE_14_4_1",
     "ResultadoClassificacao",
-    "razao_elemento_linear",
     "classificar_faixa",
     "frases_obrigatorias_da_faixa_B",
+    "razao_elemento_linear",
     "recusar_cortante_na_faixa_B",
 ]
 
@@ -210,9 +211,9 @@ def frases_obrigatorias_da_faixa_B(
     primeira = (
         "Este pilarete NÃO satisfaz a definição de elemento linear da "
         "NBR 6118:2023, 14.4.1 (p. 83): a razão comprimento/maior dimensão da "
-        f"seção é {classificacao.razao_14_4_1:.4f}, abaixo do mínimo de 3,0 "
-        f"(seriam necessários {classificacao.ell_necessario_para_faixa_A:.4f} m "
-        f"de comprimento, contra os {classificacao.ell:.4f} m declarados)."
+        f"seção é {numero(classificacao.razao_14_4_1, '.4f')}, abaixo do mínimo de 3,0 "
+        f"(seriam necessários {numero(classificacao.ell_necessario_para_faixa_A, '.4f')} m "
+        f"de comprimento, contra os {numero(classificacao.ell, '.4f')} m declarados)."
     )
     segunda = (
         "Por esse motivo o ELU de força cortante NÃO FOI VERIFICADO. A Seção "

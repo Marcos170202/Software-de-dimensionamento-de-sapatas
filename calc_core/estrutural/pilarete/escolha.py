@@ -20,11 +20,13 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, fields, replace
+from typing import Any
 
 from calc_core.estrutural.dominio import (
     DECLARADO_PELO_USUARIO,
     ESCOPO_DESTA_VERSAO,
     RecusaForaDeDominio,
+    numero,
 )
 from calc_core.estrutural.pilarete.classificacao import (
     FAIXA_A_ELEMENTO_LINEAR,
@@ -36,6 +38,11 @@ from calc_core.estrutural.pilarete.elemento import (
     DadosDoPilarete,
     ResultadoPilarete,
     verificar_pilarete,
+)
+from calc_core.estrutural.pilarete.entradas import (
+    conferir_normal_com_gama_f_1,
+    exigir_entradas_possiveis,
+    exigir_numero_no_limite,
 )
 from calc_core.estrutural.pilarete.geometria import (
     espacamentos_entre_eixos_pelas_barras,
@@ -88,6 +95,7 @@ _RECUSAS_DA_ARMADURA = {
     "he": "Seção pequena para a torção",
     "phi_mm": "Bitola das barras (10 mm a b/8)",
     "phi_longitudinal_mm": "Bitola das barras (10 mm a b/8)",
+    "barras": "Lugar para o grampo entre as barras",
 }
 """Recusas que outra armadura resolve. As demais são dos dados e sobem."""
 
@@ -102,6 +110,17 @@ Engrossar o estribo empurra a barra poucos milímetros para dentro, e isso muda
 esses números em menos do que a folga daqui. Só poupa tempo: nenhuma armadura é
 aceita por este caminho.
 """
+
+
+MAIOR_LADO_DA_BUSCA_M = 2.0
+"""Com 2 m a busca já leva dezenas de segundos; com 3 m passa de um minuto."""
+
+_LIMITES_DOS_CRITERIOS = {
+    "bitolas_das_barras_mm": (8.0, 40.0),
+    "bitolas_dos_estribos_mm": (3.0, 20.0),
+    "espacamentos_mm": (25.0, 1000.0),
+}
+"""Do menor ao maior valor que a busca aceita experimentar [mm]."""
 
 
 @dataclass(frozen=True)
@@ -127,14 +146,19 @@ class CriteriosDaBusca:
         for nome in ("bitolas_das_barras_mm", "bitolas_dos_estribos_mm",
                      "espacamentos_mm"):
             valores = getattr(self, nome)
-            if not valores or min(valores) <= 0.0:
+            if not valores:
                 raise RecusaForaDeDominio(
                     parametro=nome, valor=valores,
-                    intervalo="pelo menos um valor, todos maiores que zero",
+                    intervalo="pelo menos um valor",
                     fonte="critério da busca, escolhido pelo projetista",
                     forca=DECLARADO_PELO_USUARIO,
                     apoio_no_ruleset="REQ-PILARETE-26-escolha-das-barras-e-dos-"
                                      "estribos")
+            minimo, maximo = _LIMITES_DOS_CRITERIOS[nome]
+            for valor in valores:
+                exigir_numero_no_limite(nome, valor, minimo, maximo, "mm")
+        exigir_numero_no_limite("maximo_de_opcoes", self.maximo_de_opcoes,
+                                1, 100, inteiro=True)
 
 
 @dataclass(frozen=True)
@@ -263,7 +287,9 @@ class OpcaoDeArmadura:
         Ref.: ABNT NBR 6118:2023, item 18.4.3, p. 153
         [rule: NBR6118-18.4.3-armaduras-transversais-pilarete]
         """
-        exigencia = self.resultado.trecho(CORRENTE).governante
+        corrente = self.resultado.trecho(CORRENTE)
+        assert corrente is not None  # o do meio existe sempre
+        exigencia = corrente.governante
         return exigencia.nome, exigencia.razao
 
     @property
@@ -313,7 +339,7 @@ class ResultadoDaEscolha:
         [req: REQ-PILARETE-26-escolha-das-barras-e-dos-estribos]
         """
         def _lista(valores: tuple[float, ...], divisor: float = 1.0) -> str:
-            return "; ".join(f"{valor / divisor:g}" for valor in valores)
+            return "; ".join(f"{numero(valor / divisor, 'g')}" for valor in valores)
 
         c = self.criterios
         linhas = [
@@ -333,23 +359,23 @@ class ResultadoDaEscolha:
             linhas.append(
                 "Nenhuma armadura da busca atende. O que mais eliminou opções: "
                 f"{self.principal_motivo}.")
-        for numero, opcao in enumerate(self.opcoes, start=1):
+        for ordem, opcao in enumerate(self.opcoes, start=1):
             d, r = opcao.dados, opcao.resultado
             estribos = "; ".join(
-                f"{t.nome}: {t.phi_t_mm:g} mm a cada {t.s_mm / 10.0:g} cm"
+                f"{t.nome}: {numero(t.phi_t_mm, 'g')} mm a cada {numero(t.s_mm / 10.0, 'g')} cm"
                 for t in r.trechos if t.comprimento > 0.0)
             linhas.append(
-                f"Opção {numero}: {d.numero_de_barras} barras de "
-                f"{d.phi_longitudinal_mm:g} mm "
+                f"Opção {ordem}: {d.numero_de_barras} barras de "
+                f"{numero(d.phi_longitudinal_mm, 'g')} mm "
                 f"({opcao.barras_por_face_na_direcao_h} por face na direção de "
                 f"h e {opcao.barras_por_face_na_direcao_b} na de b), "
-                f"{opcao.A_s * 1e4:.2f} cm² ({opcao.taxa * 100.0:.2f} %). "
+                f"{numero(opcao.A_s * 1e4, '.2f')} cm² ({numero(opcao.taxa * 100.0, '.2f')} %). "
                 f"Estribo {'duplo' if d.numero_de_ramos == ESTRIBO_DUPLO else 'simples'}"
                 f", {estribos}; {len(r.grampos)} grampo(s). "
-                f"Aço: {opcao.massa_longitudinal_kg:.1f} + "
-                f"{opcao.massa_transversal_kg:.1f} kg. Mandam: "
-                f"{opcao.governa_barras[0]} ({opcao.governa_barras[1]:.2f}) e "
-                f"{opcao.governa_estribos[0]} ({opcao.governa_estribos[1]:.2f}).")
+                f"Aço: {numero(opcao.massa_longitudinal_kg, '.1f')} + "
+                f"{numero(opcao.massa_transversal_kg, '.1f')} kg. Mandam: "
+                f"{opcao.governa_barras[0]} ({numero(opcao.governa_barras[1], '.2f')}) e "
+                f"{opcao.governa_estribos[0]} ({numero(opcao.governa_estribos[1], '.2f')}).")
         return tuple(linhas)
 
 
@@ -379,7 +405,7 @@ def barras_no_contorno(
         if i in (0, por_face_h - 1) or j in (0, por_face_b - 1))
 
 
-def _conferir_dados(dados: Mapping[str, object]) -> None:
+def _conferir_dados(dados: Mapping[str, Any]) -> None:
     """Nada de armadura nos dados, e nada obrigatório faltando."""
     sobram = sorted(set(dados) & set(CAMPOS_DA_ARMADURA))
     conhecidos = {campo.name for campo in fields(DadosDoPilarete)}
@@ -402,7 +428,7 @@ def _conferir_dados(dados: Mapping[str, object]) -> None:
         sugestao=" ".join(partes))
 
 
-def _recusar_faixa_B_com_cortante_ou_torcao(dados: Mapping[str, object]) -> None:
+def _recusar_faixa_B_com_cortante_ou_torcao(dados: Mapping[str, Any]) -> None:
     """Pilarete baixo só tem proposta sem força horizontal e sem torção."""
     faixa = classificar_faixa(ell=dados["ell"], h_secao=dados["h_secao"],
                               b_secao=dados["b_secao"])
@@ -425,7 +451,7 @@ def _recusar_faixa_B_com_cortante_ou_torcao(dados: Mapping[str, object]) -> None
 class _Busca:
     """Uma busca: os dados, os critérios e a contagem do que eliminou."""
 
-    def __init__(self, dados: Mapping[str, object],
+    def __init__(self, dados: Mapping[str, Any],
                  criterios: CriteriosDaBusca) -> None:
         self.dados = dict(dados)
         self.criterios = criterios
@@ -501,7 +527,10 @@ class _Busca:
                 and _O_DUPLO_RESOLVE.issuperset(falhas)
                 and resultado.ramos.barras_na_face >= BARRAS_NA_FACE_PARA_O_DUPLO):
             entrada = replace(entrada, numero_de_ramos=ESTRIBO_DUPLO)
-            resultado = verificar_pilarete(entrada)
+            resultado = self._verificar(entrada)
+            if isinstance(resultado, str):
+                self.eliminacoes[resultado] += 1
+                return None, True
             falhas = self._falhas(resultado)
         if falhas:
             self.eliminacoes.update(falhas)
@@ -519,7 +548,7 @@ class _Busca:
             for s in self.espacamentos:
                 if s > teto:
                     continue
-                troca = {campo: s}
+                troca: dict[str, Any] = {campo: s}
                 if nome == CORRENTE:
                     # Prende a base e o topo no menor até chegar a vez deles.
                     troca.update(s_estribo_base_mm=self.espacamentos[-1],
@@ -554,15 +583,15 @@ class _Busca:
             nomes += (INTERNO_NA_EMENDA,)
         torcao = resultado.torcao
         if torcao is not None and torcao.soma > 0.67:
-            d = resultado.elu_cortante.plano.d_util_no_plano_do_cortante
-            limite = min(300.0 * d, 200.0)
+            d = resultado.exigencias_dos_estribos.d_util
+            limite = 200.0 if d is None else min(300.0 * d, 200.0)
             if any(trecho.s_mm > limite for trecho in resultado.trechos):
                 nomes += (SOMA_COM_ESPACAMENTO_SEVERO,)
         return nomes
 
 
 def escolher_armaduras(
-    dados: Mapping[str, object],
+    dados: Mapping[str, Any],
     criterios: CriteriosDaBusca | None = None,
 ) -> ResultadoDaEscolha:
     """Até quatro armaduras já verificadas, a de menor área primeiro.
@@ -585,12 +614,21 @@ def escolher_armaduras(
     """
     criterios = criterios or CriteriosDaBusca()
     _conferir_dados(dados)
+    exigir_entradas_possiveis(dados)
+    for lado in ("h_secao", "b_secao"):
+        exigir_numero_no_limite(
+            lado, dados[lado], 0.0, MAIOR_LADO_DA_BUSCA_M,
+            "m na escolha automática; acima disso, digite a armadura")
+    conferir_normal_com_gama_f_1(
+        N_gamma_f_1=dados.get("N_gamma_f_1"), N_d=dados["N_d"],
+        normal_de_compressao_em_todas_as_combinacoes=bool(
+            dados.get("normal_de_compressao_em_todas_as_combinacoes")))
     _recusar_faixa_B_com_cortante_ou_torcao(dados)
     busca = _Busca(dados, criterios)
     melhores = [opcao for phi in sorted(set(criterios.bitolas_das_barras_mm))
                 if (opcao := busca._melhor_da_bitola(phi)) is not None]
     melhores.sort(key=lambda opcao: opcao.ordem)
     return ResultadoDaEscolha(
-        opcoes=tuple(melhores[:criterios.maximo_de_opcoes]),
+        opcoes=tuple(melhores[:int(criterios.maximo_de_opcoes)]),
         criterios=criterios, tentativas=busca.tentativas,
         eliminacoes=tuple(busca.eliminacoes.most_common()))

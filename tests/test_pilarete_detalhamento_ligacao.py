@@ -621,7 +621,7 @@ def test_junta_aderente_com_H_de_0_001_kN_RECUSA():
         verificar_junta(tipo_de_junta=JUNTA_COM_ADERENCIA_DECLARADA,
                         H_x=0.001, H_y=0.0)
     mensagem = erro.value.mensagem
-    assert "0.001" in mensagem                    # (i) o valor de H
+    assert "0,001" in mensagem                    # (i) o valor de H
     assert "ADERENTE" in mensagem                 # (ii) a declaração
     assert "21.6" in mensagem and "181" in mensagem   # (iii) item e página
     assert "9062" in mensagem                     # (iv) a norma ausente

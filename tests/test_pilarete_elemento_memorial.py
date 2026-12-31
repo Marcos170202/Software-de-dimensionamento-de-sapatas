@@ -140,8 +140,8 @@ def test_faixa_B_traz_as_duas_frases_obrigatorias_e_a_interpretacao_de_17_2():
     """REQ-PILARETE-16-(e) e (g), com o H declarado repetindo as frases (f)."""
     memorial = " ".join(verificar_pilarete(dados(ell=0.80)).memorial())
     assert "NÃO satisfaz a definição de elemento linear" in memorial
-    assert "2.6667" in memorial
-    assert "0.9000 m" in memorial          # 3·máx(b,h) que faltou atingir
+    assert "2,6667" in memorial
+    assert "0,9000 m" in memorial          # 3·máx(b,h) que faltou atingir
     assert "NÃO FOI VERIFICADO" in memorial
     assert "Seção 22" in memorial
     assert "H declarado NÃO NULO" in memorial   # alínea (f)
@@ -249,7 +249,7 @@ def test_gamma_n_majora_os_esforcos_e_e_registrado_no_memorial():
     assert resultado.M_Sd_x_majorado == pytest.approx(11.5)
     assert resultado.M_Sd_y_majorado == pytest.approx(5.75)
     memorial = " ".join(resultado.memorial())
-    assert "gamma_n = 1,95 − 0,05·b = 1.1500 APLICADO" in memorial
+    assert "gamma_n = 1,95 − 0,05·b = 1,1500 APLICADO" in memorial
 
 
 def test_M_1d_min_sai_do_N_d_JA_majorado():
@@ -270,27 +270,27 @@ def test_memorial_traz_todas_as_alineas_da_faixa_A():
     assert "NBR 6118:2023, 14.4.1 (p. 83)" in memorial
     assert "NBR 6118:2023, 11.3.3.4.3 (p. 60)" in memorial
     # (b) M_1d,mín das duas direções e a frase de 16.3
-    assert "M_1d,mín,xx = 24.0000 kN·m" in memorial
+    assert "M_1d,mín,xx = 24,0000 kN·m" in memorial
     assert "16.3 (p. 116)" in memorial
     assert "não se aceita o dimensionamento de pilares para carga centrada" in (
         memorial)
     # (c) lambda, lambda_1, i e ell_e por direção, com a vinculação
-    assert "ENGASTADO_BASE_LIVRE_TOPO" in memorial
-    assert "ell_e = 2.0000 m" in memorial
-    assert "lambda = 23.0940" in memorial
-    assert "lambda_1 = 35.0000" in memorial
+    assert "engastado na base e livre no topo" in memorial
+    assert "ell_e = 2,0000 m" in memorial
+    assert "lambda = 23,0940" in memorial
+    assert "lambda_1 = 35,0000" in memorial
     # (d) N_Rd0 e nu rotulados INFORMATIVOS
-    assert "N_Rd0 = 1703.86 kN" in memorial
+    assert "N_Rd0 = 1703,86 kN" in memorial
     assert "INFORMATIVOS" in memorial
     assert "NÃO SUFICIENTE" in memorial
     # (e) gamma_c e gamma_s efetivamente usados
-    assert "gamma_c = 1.4000" in memorial and "gamma_s = 1.1500" in memorial
+    assert "gamma_c = 1,4000" in memorial and "gamma_s = 1,1500" in memorial
     assert "não aplicada" in memorial
     # (f) tipo de junta e H
-    assert "Junta declarada: MONOLITICO" in memorial
-    assert "H_x = 40.0000 kN" in memorial
+    assert "Junta declarada: ligação monolítica" in memorial
+    assert "H_x = 40,0000 kN" in memorial
     # (h) M_Rd com N_Sd, x e o domínio
-    assert "M_Rd,xx = 63.9599 kN·m" in memorial
+    assert "M_Rd,xx = 63,9599 kN·m" in memorial
     assert "domínio" in memorial and "polo" in memorial
     # (i) os dois índices
     assert "I_A" in memorial and "I_B" in memorial
@@ -299,13 +299,13 @@ def test_memorial_traz_todas_as_alineas_da_faixa_A():
     # (k) o alpha informativo
     assert "informativo, NÃO usado no veredito" in memorial
     # (m) a razão de 14.4.1 e a faixa
-    assert "razão comprimento/maior dimensão da seção = 3.3333" in memorial
+    assert "razão comprimento/maior dimensão da seção = 3,3333" in memorial
     # (n) o modelo declarado e os valores do cortante
-    assert "MODELO declarado MODELO_I" in memorial
+    assert "modelo declarado: Modelo I;" in memorial
     assert "V_Rd2" in memorial and "V_sw" in memorial and "V_Rd3" in memorial
     assert "escolha do modelo e de theta é do PROJETISTA" in memorial
     # (o) os dois níveis de normal lado a lado
-    assert "N_(gamma_f=1,0) = 714.00 kN" in memorial
+    assert "N_(gamma_f=1,0) = 714,00 kN" in memorial
     assert "dois níveis de ponderação DE PROPÓSITO" in memorial
     # (p) f_ctk lido como f_ctk,inf
     assert "f_ctk,inf" in memorial
@@ -349,8 +349,8 @@ def test_memorial_traz_o_traspasse_e_as_exigencias_da_emenda():
     assert "ell_0c = 602" in memorial
     assert "4·phi" in memorial
     assert "remetido ao projetista" not in memorial.lower()
-    assert ("Estribos em cada terço da emenda (9.5.2.4): no mínimo 1.005 cm², "
-            "adotado 0.1963 cm²: NÃO ATENDE") in memorial
+    assert ("Estribos em cada terço da emenda (9.5.2.4): no mínimo 1,005 cm², "
+            "adotado 0,1963 cm²: NÃO ATENDE") in memorial
 
 
 def test_cobrimento_insuficiente_reprova_sem_recusar():
@@ -395,8 +395,8 @@ def test_barras_que_implicam_cobrimento_MENOR_que_o_declarado_RECUSAM():
     assert "7.4.7.5" in mensagem
     # Os três números do cruzamento aparecem na recusa: o declarado, o
     # implícito e o d' que teria de ser adotado para os dois baterem.
-    assert "45.00" in mensagem and "30.00" in mensagem
-    assert "58.00" in mensagem  # d' coerente = 45 + 5 + 16/2 = 58 mm
+    assert "45,00" in mensagem and "30,00" in mensagem
+    assert "58,00" in mensagem  # d' coerente = 45 + 5 + 16/2 = 58 mm
     assert "INSEGURO" in mensagem
 
 
@@ -462,9 +462,9 @@ def test_o_memorial_registra_o_cruzamento_com_os_tres_numeros():
     """
     memorial = " ".join(verificar_pilarete(dados()).memorial())
     assert "CRUZAMENTO cobrimento × posições das barras" in memorial
-    assert "45.00 mm (plano de h)" in memorial
-    assert "45.00 mm (plano de b)" in memorial
-    assert "c declarado = 45.0 mm" in memorial
+    assert "45,00 mm (plano de h)" in memorial
+    assert "45,00 mm (plano de b)" in memorial
+    assert "c declarado = 45,0 mm" in memorial
 
 
 def test_arranjo_assimetrico_ENTRE_PLANOS_e_o_MENOR_dos_dois_que_governa():
@@ -510,7 +510,7 @@ def test_arranjo_assimetrico_ENTRE_PLANOS_e_o_MENOR_dos_dois_que_governa():
     mensagem = str(erro.value)
     assert "7.4.7.5" in mensagem
     assert "plano de h" in mensagem  # é o plano de h que governa (o MENOR)
-    assert "45.00" in mensagem and "30.00" in mensagem
+    assert "45,00" in mensagem and "30,00" in mensagem
     assert "INSEGURO" in mensagem
 
     # Confirma diretamente a propriedade que o mutante M4 ataca: o cobrimento
@@ -584,10 +584,10 @@ def test_area_de_phi_25_com_phi_16_DECLARADO_RECUSA():
 
     mensagem = str(erro.value)
     assert "18.4.2.1" in mensagem
-    assert "16.00" in mensagem            # phi declarado
-    assert "2.0106" in mensagem           # área da bitola declarada [cm²]
-    assert "4.9087" in mensagem           # área declarada na barra [cm²]
-    assert "25.00" in mensagem            # bitola implícita pela área
+    assert "16,00" in mensagem            # phi declarado
+    assert "2,0106" in mensagem           # área da bitola declarada [cm²]
+    assert "4,9087" in mensagem           # área declarada na barra [cm²]
+    assert "25,00" in mensagem            # bitola implícita pela área
     assert "INSEGURO" in mensagem
 
 
@@ -678,7 +678,7 @@ def test_bitolas_MISTAS_sao_RECUSADAS_e_nao_aceitas_em_silencio():
         verificar_pilarete(dados(phi_longitudinal_mm=16.0, barras=mistas))
     mensagem = str(erro.value)
     assert "bitolas mistas" in mensagem
-    assert "12.50" in mensagem and "16.00" in mensagem
+    assert "12,50" in mensagem and "16,00" in mensagem
 
 
 @pytest.mark.parametrize("numero", [3, 5])
@@ -695,8 +695,8 @@ def test_numero_de_barras_declarado_tem_de_bater_com_len_barras(numero):
     with pytest.raises(RecusaForaDeDominio) as erro:
         verificar_pilarete(dados(numero_de_barras=numero))
     mensagem = str(erro.value)
-    assert "numero_de_barras" in mensagem and "len(barras)" in mensagem
-    assert f"({numero}, 4)" in mensagem
+    assert "Número de barras declarado: " in mensagem and "posicionadas" in mensagem
+    assert f"({numero}; 4)" in mensagem
 
 
 def test_espacamento_declarado_MAIOR_que_o_real_RECUSA():
@@ -715,7 +715,7 @@ def test_espacamento_declarado_MAIOR_que_o_real_RECUSA():
         verificar_pilarete(dados(espacamento_entre_eixos_mm=300.0))
     mensagem = str(erro.value)
     assert "18.4.2.2" in mensagem
-    assert "300.00" in mensagem and "184.00" in mensagem
+    assert "300,00" in mensagem and "184,00" in mensagem
     assert "INSEGURO" in mensagem
 
 
@@ -770,13 +770,13 @@ def test_o_memorial_registra_os_TRES_cruzamentos_com_os_dois_numeros_de_cada():
     """
     memorial = " ".join(verificar_pilarete(dados()).memorial())
     assert "CRUZAMENTO bitola × áreas das barras" in memorial
-    assert "phi declarado = 16.00 mm" in memorial
-    assert "2.0106 cm²" in memorial
+    assert "phi declarado = 16,00 mm" in memorial
+    assert "2,0106 cm²" in memorial
     assert "CRUZAMENTO contagem" in memorial
-    assert "numero_de_barras declarado = 4 contra len(barras) = 4" in memorial
+    assert "número de barras declarado = 4 contra barras posicionadas = 4" in memorial
     assert "CRUZAMENTO espaçamento × posições das barras" in memorial
-    assert "declarado = 184.00 mm" in memorial
-    assert "mínimo 184.00 mm e máximo 184.00 mm" in memorial
+    assert "declarado = 184,00 mm" in memorial
+    assert "mínimo 184,00 mm e máximo 184,00 mm" in memorial
 
 
 def test_a_recusa_dos_tres_pares_vale_TAMBEM_na_faixa_B():
@@ -936,7 +936,7 @@ def test_barra_no_centroide_NAO_pode_baixar_o_espacamento_calculado_a_392mm():
     recusa = erro.value
     assert recusa.forca == "escopo_desta_versao_nao_limite_da_norma"
     assert "INTERIOR" in recusa.parametro
-    assert "(0.45, 0.2)" in recusa.mensagem
+    assert "(0,45; 0,2)" in recusa.mensagem
     # A frase de escopo tem de estar do lado do SOFTWARE, não da Norma.
     assert "limite desta versão do software, não da Norma" in recusa.sugestao
     assert "INSEGURO" in recusa.sugestao
@@ -1040,7 +1040,7 @@ def test_phi_16_declarado_com_todas_as_barras_de_phi_8_REPROVA_no_piso():
     assert resultado.atendido is False
     memorial = " ".join(resultado.memorial())
     assert "PISO (phi >= 10 mm)" in memorial
-    assert "bitola implícita pela MENOR área declarada 8.00 mm" in memorial
+    assert "bitola implícita pela MENOR área declarada 8,00 mm" in memorial
 
 
 def test_o_arredondamento_comercial_continua_passando_no_piso_de_phi():
