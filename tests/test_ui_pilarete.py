@@ -732,3 +732,26 @@ def test_recusa_nao_mostra_nome_de_codigo(mudar):
 @pytest.mark.parametrize("composto", p._COMPOSTOS)
 def test_recusa_composta_tem_nome_legivel(composto):
     assert not re.search(r"[a-z]{3,}_\w|len\(|_MPa|_mm", p._COMPOSTOS[composto])
+
+
+def test_barras_repetidas_e_cobrimento_incoerente_se_leem():
+    m = verificado()
+    m.mudar("cobrimento_declarado_mm", "60")
+    m.verificar()
+    if m.recusa:
+        assert "Cobrimento e posição das barras" in m.recusa and "phi" not in m.recusa
+    m = verificado()
+    m.estado = {**m.estado, "barras": [m.estado["barras"][0]] * 2 + m.estado["barras"][2:]}
+    m.verificar()
+    assert m.recusa and not m.recusa.startswith("barras") and "_mm" not in m.recusa
+
+
+def test_tabela_de_opcoes_na_ordem_dos_trechos():
+    """Base, meio e topo com espaçamentos diferentes caem cada um na sua coluna."""
+    escolha = verificado().escolha
+    r = escolha.opcoes[0].resultado
+    vaos = {p.BASE: 70.0, p.CORRENTE: 150.0, p.TOPO: 50.0}
+    opcao = replace(escolha.opcoes[0], resultado=replace(r, trechos=tuple(
+        replace(t, s_mm=vaos[t.nome]) for t in r.trechos)))
+    linha = p.linhas_das_opcoes(replace(escolha, opcoes=(opcao,)))[0]
+    assert [x.split("c/ ")[1] for x in linha[1:4]] == ["7 cm", "15 cm", "5 cm"]
