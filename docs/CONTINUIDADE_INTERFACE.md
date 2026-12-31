@@ -296,11 +296,17 @@ separado da sapata e não muda o veredito dela.
 5. Feito: método de Bastos (acima).
 6. Feito: Geotecnia, "Molas de Winkler", mostra a sapata apoiada nas molas de Winkler
    (`ui/completo/molas.py`), ao lado da distribuição linear.
-7. Feito: dimensionamento do pilarete e módulo Melhoramento (acima).
+7. Feito: dimensionamento do pilarete e módulo Melhoramento (acima), aprovados nos
+   GATES 2 e 3 em 2026-12-31.
 8. **Sapata excêntrica** (divisa e canto), pedida em 2026-12-30, com atenção aos eixos.
    Inclui a punção de borda e canto e a parcela de momento no contorno C. Falta o Marcos
    responder a V43 de `kb/pendencias.md`.
-9. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
+9. **Pilarete ligado à sapata**, pedido em 2026-12-31: medidas vindas da Geometria e
+   esforços das Cargas, com opção de trocar; cargas no topo do pilarete ou no topo da
+   sapata; os três níveis à vista (topo do pilarete, topo da sapata, base da sapata);
+   verificação em todas as combinações; e um projeto de exemplo completo. Revoga o
+   pilarete isolado (REQ-UI-PILARETE-06). Ramo `nucleo-ligacao`.
+10. `acoes.py:6` cita a NBR 8681:2003; o acervo tem a de 2025, que ainda não foi
    varrida. Não trocar o ano sem conferir as combinações nela.
 
 ## Testes
