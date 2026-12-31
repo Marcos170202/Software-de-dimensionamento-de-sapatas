@@ -74,8 +74,11 @@ from ui.completo import (
     visualizacao,
 )
 from ui.completo import elementos_finitos as mef
+from ui.completo import pilarete as modulo_pilarete
 from ui.completo.cena_blocos import CenaBlocos
 from ui.completo.cena_pressao import CenaPressao
+from ui.completo.desenho_pilarete import desenhar as desenhar_pilarete
+from ui.completo.desenho_pilarete import legenda as legenda_pilarete
 from ui.completo.esquemas import (
     desenhar_esforcos,
     desenhar_geometria,
@@ -216,6 +219,7 @@ def iniciar() -> str:
         "fixos_mef": mef.fixos(None),
         "fontes_espraiamento": [["Boussinesq", FONTE_BOUSSINESQ],
                                 ["2V:1H", FONTE_2V1H]],
+        "pilarete": _textos_do_pilarete(),
         "imagens": {nome: base64.b64encode(png(nome)).decode()
                     for nome in ("brasao", "marca")},
     })
@@ -234,7 +238,8 @@ def abrir(texto: str) -> str:
     projeto.salvar_projeto(
         str(arquivo), lido["pilar"], lido["solo"], lido["concreto"], lido["aco"],
         lido["cobrimento"], lido["casos"], lido["opcoes"], lido["fyk_arranque"],
-        lido["memorial"], lido["documento"], lido["pe_arranque"])
+        lido["memorial"], lido["documento"], lido["pe_arranque"],
+        lido["pilarete"])
     nomes = [c.nome for c in lido["casos"]]
     if "G" not in nomes or len(set(nomes)) < len(nomes) or set(nomes) - set("GQW"):
         return _json({"erro": "Esta tela trabalha com os casos G, Q e W; o "
@@ -298,6 +303,8 @@ class _Atual:
     casos: list = []        # noqa: RUF012 — trocada inteira, nunca alterada
     memorial: Any = None
     versao = 0
+    pilarete = modulo_pilarete.Pilarete()
+    """O módulo Pilarete, que não lê nem altera nada da sapata."""
 
 
 def _criterios(p: dict) -> dict[str, float | bool]:
@@ -656,7 +663,20 @@ class _Entrada(_Desenho):
         return c.exportar()
 
 
+class _DesenhoDoPilarete(_Desenho):
+    """Não depende do cálculo da sapata."""
+
+    def mostrar(self, pedido: dict) -> list:
+        c, m = self.canvas, _Atual.pilarete
+        c.largura, c.altura = pedido["w"], pedido["h"]
+        c.delete("all")
+        if m.resultado is not None:
+            desenhar_pilarete(c, m.entrada, m.resultado)
+        return c.exportar()
+
+
 _CRIAR = {
+    "pilarete": _DesenhoDoPilarete,
     "armacao": lambda: _Cena(cena3d.CenaArmacao),
     "modelo3d": lambda: _Cena(cena3d.Cena3D),
     "corteX": lambda: _Corte("X"), "corteY": lambda: _Corte("Y"),
@@ -674,7 +694,8 @@ def desenho(texto: str) -> str:
     (arrasto em x e y e ampliação) são os mesmos comandos da versão de mesa."""
     pedido = json.loads(texto)
     nome = pedido["nome"]
-    if _Atual.res is None and nome not in ("croqui", "esforcos", "terreno"):
+    if _Atual.res is None and nome not in ("croqui", "esforcos", "terreno",
+                                             "pilarete"):
         return _json([])
     if nome not in _desenhos:
         _desenhos[nome] = _CRIAR[nome]()
@@ -685,6 +706,84 @@ def desenho(texto: str) -> str:
     formas = [[f[0], [round(v, 1) for v in f[1]], *f[2:]]
               if f[0] in "plb" else f for f in formas]
     return _json(formas if estado is None else {"formas": formas, "estado": estado})
+
+
+# --------------------------------------------------------------------------- #
+#  Pilarete
+# --------------------------------------------------------------------------- #
+def _textos_do_pilarete() -> dict:
+    p = modulo_pilarete
+    return {
+        "paginas": p.PAGINAS, "faixa": _html(p.FAIXA),
+        "sobre": _html(p.AVISO_METODO_DE_CALCULO), "escolha": p.ESCOLHA,
+        "campos": [{**_html(asdict(c)), "chave": c.chave, "opcoes": c.opcoes}
+                   for c in p.CAMPOS],
+        "grupo_travado": p.GRUPO_COEFICIENTES,
+        "travados": sorted(p.TRAVADOS), "destravar": p.AVISO_DESTRAVAR,
+        "grupo_do_cortante": p.GRUPO_CORTANTE, "estribos_a_90": p.ESTRIBOS_A_90,
+        "aceite": [p.ACEITE.chave, p.ACEITE.nome],
+        "colunas_das_opcoes": p.COLUNAS_DAS_OPCOES,
+        "colunas_do_resultado": p.COLUNAS_DO_RESULTADO,
+        "rodape": p.RODAPE_DA_ESCOLHA, "menor_area": p.MENOR_AREA,
+        "criterios": p.CRITERIOS_DA_BUSCA, "sem_desenho": p.SEM_DESENHO,
+        "busca": [[chave, nome, p.busca_padrao()[chave]]
+                  for chave, nome, _ in p.CAMPOS_DA_BUSCA],
+    }
+
+
+def _vista_do_pilarete(aviso: str = "") -> str:
+    p, m = modulo_pilarete, _Atual.pilarete
+    fora, do_cortante = p.apagados(m.estado)
+    r = m.resultado
+    titulo, sem_resultado = m.no_lugar_do_resultado
+    resultado = {"titulo": titulo, "texto": _html(sem_resultado)}
+    if r is not None:
+        q = p.quadro(m.entrada, r)
+        resultado = {**_html(asdict(q)), "texto_do_memorial": q.memorial,
+                     "legenda": legenda_pilarete(m.entrada, r)}
+    texto, problema = m.no_lugar_das_opcoes
+    return _json({
+        "aviso": aviso,
+        "campos": {c.chave: p.curto(m.estado[c.chave]) for c in p.CAMPOS},
+        "barras": [[p.curto(x) for x in b] for b in m.estado["barras"]],
+        "guardar": p.para_projeto(m.estado),
+        "fora": sorted(fora), "do_cortante": _html(do_cortante),
+        "das_posicoes": m.nota_das_posicoes, "situacao": m.situacao,
+        "opcoes": [] if texto else p.linhas_das_opcoes(m.escolha),
+        "sem_opcoes": _html(texto), "problema": problema,
+        "resultado": resultado, "verificado": r is not None,
+    })
+
+
+def pilarete(texto: str) -> str:
+    """Uma ação da página do pilarete; devolve tudo o que ela mostra."""
+    d = json.loads(texto)
+    p, m = modulo_pilarete, _Atual.pilarete
+    acao, aviso = d["acao"], ""
+    if acao == "abrir":
+        aviso = m.abrir(d["bloco"])
+    elif acao == "verificar":
+        m.verificar()
+    elif acao == "escolher":
+        m.escolher(d["busca"])
+    elif acao == "usar":
+        m.usar(d["indice"])
+    elif acao == "mudar" and d["valor"] != p.curto(m.estado[d["chave"]]):
+        m.mudar(d["chave"], d["valor"])
+    elif acao == "posicao":
+        barras = [list(b) for b in m.estado["barras"]]
+        i, eixo = d["barra"], d["eixo"]
+        # O campo mostra até quatro casas; a posição guarda todas até ser editada.
+        if d["valor"] != p.curto(barras[i][eixo]):
+            barras[i][eixo] = d["valor"]
+            m.mudar("barras", barras)
+    elif acao == "por_barra":
+        m.mudar("barras", [*m.estado["barras"], ["", ""]])
+    elif acao == "tirar_barra":
+        barras = list(m.estado["barras"])
+        del barras[d["barra"]]
+        m.mudar("barras", barras)
+    return _vista_do_pilarete(aviso)
 
 
 # --------------------------------------------------------------------------- #

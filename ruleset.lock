@@ -5,6 +5,26 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 27.3 (2026-12-30) — espaçamento máximo do estribo sem cortante e sem torção.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.2: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Mudaram de texto: REQ-PILARETE-23 e 29 e
+# DER-NBR6118-composicao-18.3.3.2-com-18.4.3.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
+# VERSÃO 27.2 (2026-12-30) — pilarete: quatro pontos do código e mais três acertos.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v27.1: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Mudaram de texto: NBR6118-17.5.1.2 e 18.2.4;
+# DER-soma-de-cortante-e-torcao-por-ramo-externo; REQ-PILARETE-07, 17, 23, 25 e 29.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# V68 é nova, aberta e não bloqueante. GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 27.1 (2026-12-30) — junta a v26.1 à v27 e acerta o pilarete.
 #
 # Conferido chave a chave com `yaml.safe_load` contra a v27: nenhum id retirado e
@@ -755,4 +775,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-90f531b2579c49120709286b1528441b45c8aa0b5c43d1156acbb521ff6a6ccc  ruleset.yaml
+db62549b150a03d3f7a2e5daa537507685f9ed53c59d779fd8b979ab777a23b9  ruleset.yaml

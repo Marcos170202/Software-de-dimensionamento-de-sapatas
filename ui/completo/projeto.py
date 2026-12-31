@@ -684,7 +684,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
                    fyk_arranque: float | None = None,
                    memorial: list[str] | None = None,
                    documento: OpcoesMemorial | None = None,
-                   pe_arranque: float | None = None) -> None:
+                   pe_arranque: float | None = None,
+                   pilarete: dict | None = None) -> None:
     """Salva o estado do formulário num arquivo `.s7proj` (JSON com cabeçalho).
 
     Não salva `ResultadoSapata` — só os dados de entrada. `cobrimento` é
@@ -710,6 +711,8 @@ def salvar_projeto(caminho, pilar: Pilar, solo: Solo, concreto: Concreto,
         dados["memorial"] = memorial
     if documento is not None:         # identificação e capítulos do memorial
         dados["documento"] = documento.para_dict()
+    if pilarete is not None:          # módulo Pilarete, se algo foi preenchido
+        dados["pilarete"] = pilarete
     # Escreve num arquivo TEMPORÁRIO no mesmo diretório e troca com
     # `os.replace` (atômico no mesmo sistema de arquivos) em vez de abrir o
     # destino direto em "w": se `json.dump` falhar no meio (disco cheio,
@@ -840,7 +843,9 @@ def carregar_projeto(caminho) -> dict:
     return {"pilar": pilar, "solo": solo, "concreto": concreto, "aco": aco,
             "cobrimento": cobrimento, "casos": casos, "opcoes": opcoes,
             "fyk_arranque": fyk_arranque, "memorial": memorial,
-            "documento": documento, "pe_arranque": pe_arranque}
+            "documento": documento, "pe_arranque": pe_arranque,
+            # Quem lê é `pilarete.do_projeto`: ilegível, não impede abrir a sapata.
+            "pilarete": dados.get("pilarete")}
 
 
 # --------------------------------------------------------------------------- #

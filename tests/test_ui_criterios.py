@@ -221,24 +221,6 @@ def test_croqui_mostra_e_destaca_as_medidas(app):
     assert len(grossas) == 1
 
 
-# ------------------------------------------------------------------- pilarete
-def test_pilarete_tem_os_coeficientes_em_aba_travada(app):
-    app._abrir_janela_pilarete()
-    j = app.janela_pilarete
-    j.update()
-    entradas = list(_entradas(j._aba_criterios))
-    assert {str(e.cget("textvariable")) for e in entradas} == {
-        str(j.v_gamma_c), str(j.v_gamma_s)}
-    assert {str(e.cget("state")) for e in entradas} == {"readonly"}
-    j.abas.select(1)
-    j.update()
-    _destravar(j.trava)
-    assert {str(e.cget("state")) for e in entradas} == {"normal"}
-    j.abas.select(0)
-    j.update()
-    assert j.trava.travado
-
-
 def test_alteracao_chega_ao_pdf_e_ao_excel(app, tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     app.formulario.criterios.vars["solo.fs_tombamento"].set("2")

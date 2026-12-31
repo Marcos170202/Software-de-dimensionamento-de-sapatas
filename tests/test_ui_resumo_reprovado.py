@@ -1,5 +1,7 @@
-"""O resumo de uma sapata reprovada por carga que o núcleo não calcula: a linha
-aparece na tela e na tabela do memorial (GATE 2, ciclo 3)."""
+"""O resumo de uma sapata reprovada nunca sai todo "Atende": o motivo tem linha na
+tela e na tabela do memorial."""
+from dataclasses import replace
+
 import pytest
 
 from ui.completo.envio_memorial import tabela_de_utilizacao
@@ -34,3 +36,34 @@ def test_sapata_aprovada_nao_ganha_linha():
     s = exemplo([G(140), W(-100)], 2, 2, 0.6)
     linhas = tabela_de_utilizacao(s, s.dimensionar()).linhas
     assert not any(x[0].startswith("Carga do pilar") for x in linhas)
+
+
+def motivos(s, res):
+    """As linhas que reprovam, na tela e no memorial."""
+    return ([f"{x.grupo}: {x.nome}" for x in linhas_do_resumo(res, False) if x.ok is False],
+            [x[0] for x in tabela_de_utilizacao(s, res).linhas if x[-1] == "NÃO ATENDE"])
+
+
+def test_sapata_flexivel_tem_linha_de_rigidez():
+    s = exemplo([G(300)], 4, 4, 0.9)
+    res = s.dimensionar()
+    assert not res.aprovado and not res.rigida
+    assert motivos(s, res) == (["Rigidez: Classificação"], ["Rigidez: altura da sapata"])
+
+
+def test_arranque_sem_ancoragem_tem_linha():
+    s = exemplo([G(300)], 1.4, 1.4, 0.45)
+    s.pilar = replace(s.pilar, phi_arranque_mm=25.0)
+    res = s.dimensionar()
+    assert not res.ancoragem_arranque["ok"]
+    assert motivos(s, res) == (["Ancoragem das barras: Arranques do pilar"],
+                               ["Ancoragem das barras: arranques do pilar"])
+
+
+def test_motivo_sem_linha_propria_aparece_por_extenso():
+    s = exemplo([G(300)], 2, 2, 0.8)
+    res = s.dimensionar()
+    assert res.aprovado and motivos(s, res) == ([], [])
+    texto = "O dimensionamento automático não convergiu."
+    res = replace(res, convergiu=False, reprovacoes=[texto])
+    assert motivos(s, res) == (["Dimensionamento: Reprovado"], [texto])

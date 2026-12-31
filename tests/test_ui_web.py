@@ -132,7 +132,7 @@ def test_faixa_de_vencido_se_confere_ao_trocar_de_tela():
     fonte = (RAIZ / "ui/web/pagina/app.js").read_text(encoding="utf-8")
     corpo = fonte[(i := fonte.index("function mostrar(")):fonte.index("\n}", i)]
     assert "marcarVencido();" in corpo
-    assert "modulo(m) { modulo = m; mostrar(); }" in fonte
+    assert "modulo(m) { modulo = m; travadoPil = true; mostrar();" in fonte
 
 
 def test_numeros_sao_os_do_nucleo(web):
@@ -151,6 +151,8 @@ def test_numeros_sao_os_do_nucleo(web):
 
 
 def test_todo_desenho_sai_e_o_3d_gira(web):
+    # O do pilarete só existe depois de verificado (tests/test_ui_pilarete.py).
+    assert web["desenhos"].pop("pilarete") == []
     assert all(len(formas) > 5 for formas in web["desenhos"].values())
     assert all(web["girou_" + n] for n in ("armacao", "modelo3d", "rigida", "grelha"))
     assert sum(f[0] == "b" for f in web["desenhos"]["armacao"]) > 30
@@ -196,7 +198,7 @@ def test_na_pagina_so_o_botao_calcula():
     que pergunta antes) chama o cálculo."""
     fonte = (RAIZ / "ui/web/pagina/app.js").read_text(encoding="utf-8")
     chamadas = [linha.strip() for linha in fonte.splitlines()
-                if re.search(r"\bcalcular\b", linha)
+                if re.search(r"(?<!b-)\bcalcular\b", linha)
                 and not linha.lstrip().startswith("//")]
     assert chamadas == [
         "async function calcular() {",
@@ -205,7 +207,8 @@ def test_na_pagina_so_o_botao_calcula():
         "if (pendente) { pendente = false; return calcular(); }",
         "processar() { calcular(); },",
         "await calcular();",
-        "$('#b-calcular').onclick = calcular;"]
+        ("$('#b-calcular').onclick = () => modulo === 'pilarete' ? "
+         "verificarPilarete() : calcular();")]
 
 
 def test_espalhamento_da_carga_na_pagina(web):
@@ -260,7 +263,7 @@ const nos = {}, chamados = [];
 const no = () => ({ set textContent(v) { this.t = v; }, get textContent() { return this.t; },
   set innerHTML(v) { this.t = v; }, get innerHTML() { return this.t; } });
 const env = { $: s => nos[s] ??= no(), esc: t => t, PARADO: {}, NOMES: {}, DE_RESULTADO: ['resultados'],
-  faltas: () => [], montar: () => dados, receber: p => { dados.nome = p; }, mostrar() {}, ligarCopias() {},
+  faltas: () => [], montar: () => dados, receber: p => { dados.nome = p; }, mostrar() {}, ligarCopias() {}, abrirPilarete() {},
   perguntar: async t => { chamados.push('pergunta'); return aceita; },
   montarMemorial: async () => ({ arquivo: 'm' }),
   baixar: { save: async a => chamados.push('salvou ' + a.filename) },
@@ -268,7 +271,8 @@ const env = { $: s => nos[s] ??= no(), esc: t => t, PARADO: {}, NOMES: {}, DE_RE
 let dados = { nome: 'A' }, aceita = false, resposta = { combinacoes: 1, aprovada: true, medidas: '2 × 2' };
 const p = new Function('env', 'dados', `with (env) {
   let R = null, E = {}, atual = false, calculando = false, pendente = false, memorial = null, filme = {}, modulo = 'resultados';
-  ${f('function mudou')}${f('async function calcular')}${f('function avisar')}${f('function situar()')}
+  ${f('function mudou')}${f('async function calcular')}${corta('const recados', '\\n')}${corta('const deQuem', '\\n')}
+  ${f('function avisar')}${f('function mostrarRecado')}${f('function situar()')}
   ${corta('function marcarVencido', '\\n')}${corta('const FALTA_PROCESSAR', '\\n')}${f('function trocarProjeto')}
   ${f('async function salvar')}
   const ACOES = { ${corta('async exportar(', '\\n  },')} };

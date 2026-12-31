@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from calc_core.estrutural.dominio import (
     DECLARADO_EM_TEXTO,
@@ -93,6 +94,12 @@ from calc_core.estrutural.pilarete.posicionamento import (
     ArmaduraPosicionada,
     posicionar,
 )
+from calc_core.estrutural.pilarete.ramos import (
+    ESTRIBO_SIMPLES,
+    RamosDoEstribo,
+    direcao_com_mais_barras,
+    montar_ramos,
+)
 from calc_core.estrutural.pilarete.secao import (
     ALPHA_INTERACAO_INFORMATIVO,
     BarraLongitudinal,
@@ -100,9 +107,16 @@ from calc_core.estrutural.pilarete.secao import (
     SecaoRetangular,
     verificar_elu_solicitacoes_normais,
 )
+from calc_core.estrutural.pilarete.verificacoes import (
+    Verificacao,
+    montar_verificacoes,
+)
 from calc_core.sapata_isolada.materiais import Aco, Concreto, area_barra
 
 __all__ = [
+    "DIGITADAS",
+    "DO_PROGRAMA",
+    "ORIGENS_DAS_POSICOES",
     "METODO_DE_SEGURANCA_DO_PILARETE",
     "exigir_valores_de_calculo",
     "DadosDoPilarete",
@@ -164,6 +178,22 @@ def exigir_valores_de_calculo(metodo_de_seguranca: str) -> str:
                      "M_Sd,x e M_Sd,y de cálculo.",
         )
     return metodo_de_seguranca
+
+
+DIGITADAS = "DIGITADAS"
+DO_PROGRAMA = "DO_PROGRAMA"
+ORIGENS_DAS_POSICOES: tuple[str, ...] = (DIGITADAS, DO_PROGRAMA)
+"""Posição tirada do cobrimento não o confere de forma independente: por isso o
+memorial diz de onde ela veio (REQ-UI-PILARETE-14, item 4)."""
+
+FRASE_POSICOES_DO_PROGRAMA = (
+    "Posições das barras escolhidas pelo programa a partir do cobrimento "
+    "declarado. Execute conforme as cotas do desenho.")
+
+AVISO_INTERNO_NA_EMENDA = (
+    "Na emenda, o estribo interno e a espera da barra vizinha se sobrepõem "
+    "{x} mm. Afaste as barras ou use barras sem emenda.")
+"""``{x}``: a sobreposição, com 1 casa."""
 
 
 @dataclass(frozen=True)
@@ -254,7 +284,7 @@ class DadosDoPilarete:
 
     # --- estribos, torção, base e topo (REQ-PILARETE-22 a 27) ---------------
     numero_de_ramos: int | None = None
-    """Ramos do estribo paralelos ao cortante. Sem valor: 2."""
+    """2: estribo simples; 4: duplo, com um interno fechado. Sem valor: 2."""
     T_d: float | None = None
     """Torção de cálculo [kN·m]. ``None``: não informada; 0: não há torção."""
     aceite_compressao_com_torcao: str = ""
@@ -272,6 +302,9 @@ class DadosDoPilarete:
     h_fend: float | None = None
     """Altura do trecho de fendilhamento, a partir do topo [m]."""
     fonte_fend: str | None = None
+
+    # --- de onde vieram as posições das barras (REQ-UI-PILARETE-14, 4) ------
+    origem_das_posicoes: str = DIGITADAS
     """Livro e página, ou o modelo do engenheiro."""
 
 
@@ -367,7 +400,8 @@ class ResultadoPilarete:
     """Cantos do estribo sem barra longitudinal; 0 atende (18.4.2.2)."""
     fendilhamento: fendilhamento_21_2.ResultadoFendilhamento
     armadura_posicionada: ArmaduraPosicionada
-    espacamento_entre_ramos_mm: float
+    ramos: RamosDoEstribo
+    origem_das_posicoes: str
     avisos: tuple[str, ...]
     """O que não reprova e o engenheiro precisa ler."""
     hipoteses_declaradas: tuple[str, ...] = field(default_factory=tuple)
@@ -410,49 +444,18 @@ class ResultadoPilarete:
         [req: REQ-PILARETE-16-escopo-do-veredito-e-o-cortante-nao-verificado]
         [req: REQ-PILARETE-26-escolha-das-barras-e-dos-estribos]
         """
-        longitudinal, estribos = self.armadura_longitudinal, self.estribos
-        conferidas = [
-            ("Flexocompressão", self.elu_normal.atendido),
-            ("Armadura longitudinal mínima", longitudinal.atende_A_s_minima),
-            ("Máximo de 8 % de armadura, com a emenda",
-             longitudinal.atende_A_s_maxima_secao_corrente
-             and longitudinal.atende_A_s_maxima_na_emenda),
-            ("Bitola das barras (10 mm a b/8)", longitudinal.atende_phi_minimo
-             and longitudinal.atende_phi_maximo),
-            ("Número mínimo de barras", longitudinal.atende_numero_de_barras),
-            ("Uma barra em cada canto", self.cantos_sem_barra == 0),
-            ("Espaço livre entre as barras, com a emenda",
-             longitudinal.atende_espacamento_livre_secao_corrente
-             and longitudinal.atende_espacamento_livre_na_emenda),
-            ("Distância máxima entre as barras",
-             longitudinal.atende_espacamento_entre_eixos),
-            ("Bitola do estribo", estribos.atende_piso_phi_t
-             and estribos.atende_teto_phi_t
-             and estribos.atende_phi_long_maior_ou_igual_phi_t),
-            ("Cobrimento", self.atende_cobrimento),
-            ("Emenda maior que a altura do pilarete", self.cabe_a_emenda),
-        ]
-        if self.elu_cortante is not None:
-            conferidas += [
-                ("Cortante, biela (V_Rd2)",
-                 self.elu_cortante.condicao_biela_atendida),
-                ("Cortante, estribos (V_Rd3)",
-                 self.elu_cortante.condicao_trelica_atendida)]
-        if self.torcao is not None:
-            conferidas += [
-                ("Cortante com torção, biela", self.torcao.atende_biela),
-                ("Armadura longitudinal da torção",
-                 self.torcao.todas_as_barras_cobrem),
-                ("Distância máxima entre as barras, com torção",
-                 self.torcao.atende_distancia_no_contorno),
-                ("Compressão com torção", self.torcao.atende_compressao)]
-        nomes = [nome for nome, passa in conferidas if not passa]
-        if not self.estribos.atende_teto_s or not self.estribos.atende_s_adicional:
-            nomes.append("Espaçamento máximo do estribo")
-        for trecho in self.trechos:
-            nomes.extend(exigencia.nome for exigencia in trecho.exigencias
-                         if not exigencia.atende)
-        return tuple(dict.fromkeys(nomes))
+        return tuple(dict.fromkeys(
+            linha.nome for linha in self.verificacoes if not linha.atende))
+
+    @cached_property
+    def verificacoes(self) -> tuple[Verificacao, ...]:
+        """Uma linha por conferência, com as que não atendem primeiro.
+
+        Ref.: ABNT NBR 6118:2023, itens 17.2 a 17.7, 18.2 a 18.4 e 21.2.1
+        [rule: NBR6118-17.2.1-envoltoria-criterio-de-seguranca]
+        [req: REQ-UI-PILARETE-14-modulo-paginas-e-o-que-fica-a-vista]  (3)
+        """
+        return montar_verificacoes(self)
 
     @property
     def aproveitamento_das_barras(self) -> tuple[tuple[str, float], ...]:
@@ -466,46 +469,9 @@ class ResultadoPilarete:
         Do maior para o menor: o primeiro é o que manda na escolha das barras.
         O dos estribos está em ``trecho(...).governante``.
         """
-        a = self.armadura_longitudinal
-        t = self.torcao
-        area_para_a_minima = (a.A_s_adotada if t is None else
-                              sum(barra.area for barra in t.barras_que_sobram))
-        pares = [
-            ("Flexocompressão", max(self.elu_normal.indice_A_par_solicitante,
-                                    self.elu_normal.indice_B_envoltoria_minima)),
-            ("Armadura longitudinal mínima",
-             a.A_s_minima_valor / area_para_a_minima
-             if area_para_a_minima > 0.0 else math.inf),
-            ("Máximo de 8 % de armadura, com a emenda",
-             a.A_s_na_emenda / a.A_s_maxima_valor),
-            ("Distância máxima entre as barras",
-             a.espacamento_entre_eixos_verificado_no_teto_mm
-             / a.espacamento_entre_eixos_maximo_mm),
-        ]
-        if a.espacamento_livre_na_emenda_mm > 0.0:
-            pares.append(("Espaço livre entre as barras, com a emenda",
-                          a.espacamento_livre_minimo_exigido_mm
-                          / a.espacamento_livre_na_emenda_mm))
-        if self.traspasse is not None:
-            pares.append(("Emenda maior que a altura do pilarete",
-                          self.traspasse.ell_0 / self.ell))
-        if t is not None:
-            pares += [
-                ("Cortante com torção, biela", t.soma),
-                ("Armadura longitudinal da torção",
-                 max(tomada / area for tomada, area in zip(
-                     t.delta_A_sl, self.consistencia_da_armadura
-                     .areas_declaradas_nas_barras))),
-                ("Distância máxima entre as barras, com torção",
-                 t.maior_distancia_no_contorno * 1000.0
-                 / torcao_17_5.ESPACAMENTO_MAXIMO_COM_TORCAO_MM)]
-            if t.sigma_1_MPa is not None:
-                pares.append(("Compressão com torção",
-                              t.sigma_1_MPa / t.f_cd2_MPa))
-        elif self.elu_cortante is not None:
-            pares.append(("Cortante, biela (V_Rd2)", self.elu_cortante.plano.V_Sd
-                          / self.elu_cortante.V_Rd2_valor))
-        return tuple(sorted(pares, key=lambda par: -par[1]))
+        return tuple(sorted(
+            ((linha.nome, linha.razao) for linha in self.verificacoes
+             if linha.das_barras), key=lambda par: -par[1]))
 
     @property
     def nao_verificados(self) -> tuple[str, ...]:
@@ -712,6 +678,9 @@ class ResultadoPilarete:
                 linhas.append("NBR 6118:2023, composição 18.4.3 × 18.3.3.2 "
                               "[deriv: DER-NBR6118-composicao-18.3.3.2-com-"
                               "18.4.3] — " + limite.descricao_para_memorial)
+        if self.elu_cortante is not None and not self.estribos.cortante_verificado:
+            linhas.append("Sem cortante e sem torção, o espaçamento máximo é o "
+                          "de 18.4.3.")
         linhas.extend(self.estribos.declaracoes)
         if self.estribos.nota_C55_a_C90 is not None:
             linhas.append(self.estribos.nota_C55_a_C90)
@@ -752,6 +721,8 @@ class ResultadoPilarete:
                 "cortante].")
 
         linhas.extend(self._linhas_da_torcao())
+        if self.origem_das_posicoes == DO_PROGRAMA:
+            linhas.append(FRASE_POSICOES_DO_PROGRAMA)
         linhas.extend(self._linhas_dos_trechos())
         linhas.extend(self.fendilhamento.linhas_de_memorial())
         linhas.extend("AVISO: " + aviso for aviso in self.avisos)
@@ -833,7 +804,7 @@ class ResultadoPilarete:
                 "(14.4.1, p. 83). A flexocompressão foi verificada SEM a "
                 "armadura que a torção pediria.",)
         t = self.torcao
-        ramos = self.numero_de_ramos
+        ramos = self.exigencias_dos_estribos.numero_de_ramos
         cortante = self.exigencias_dos_estribos.A_sw_por_s_do_cortante or 0.0
         linhas = [
             f"NBR 6118:2023, 17.5.1.4.1 (p. 140-141): T = {t.T_Sd:.4f} kN·m, "
@@ -852,9 +823,10 @@ class ResultadoPilarete:
             f"{ramos} ramos. Por ramo: {cortante * 1e4:.4f}/{ramos} + "
             f"{t.A90_por_s * 1e4:.4f} = "
             f"{self.exigencias_dos_estribos.por_ramo * 1e4:.4f} cm²/m. O ramo "
-            f"do estribo do meio tem {self.A_sw_por_s / ramos * 1e4:.4f} cm²/m; "
-            f"os {ramos} ramos, {self.A_sw_por_s * 1e4:.4f} cm²/m, contra o "
-            "mínimo de "
+            f"do estribo do meio tem {self.A_sw_por_s / self.numero_de_ramos * 1e4:.4f} cm²/m; "
+            "os 2 ramos do estribo externo, os únicos que contam na mínima da "
+            f"torção, {self.A_sw_por_s / self.numero_de_ramos * 2.0 * 1e4:.4f} cm²/m, "
+            "contra o mínimo de "
             f"{(self.exigencias_dos_estribos.A_sw_por_s_minima or 0.0) * 1e4:.4f} "
             "cm²/m (17.5.1.2, p. 140). Com torção, a dispensa de "
             "17.4.1.1.2-c) não se aplica.",
@@ -875,6 +847,32 @@ class ResultadoPilarete:
         ]
         linhas.append(self._linha_da_compressao_com_torcao(t))
         return tuple(linhas)
+
+    def _linha_dos_ramos(self) -> str:
+        """Estribo simples ou duplo, e a distância entre os ramos."""
+        r = self.ramos
+        limite = self.exigencias_dos_estribos.s_t_max_mm
+        texto = (f"Estribo {'duplo' if r.numero_de_ramos == 4 else 'simples'}, "
+                 f"de {r.numero_de_ramos} ramos paralelos ao lado {r.direcao}")
+        if r.interno is not None:
+            texto += (", com o interno fechado em volta das barras "
+                      + ", ".join(str(i + 1) for i in r.interno.barras))
+        elif not r.tem_as_barras:
+            texto += (f". Quatro ramos pedem quatro barras na face, e há "
+                      f"{r.barras_na_face}: NÃO ATENDE")
+        texto += f". Maior distância entre ramos vizinhos: {r.distancia_mm:.1f} mm"
+        if r.interno is not None and self.traspasse is not None:
+            texto += (f"; na emenda, {r.distancia_na_emenda_mm:.1f} mm, porque o "
+                      "interno abre para abraçar as esperas")
+        if limite is None:
+            return (texto + ". Sem cortante verificado, 18.3.3.2 não dá limite "
+                    "para ela.")
+        maior = (max(r.distancia_mm, r.distancia_na_emenda_mm)
+                 if self.traspasse is not None else r.distancia_mm)
+        return (texto + f". NBR 6118:2023, 18.3.3.2 (p. 151): no máximo "
+                f"{limite:.1f} mm: "
+                + ("atende." if maior <= limite * (1.0 + 1.0e-9)
+                   else "NÃO ATENDE."))
 
     @staticmethod
     def _linha_da_compressao_com_torcao(t: torcao_17_5.ResultadoTorcao) -> str:
@@ -929,6 +927,7 @@ class ResultadoPilarete:
                 f"NBR 6118:2023, 18.4.2.2 (p. 153): {self.cantos_sem_barra} "
                 "canto(s) do estribo sem barra longitudinal. A Norma pede ao "
                 "menos uma em cada vértice: NÃO ATENDE.")
+        linhas.append(self._linha_dos_ramos())
         quantos = len(self.grampos)
         linhas.append(
             "NBR 6118:2023, 18.2.4 (p. 147; Emenda 1): "
@@ -938,7 +937,10 @@ class ResultadoPilarete:
                "bitola e o espaçamento do estribo e ganchos a 135°, prendendo "
                "as barras " + ", ".join(f"{g.barras[0] + 1} e {g.barras[1] + 1}"
                                         for g in self.grampos)
-               + ". Grampo não conta como ramo do cortante nem da torção."))
+               + ". Grampo não conta como ramo do cortante nem da torção.")
+            + (" Hipótese do programa: na emenda, a barra e a espera encostada "
+               "nela contam como uma só no limite de duas barras de 18.2.4. A "
+               "Norma não diz isso." if self.traspasse is not None else ""))
         return tuple(linhas)
 
     def _linhas_do_cortante(self) -> tuple[str, ...]:
@@ -1004,7 +1006,11 @@ class ResultadoPilarete:
             f"NBR 6118:2023, 17.4.1.1.1 (p. 134): rho_sw adotada = "
             f"{v.rho_sw_adotada:.6f} contra rho_sw,mín = 0,2·f_ct,m/f_ywk = "
             f"{v.rho_sw_minima:.6f} — "
-            + ("atende." if v.rho_sw_adotada >= v.rho_sw_minima
+            + ("no mínimo só contam os 2 ramos do estribo externo: ver os "
+               "trechos do estribo."
+               if self.exigencias_dos_estribos.ramos_da_minima
+               < self.numero_de_ramos else
+               "atende." if v.rho_sw_adotada >= v.rho_sw_minima
                else "não atende pela taxa; ver a exceção de 17.4.1.1.2-c).")
             + f" Dispensa de 17.4.1.1.2-c): "
               f"{'APLICÁVEL' if v.dispensa.dispensada else 'NÃO aplicável'} "
@@ -1262,6 +1268,11 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         numero_de_barras=dados.numero_de_barras,
         espacamento_entre_eixos_mm=dados.espacamento_entre_eixos_mm)
 
+    exigir_um_de(
+        "origem_das_posicoes", dados.origem_das_posicoes, ORIGENS_DAS_POSICOES,
+        fonte="ABNT NBR 6118:2023, 7.4.7.5, p. 20",
+        apoio_no_ruleset="REQ-UI-PILARETE-14-modulo-paginas-e-o-que-fica-a-vista")
+
     # (6-bis, fim) O estribo declarado é a única fonte de A_sw/s.
     s_corrente = exigir_positivo(
         "s_estribo_mm", dados.s_estribo_mm,
@@ -1273,7 +1284,8 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
             apoio_no_ruleset="NBR6118-18.4.3-armaduras-transversais-pilarete")
         for nome, valor in (("s_estribo_base_mm", dados.s_estribo_base_mm),
                             ("s_estribo_topo_mm", dados.s_estribo_topo_mm)))
-    ramos = 2 if dados.numero_de_ramos is None else dados.numero_de_ramos
+    ramos = (ESTRIBO_SIMPLES if dados.numero_de_ramos is None
+             else dados.numero_de_ramos)
     A_sw_por_s = detalhamento_18.area_transversal_por_metro(
         phi_t_mm=dados.phi_t_mm, s_mm=s_corrente, numero_de_ramos=ramos)
     detalhamento_18.exigir_area_do_estribo_coerente(
@@ -1321,10 +1333,13 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
             A_sw_por_s=A_sw_por_s, N_gamma_f_1=dados.N_gamma_f_1,
             normal_de_compressao_em_todas_as_combinacoes=(
                 dados.normal_de_compressao_em_todas_as_combinacoes))
-        d_util_para_detalhamento = (
-            elu_cortante.plano.d_util_no_plano_do_cortante)
-        V_Sd_para_detalhamento = elu_cortante.plano.V_Sd
-        V_Rd2_para_detalhamento = elu_cortante.V_Rd2_valor
+        # Sem cortante e sem torção vale só 18.4.3: 18.3.3.2 não entra
+        # (REQ-PILARETE-23, item 11).
+        if ha_torcao or elu_cortante.plano.V_Sd != 0.0:
+            d_util_para_detalhamento = (
+                elu_cortante.plano.d_util_no_plano_do_cortante)
+            V_Sd_para_detalhamento = elu_cortante.plano.V_Sd
+            V_Rd2_para_detalhamento = elu_cortante.V_Rd2_valor
         if ha_torcao and V_Sd_para_detalhamento == 0.0:
             # Só torção: ela corre nas quatro faces, e o espaçamento máximo
             # usa a menor altura útil das duas direções.
@@ -1405,12 +1420,25 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
                 phi_mm=dados.phi_longitudinal_mm, ell_0c=traspasse.ell_0,
                 tracionada=traspasse.tracionada))
 
+    recuo_mm = detalhamento_18.recuo_pela_dobra_mm(
+        dados.phi_longitudinal_mm, dados.phi_t_mm, str(aco_do_estribo.categoria))
+    ha_cortante = bool(V_Sd_para_detalhamento)
+    if ha_cortante:
+        direcao = ("h" if elu_cortante.plano.plano == cortante_17_4.PLANO_DE_H
+                   else "b")
+    else:
+        direcao = direcao_com_mais_barras(dados.barras)
+    ramos_do_estribo = montar_ramos(
+        dados.barras, numero_de_ramos=ramos, direcao=direcao,
+        phi_longitudinal_mm=dados.phi_longitudinal_mm, phi_t_mm=dados.phi_t_mm,
+        recuo_mm=recuo_mm)
+
     # (10) estribos por trecho, grampos, fendilhamento e posições.
     area_do_ramo = area_barra(dados.phi_t_mm)
     f_ywd = cortante_17_4.f_ywd(aco_do_estribo)
     exigencias_dos_estribos = _exigencias_da_secao(
-        dados, estribos=estribos, ramos=ramos, elu_cortante=elu_cortante,
-        torcao=torcao)
+        estribos=estribos, ramos=ramos_do_estribo,
+        elu_cortante=elu_cortante, torcao=torcao)
     dados_fend, situacao_fend, motivo_fend = fendilhamento_21_2.preparar(
         tipo_de_topo=dados.tipo_de_topo, F_fend_x_d=dados.F_fend_x_d,
         F_fend_y_d=dados.F_fend_y_d, h_fend=dados.h_fend,
@@ -1457,7 +1485,10 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         fendilhamento=fendilhamento)
     grampos = detalhamento_18.grampos_necessarios(
         dados.barras, phi_longitudinal_mm=dados.phi_longitudinal_mm,
-        phi_t_mm=dados.phi_t_mm)
+        phi_t_mm=dados.phi_t_mm,
+        recuo_mm=recuo_mm, com_emenda=com_emenda,
+        interno=(ramos_do_estribo.interno.barras if ramos_do_estribo.interno
+                 else ()))
     posicionada = posicionar(
         ell=dados.ell, barras=dados.barras,
         phi_longitudinal_mm=dados.phi_longitudinal_mm, phi_t_mm=dados.phi_t_mm,
@@ -1466,17 +1497,9 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         cobrimento_do_topo_mm=dados.cobrimento_declarado_mm,
         ell_b_nec=ell_b_nec, ell_0=traspasse.ell_0 if traspasse else None,
         emenda_comprimida=traspasse is not None and not traspasse.tracionada,
-        trechos=trechos, grampos=grampos)
+        trechos=trechos, grampos=grampos, ramos=ramos_do_estribo,
+        recuo_mm=recuo_mm)
 
-    # Largura entre os eixos dos ramos extremos, no lado perpendicular ao
-    # cortante, dividida pelos vãos.
-    b_w, d_linha_w = (
-        (dados.h_secao, d_linha_h)
-        if elu_cortante is not None
-        and elu_cortante.plano.plano == cortante_17_4.PLANO_DE_B
-        else (dados.b_secao, d_linha_b))
-    entre_ramos = ((b_w - 2.0 * d_linha_w) * 1000.0
-                   + dados.phi_longitudinal_mm + dados.phi_t_mm) / (ramos - 1)
     if not ha_torcao:
         situacao_da_torcao = (torcao_17_5.TORCAO_NAO_INFORMADA if T_d is None
                               else torcao_17_5.TORCAO_ZERO)
@@ -1530,11 +1553,16 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         cantos_sem_barra=detalhamento_18.cantos_sem_barra(dados.barras),
         fendilhamento=fendilhamento,
         armadura_posicionada=posicionada,
-        espacamento_entre_ramos_mm=entre_ramos,
-        avisos=_avisos(estribos=estribos, torcao=torcao, junta=junta,
-                       ha_torcao=ha_torcao, entre_ramos_mm=entre_ramos,
-                       V_Sd=V_Sd_para_detalhamento,
-                       d_util=d_util_para_detalhamento),
+        ramos=ramos_do_estribo,
+        origem_das_posicoes=dados.origem_das_posicoes,
+        avisos=_avisos(
+            torcao=torcao, junta=junta, ha_torcao=ha_torcao,
+            ramos=ramos_do_estribo, d_util=d_util_para_detalhamento,
+            com_emenda=com_emenda,
+            falta_de_cobrimento_mm=(
+                dados.cobrimento_declarado_mm + dados.phi_t_mm
+                + dados.phi_longitudinal_mm / 2.0 + recuo_mm
+                - min(d_linha_h, d_linha_b) * 1000.0)),
         hipoteses_declaradas=_hipoteses(
             dados, gamma_n_aplicado=dimensoes.gamma_n_aplicado),
     )
@@ -1562,8 +1590,8 @@ def _c1_da_torcao(d_linha_h: float, d_linha_b: float) -> float:
 
 
 def _exigencias_da_secao(
-    dados: DadosDoPilarete, *, estribos: detalhamento_18.ResultadoEstribos,
-    ramos: int, elu_cortante: cortante_17_4.ResultadoCortante | None,
+    *, estribos: detalhamento_18.ResultadoEstribos, ramos: RamosDoEstribo,
+    elu_cortante: cortante_17_4.ResultadoCortante | None,
     torcao: torcao_17_5.ResultadoTorcao | None,
 ) -> trechos_do_estribo.ExigenciasDaSecao:
     """O que o estribo tem de atender em toda a altura.
@@ -1578,34 +1606,43 @@ def _exigencias_da_secao(
         s_max, item = adicional, "18.4.3, estribo fino"
     if elu_cortante is None:
         return trechos_do_estribo.ExigenciasDaSecao(
-            s_max_mm=s_max, item_do_s_max=item, numero_de_ramos=ramos)
+            s_max_mm=s_max, item_do_s_max=item,
+            numero_de_ramos=ramos.numero_de_ramos)
     cotg = (1.0 if elu_cortante.theta_biela_graus is None
             else 1.0 / math.tan(math.radians(elu_cortante.theta_biela_graus)))
     plano = elu_cortante.plano
     b_w = plano.b_w_no_plano_do_cortante
     if torcao is not None:
-        if plano.V_Sd == 0.0:
-            b_w = min(dados.h_secao, dados.b_secao)
         minima = torcao.rho_minima * b_w
     elif elu_cortante.dispensa.dispensada:
         minima = None
     else:
         minima = elu_cortante.rho_sw_minima * b_w
+    ha_cortante = plano.V_Sd != 0.0
+    teto = estribos.teto_s_transversal
     return trechos_do_estribo.ExigenciasDaSecao(
-        s_max_mm=s_max, item_do_s_max=item, numero_de_ramos=ramos,
+        s_max_mm=s_max, item_do_s_max=item,
+        # Sem cortante, a direção que só o externo atravessa também conta.
+        numero_de_ramos=(ramos.numero_de_ramos if ha_cortante
+                         else ESTRIBO_SIMPLES),
+        s_t_max_mm=(teto.valor_adotado if ha_cortante and teto is not None
+                    else None),
+        distancia_entre_ramos_mm=ramos.distancia_mm,
+        distancia_entre_ramos_na_emenda_mm=ramos.distancia_na_emenda_mm,
         A_sw_por_s_do_cortante=trechos_do_estribo.armadura_do_cortante_por_metro(
             V_Sd=plano.V_Sd, V_c=elu_cortante.V_c_valor,
             d_util=plano.d_util_no_plano_do_cortante,
             f_ywd_MPa=elu_cortante.f_ywd_MPa, cotg_theta=cotg),
         A90_por_s=torcao.A90_por_s if torcao is not None else 0.0,
-        A_sw_por_s_minima=minima)
+        A_sw_por_s_minima=minima,
+        minima_so_no_externo=torcao is not None or not ha_cortante)
 
 
 def _avisos(
-    *, estribos: detalhamento_18.ResultadoEstribos,
-    torcao: torcao_17_5.ResultadoTorcao | None,
+    *, torcao: torcao_17_5.ResultadoTorcao | None,
     junta: ligacao_9_5_21_6.ResultadoJunta, ha_torcao: bool,
-    entre_ramos_mm: float, V_Sd: float | None, d_util: float | None,
+    ramos: RamosDoEstribo, d_util: float | None, com_emenda: bool,
+    falta_de_cobrimento_mm: float,
 ) -> tuple[str, ...]:
     """O que não reprova e o engenheiro precisa ler.
 
@@ -1622,13 +1659,13 @@ def _avisos(
             "manda olhar o cortante, e foi o que se conferiu. Com a soma, o "
             "espaçamento máximo do estribo seria "
             f"{min(0.3 * float(d_util) * 1000.0, 200.0):.0f} mm.")
-    teto = estribos.teto_s_transversal
-    if teto is not None and V_Sd and entre_ramos_mm > teto.valor_adotado:
-        avisos.append(
-            f"A distância entre os ramos do estribo é {entre_ramos_mm:.0f} mm, "
-            f"e a NBR 6118:2023, 18.3.3.2 (p. 151), pede no máximo "
-            f"{teto.valor_adotado:.0f} mm para este cortante. O programa ainda "
-            "não reprova por isso: confira o número de ramos.")
+    if falta_de_cobrimento_mm > 0.05:
+        falta = f"{falta_de_cobrimento_mm:.1f}".replace(".", ",")
+        avisos.append(f"Com a dobra do estribo, o cobrimento fica {falta} mm "
+                      "menor que o declarado.")
+    if com_emenda and ramos.interno and ramos.interno.folga_na_emenda_mm < 0.0:
+        avisos.append(AVISO_INTERNO_NA_EMENDA.format(
+            x=f"{-ramos.interno.folga_na_emenda_mm:.1f}".replace(".", ",")))
     if ha_torcao and junta.tipo_de_junta != ligacao_9_5_21_6.MONOLITICO:
         avisos.append(
             "Há junta de concretagem e há torção. A NBR 6118:2023, 21.6 "

@@ -10,9 +10,35 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 27.1
+versao: 27.3
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v27.1 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v27.3 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 27.3 (2026-12-30) — pilarete sem cortante e sem torção: o espaçamento máximo
+#             do estribo sai só de 18.4.3. Nenhuma altura útil entra na conta.
+#
+# MUDA VEREDITO, para menos exigente e igual à Norma: em 30x30 com φ 16, o limite vai de
+# 144 para 192 mm. Com cortante ou torção nada muda.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# =============================================================================
+
+# =============================================================================
+# VERSÃO 27.2 (2026-12-30) — pilarete: estribo interno na emenda, armadura mínima com
+#             estribo duplo, grampos junto ao estribo interno, barra em cada canto.
+#
+# MUDA VEREDITO em quatro pontos:
+#   com torção, a armadura transversal mínima conta só o estribo EXTERNO, com ou sem
+#     cortante. Erro da v27, lado INSEGURO: contava também os ramos internos;
+#   os 20·φt de 18.2.4 passam a contar a folga da dobra: até 3 mm, pode pedir grampo;
+#   o canto do estribo interno também protege barras: dispensa grampo que sobrava;
+#   altura exatamente igual a 3 vezes o maior lado entra na FAIXA A. Hoje 40x40 com
+#     1,20 m fica fora, por arredondamento do computador.
+# Aberta: V68, não bloqueia.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 27.1 (2026-12-30) — junta a v26.1 (pilar que traciona a sapata, estabilidade
@@ -3182,9 +3208,13 @@ regras:
     implementacao: "estrutural.pilarete.torcao"
     uso_autorizado: >-
       ρ_sl = A_sl/(he·ue) e ρ_sw = A_sw/(b_w·s), as duas >= 0,2·f_ct,m/f_ywk, com
-      f_ywk <= 500 MPa. ρ_sw é a mesma expressão de 17.4.1.1.1 e conta TODOS os ramos: um
-      mínimo só, comparado com o total de cortante e torção (V61). Todo T informado é
-      tratado como necessário ao equilíbrio (V63): lado seguro.
+      f_ywk <= 500 MPa. ρ_sw é a mesma expressão de 17.4.1.1.1: um mínimo só para cortante
+      e torção (V61). Todo T informado é tratado como necessário ao equilíbrio (V63):
+      lado seguro.
+      v27.2, corrige o a2. Com torção, A_sw do mínimo são os DOIS ramos do estribo
+      externo, mesmo com estribo duplo e com cortante. O texto pede "estribos verticais
+      periféricos" (p. 139, lido de novo) e 18.3.4 (p. 151) só conta o ramo dentro da
+      parede. A v27 dizia "todos os ramos": lado INSEGURO quando há quatro.
     nao_autorizado: >-
       (1) Desprezar a torção por ser de compatibilidade: o programa não sabe qual é.
       (2) A dispensa de 17.4.1.1.2-c) quando há torção.
@@ -3307,10 +3337,20 @@ regras:
       gancho de preferência a 135° até 180° (Emenda 1). O grampo segue os mínimos de 18.4.3.
       Leitura do a2: os 20·φt vão da face externa do estribo, no canto, até a face mais
       distante da barra. A figura não marca o ponto final; esta é a leitura mais severa.
+      v27.2. (1) A distância é a de eixo a eixo mais φ + φt + δ, com δ de
+      [deriv: DER-recuo-da-barra-pela-dobra-do-estribo]: sem δ, faltava até 3 mm.
+      (2) O texto diz "os estribos poligonais" e "as por eles abrangidas": vale também
+      para o estribo interno do duplo. Do canto dele PARA DENTRO, ou seja, entre as duas
+      barras que ele abraça na face, até duas barras a no máximo 20·φt dispensam grampo.
+      Barra fora dele só é protegida pelo canto do externo.
     nao_autorizado: "Contar o grampo como ramo do cortante ou da torção."
     checagem_dimensional: "mm com mm. OK."
-    checagem_numerica: "40x40, φ 16, três barras na face, φt 6,3: barra do meio a 16,3 cm > 12,6 cm: um grampo."
-    observacao: "Leitura visual do a2. HOJE O MÓDULO NÃO FAZ ESTA VERIFICAÇÃO."
+    checagem_numerica: "40x40, φ 16, três barras na face, φt 6,3: barra do meio a 16,3 cm > 12,6 cm: um grampo. Outros em REQ-PILARETE-29, caso 11."
+    observacao: >-
+      Leitura visual do a2, p. 147 e Emenda 1, p. 11, relidas na v27.2. V68, aberta e não
+      bloqueante: na emenda, a barra e a espera encostada contam como UMA barra no limite de
+      duas. A Norma não diz isso. Contadas em separado, quase toda barra intermediária
+      pediria grampo na emenda. O memorial declara a hipótese.
 
   - id: NBR6118-18.3.4-detalhamento-da-torcao
     norma: "NBR 6118:2023, com a Emenda 1:2026"
@@ -7247,6 +7287,10 @@ derivacoes:
           condição resultante é a INTERSEÇÃO dos conjuntos admissíveis. Em teto
           isso é o mínimo; em piso, o máximo. A frase da Norma se refere ao caso
           de teto, que é o que os dois itens têm em comum no espaçamento.
+      (4) v27.3. A frase de 18.4.3 é condicional: "Quando houver necessidade de
+          armaduras transversais para forças cortantes e torção" (p. 154, lido de novo).
+          Sem cortante E sem torção não há comparação: os espaçamentos s e s_t de
+          18.3.3.2 não se aplicam, e s sai só de 18.4.3. Os limites de diâmetro continuam.
     uso_autorizado: >-
       TETOS (adota-se o MENOR):
         s   <= min(200 mm, b_mín, k_phi·phi)            [18.4.3; k_phi = 12
@@ -7358,7 +7402,9 @@ derivacoes:
     decidida_por: "a2-verificador, v27 (V61)"
     formula: >-
       A_φt/s >= (A_sw/s)_V/n + (A90/s)_T, no ramo externo paralelo ao cortante.
-      E n·A_φt/s >= 0,2·(f_ct,m/f_ywk)·b_w, o mínimo único.
+      E n_mín·A_φt/s >= 0,2·(f_ct,m/f_ywk)·b_w, o mínimo único.
+      v27.2: n_mín = 2 (estribo externo) sempre que houver torção ou não houver cortante;
+      n_mín = n só com cortante e sem torção.
       n = ramos paralelos ao cortante, todos da mesma bitola; grampo não conta.
     itens_de_origem: ["NBR 6118:2023, 17.1 (A90, p. 118), 17.5.1.2 (p. 140) e 17.7.2.3 (p. 145)"]
     passos_de_interpretacao: >-
@@ -8896,6 +8942,9 @@ requisitos_para_a5:
       Canto é o encontro da menor e da maior posição das barras em cada direção, com
       folga de 1 mm, para que posição digitada com arredondamento não reprove. Hoje a
       comparação é de 1e-9 m. Texto: "Uma barra em cada canto".
+      v27.2, ratifica o a5: contam-se barras DISTINTAS. A seção tem quatro vértices, e
+      18.4.2.2 (p. 153) pede "pelo menos uma barra em cada vértice". Barras numa linha só
+      ocupam no máximo dois: NÃO ATENDE.
 
   - id: REQ-PILARETE-08-estribos-e-a-recusa-do-CA-60
     texto: >-
@@ -9374,7 +9423,9 @@ requisitos_para_a5:
             obrigatório do parâmetro: `ell` (nunca `ell_e`, nunca `L`), e o
             teste de mutação que troca um pelo outro tem de quebrar
             (REQ-PILARETE-19).
-        (2) Classificar: `razao_14_4_1 >= 3,0` -> FAIXA_A_ELEMENTO_LINEAR;
+        (2) Classificar: `razao_14_4_1 >= 3,0` -> FAIXA_A_ELEMENTO_LINEAR
+            (v27.2: com folga relativa de 1e-9; hoje 1,20/0,40 dá 2,9999999999999996
+            no computador e cai na FAIXA B);
             caso contrário -> FAIXA_B_FORA_DE_14_4_1. Enumeração fechada,
             exposta no retorno da API.
         (3) FAIXA B: a função de verificação de cortante LEVANTA EXCEÇÃO
@@ -9874,7 +9925,7 @@ requisitos_para_a5:
 
   - id: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo
     criado_na_v27: true
-    versao_do_texto: 27.1
+    versao_do_texto: 27.3
     prioridade: ALTA
     lado: INSEGURO
     texto: |
@@ -9915,6 +9966,41 @@ requisitos_para_a5:
          quatro barras na face." Outro número: RECUSA de escopo. Grampo continua sem
          contar. Na torção, só o estribo externo conta. Barra no canto do interno não pede
          grampo.
+      9. v27.2. EMENDA E ESTRIBO INTERNO, ratifica o a5. A espera fica um φ ao lado da
+         barra, no mesmo sentido do contorno. Para abraçar barra e espera nas duas faces,
+         o interno abre um φ de cada lado no trecho BASE. Ali, a distância entre os dois
+         ramos internos cresce 2·φ, e a do ramo interno ao externo cai φ. O item 7 usa,
+         na BASE, as distâncias com o interno aberto: 18.3.3.2 não abre exceção.
+         Folga até a espera vizinha = s_barras − 3·φ − φt − δ. Negativa: a escolha descarta
+         a opção, e isso é critério do programa, impresso como tal. Barras digitadas: só
+         aviso, porque a Norma não fixa folga entre estribo e barra e, com o espaço livre
+         de 18.4.2.2 atendido, a sobreposição não passa de φt + δ. Texto: "Na emenda, o
+         estribo interno e a espera da barra vizinha se sobrepõem {x} mm. Afaste as
+         barras ou use barras sem emenda." {x} com 1 casa.
+      10. v27.2. RAMOS QUE CONTAM NA ARMADURA MÍNIMA:
+           cortante sem torção ..... todos os ramos paralelos ao cortante; b_w é o lado
+                                     perpendicular a ele.
+           cortante com torção ..... só os 2 do estribo externo; mesmo b_w. A parcela do
+                                     cortante por ramo continua dividida por n.
+           torção sem cortante ..... só os 2 do externo; b_w é o menor lado.
+           nem um nem outro ........ 17.4.1.1.1 (p. 134) só vale para elemento "submetido
+                                     a força cortante". O mínimo fica, por critério do
+                                     programa, com 2 ramos e o MENOR lado. Hoje usa
+                                     sempre o lado b, e girar a seção muda o veredito.
+         Nome da linha com 2 ramos do externo: "Armadura transversal mínima, estribo
+         externo". O estribo duplo não resolve essa falha na escolha.
+      11. v27.3. ESPAÇAMENTO MÁXIMO E ALTURA ÚTIL:
+           com cortante ............ menor entre 18.4.3 e 18.3.3.2, com d do plano do
+                                     cortante, haja ou não torção.
+           torção sem cortante ..... menor entre os dois, com o MENOR d das duas direções.
+           nem um nem outro ........ só 18.4.3 (p. 153): menor entre 200 mm, a menor
+                                     dimensão da seção e 12·φ (CA-50) ou 24·φ (CA-25), mais
+                                     o limite do estribo fino, se for o caso. Não há d.
+                                     A comparação com 18.3 é só "quando houver necessidade"
+                                     por cortante e torção (p. 154). É o que já se faz na
+                                     FAIXA B. Memorial: "Sem cortante e sem torção, o
+                                     espaçamento máximo é o de 18.4.3."
+         O mínimo do item 10 não muda.
       Memorial, sempre: he e o ramo que o deu, Ae, ue, c1, T_Rd2, V_Rd2, a soma, A90/s,
       (A_sw/s)_V, A_sl calculada e mínima, exigência por ramo e área do ramo.
 
@@ -9964,6 +10050,9 @@ requisitos_para_a5:
       4. SEM_EMENDA: informa ell_b,nec na sapata; quem confere se cabe é o módulo da sapata.
       5. Grampos de 18.2.4, por face, em toda a altura. É verificação NOVA: pilarete que
          passa hoje com barra intermediária longe do canto passa a pedir grampo.
+         v27.2: o canto do estribo interno também protege, para dentro. COM_EMENDA, a
+         distância a partir dele leva mais um φ, porque ele abre na emenda e os grampos
+         são os mesmos em toda a altura.
 
   - id: REQ-PILARETE-26-escolha-das-barras-e-dos-estribos
     criado_na_v27: true
@@ -10059,7 +10148,7 @@ requisitos_para_a5:
 
   - id: REQ-PILARETE-29-casos-de-aceite-da-v27
     criado_na_v27: true
-    versao_do_texto: 27.1
+    versao_do_texto: 27.3
     texto: |
       Calculados pelo a2 com programa próprio; flexocompressão com M_Rd do módulo. C25,
       γc 1,4, CA-50, γs 1,15, cobrimento 45 mm, brita 19 mm, boa aderência, modelo I,
@@ -10115,6 +10204,26 @@ requisitos_para_a5:
         (2 e 3), 10 c/17,5; 10 φ 12,5 (2 e 5), 8 c/12,5; 4 φ 20, 10 c/20.
         Com o estribo duplo o caso 2 tem opções; em ensaio do a2, a primeira foi
         14 φ 10 (2 e 7), 6,3 c/10. É indicação, não valor de aceite.
+      Caso 11, estribo duplo e grampos (v27.2). 40x40, cobrimento 45, barras com o recuo.
+        a) Caso 1 com 4 ramos, c/7,5: ramos a 115,0 mm; na emenda, 140,0. Folga até a
+           espera vizinha: 49,6 mm.
+        b) Sem emenda, H 40, T 5, 8 φ 16 (2 na direção de h, 4 na de b), φt 6,3, 4 ramos.
+           Mínimo 4,104 cm²/m. c/17,5: 3,563, NÃO ATENDE (contando 4 ramos seriam 7,125).
+           c/15: 4,156, atende.
+        c) Caso 2 com 14 φ 10 (2 e 7), φt 6,3, 4 ramos: a barra do meio fica a 65,1 mm do
+           canto do interno, contra 126: nenhum grampo. Com 2 ramos: 160,0 mm, 1 grampo.
+        d) 10 φ 12,5 (2 e 5), φt 8, 2 ramos: a barra do meio fica a 161,2 mm do canto,
+           contra 160: 1 grampo. Sem δ daria 159,6 e nenhum. É a 3ª opção do caso 2-A.
+        e) Sem cortante e sem torção, altura 1,21 m, φt 5 c/12,5: 30x40 e 40x30 dão o
+           mesmo mínimo, 3,078 cm²/m, contra 3,142: atende.
+        f) 40x40 com altura 1,20 m: FAIXA A. Com 1,19 m: FAIXA B.
+      Caso 12, espaçamento máximo do estribo (v27.3). φ 16, CA-50, φt 6,3, cobrimento 45,
+        barras com o recuo.
+        a) Sem cortante e sem torção: 35x55 e 55x35, altura 1,70 m, e 30x30, alturas 1,00
+           e 0,80 m, dão 192,0 mm, por 18.4.3. O d não entra.
+        b) T 5 sem cortante, altura 1,70 m: 35x55 e 55x35 dão 174,2 mm, por 18.3.3.2.
+        c) H 1 kN sem torção, altura 1,70 m: no lado de 35, 174,2 mm; no de 55, 192,0.
+           O mesmo com a seção girada junto com a força.
 
       PROPRIEDADES: T = 0 devolve exatamente os números de hoje; girar a seção 90° com os
       esforços não muda nada; trocar o sinal de T não muda nada; nenhuma proposta com área

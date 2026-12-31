@@ -65,7 +65,7 @@ Em 2026-12-29:
   projeto. O que sai do padrão vai para os alertas, o memorial, o PDF e o Excel,
   e é salvo no `.s7proj`. γ_f fica só à vista: o núcleo escreve "1.4G" no nome
   das combinações, e editar o valor sem mudar isso faria o memorial mentir.
-  A janela do pilarete tem a própria aba Critérios, com γ_c e γ_s.
+  O módulo Pilarete tem a própria trava para γ_c e γ_s.
 - **Índices de verdade** (`ui/completo/simbolos.py`): o texto continua escrito
   `γ_c`, `A_s,mín` ou `x^{1/3}`, e é desenhado com subscrito e sobrescrito em
   rótulos, desenhos, memorial, PDF e Excel. Também converte os nomes por extenso
@@ -130,8 +130,8 @@ que os itens acima dizem sobre abas e faixa:
   "desatualizado" não empurram o conteúdo (`test_nada_muda_de_lugar...`).
   Recalcular mantém o giro e o zoom do 3D e a página do memorial.
 - A faixa do alto tem só o que vale para o programa todo. O aviso de escopo
-  amplo ficou no rodapé, sempre à vista. SPT e pilarete estão na etapa deles e
-  no menu Ferramentas.
+  amplo ficou no rodapé, sempre à vista. SPT está na etapa Solo e
+  no menu Ferramentas; o pilarete é um módulo (abaixo).
 - **Barras em tubo** (`barras3d.py`, 2026-12-30): o Marcos achou que as barras
   pareciam imagens girando. Agora a luz é fixa na peça, a ordem de pintura sai da
   posição na obra (e não da distância média), há pontas cortadas, nervuras ao
@@ -166,7 +166,7 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
   entram no repositório.
 - Mudou um desenho ou um texto em `ui/completo`? A web acompanha ao remontar.
   Campo novo precisa entrar também em `pagina/app.js`.
-- Ainda não tem: calculadora de σ_adm por SPT, janela do pilarete, planilhas do
+- Ainda não tem: calculadora de σ_adm por SPT, planilhas do
   Excel. O projeto salvo sai como `.s7proj.json`, que a versão de mesa também
   abre.
 - Está publicada como artefato privado do Claude, na conta do Marcos.
@@ -233,6 +233,24 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
 - Sapata excêntrica (divisa e canto): levantamento em `kb/pendencias.md`, V43 a
   V54. Falta o Marcos decidir quem resiste ao momento N·e.
 
+### Módulo Pilarete (2026-12-31)
+
+Pedido pelo Marcos: barras, estribos, cortante com torção e estribos concentrados no
+topo e na base. Regras: REQ-UI-PILARETE-13 e 14 e REQ-PILARETE-29, ruleset v27.3.
+
+- `pilarete.py` tem campos, textos, estado, quadro e o bloco do projeto, sem `tkinter`;
+  a mesa (`painel_pilarete.py`) e a web (`ponte.pilarete` e `app.js`) só mostram.
+  `desenho_pilarete.py` desenha para as duas. A janela antiga foi apagada.
+- O módulo é separado da sapata: nenhum dado, resultado, botão ou recado passa de um para
+  o outro. Processar (F5) vira "Verificar pilarete" dentro dele.
+- "Escolher armaduras" mostra até quatro opções que atendem, da menor área de aço em
+  diante. As posições vêm do núcleo; a tela não calcula nenhuma.
+- Campo que não se aplica fica apagado no lugar dele. Todo texto longo está no "?".
+- Fendilhamento: o programa usa a força que o engenheiro informar, com a fonte.
+- Aberto com o Marcos: V57, V62, V66 e V68 de `kb/pendencias.md`.
+- `ui/` e `calc_core/` só podem usar a biblioteca padrão
+  (`tests/test_so_biblioteca_padrao.py`), senão a web não abre.
+
 ## O que falta
 
 1. **VeigaStruct e LigVeiga: ainda não vistos.** Rodam só no computador do
@@ -242,9 +260,7 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
    código; não inventar.
 2. Testar no Windows. Até aqui só rodou em Linux, com Xvfb.
 3. Feito para a sapata: a v26.1 passou por A6 (GATE 2) e A7 (GATE 3) em 2026-12-30.
-   Ficou aberto: a tabela-resumo do memorial não traz a linha de rigidez nem a da
-   ancoragem dos arranques, então uma sapata reprovada só por isso sai com a tabela
-   toda "ATENDE" (a tela e o veredito mostram a reprovação).
+   A tabela-resumo do memorial ganhou as linhas de rigidez e dos arranques.
 4. **Defeitos do núcleo achados em 2026-12-29** lendo a NBR 6118:2023. Não
    foram corrigidos (esta tarefa não altera `calc_core/`); a tela avisa nos
    casos em que pesam (`ui/completo/conferencia.py`):

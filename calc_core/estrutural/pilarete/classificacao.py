@@ -176,7 +176,8 @@ def classificar_faixa(*, ell: float, h_secao: float,
     maior = max(h_secao, b_secao)
     return ResultadoClassificacao(
         razao_14_4_1=razao,
-        faixa=(FAIXA_A_ELEMENTO_LINEAR if razao >= LIMITE_14_4_1
+        # Folga de 1e-9: 1,20/0,40 dá 2,9999999999999996 no computador.
+        faixa=(FAIXA_A_ELEMENTO_LINEAR if razao >= LIMITE_14_4_1 * (1.0 - 1.0e-9)
                else FAIXA_B_FORA_DE_14_4_1),
         ell=ell,
         maior_dimensao_da_secao=maior,

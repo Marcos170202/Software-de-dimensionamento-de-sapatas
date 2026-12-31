@@ -1,1163 +1,641 @@
-"""
-Testes de `ui/completo/janela_pilarete.py` e da ligação em
-`ui/completo/formulario.py::PainelEntrada._abrir_janela_pilarete` /
-`ui/completo/app.py::AppSapataCompleto._abrir_janela_pilarete`.
-
-Cobre REQ-UI-PILARETE-01 a -12 (`ruleset.yaml`, bloco `requisitos_para_a3`,
-versão 14) — pelo menos um caso de cada um. Segue o padrão Tk headless já
-usado em `tests/test_ui_sigma_adm.py`/`tests/test_ui_camada_derivada.py`:
-`pytest.importorskip("tkinter")`, `tk.Tk()` dentro de um `try/except
-TclError` (skip sem display), `root.withdraw()`.
-
-GEOMETRIA DE REFERÊNCIA ("Geometria A"): 30×30 cm, ell = 1,00 m
-(ENGASTADO_BASE_LIVRE_TOPO), C25, CA-50, phi 16 mm, 4 barras nos vértices a
-d' = 58 mm, N_d = 1000 kN, M_Sd,x = M_Sd,y = 24 kN·m, H_x = 40 kN, junta
-MONOLÍTICA, Modelo I, A_sw/s = 3,1416e-4 m²/m, N_(gamma_f=1,0) = 714 kN —
-EXATAMENTE a fixture `dados()` de `tests/test_pilarete_elemento_memorial.py`,
-para que os números desta suíte de UI sejam os mesmos já travados contra o
-núcleo (nunca um número novo calculado por este arquivo de teste).
-
-NOTA — REQ-PILARETE-20 (backlog #13, V25, commit 1861586): em paralelo a
-este trabalho de UI, `calc_core/estrutural/pilarete/` ganhou um cruzamento
-NOVO (bitola×área / contagem×tupla / espaçamento×posições), com uma guarda
-adicional em `DadosDoPilarete`. `numero_de_barras` é sempre `len(barras)`
-por construção desta janela (REQ-UI-PILARETE-06-3), então essa parte do
-cruzamento nunca dispara por aqui; o de espaçamento é evitado nos testes
-que não precisam dele declarando um valor conservadoramente pequeno.
-"""
+"""O módulo Pilarete (REQ-UI-PILARETE-01 a 14): textos, campos e regras em
+`ui/completo/pilarete.py`, a janela de mesa e a ponte da web. As contas são do núcleo
+e têm os testes delas."""
 from __future__ import annotations
+
+import ast
+import json
+import pathlib
+import subprocess
+import sys
+import tkinter as tk
+from dataclasses import fields, replace
+from unittest import mock
 
 import pytest
 
-from calc_core.estrutural.dominio import (
-    DECLARADO_EM_TEXTO,
-    DECLARADO_PELO_USUARIO,
-    ESCOPO_DESTA_VERSAO,
-    NAO_DECLARADO_NA_FONTE,
-    RecusaForaDeDominio,
+from calc_core.estrutural.pilarete import (
+    cortante,
+    esbeltez,
+    fendilhamento,
+    geometria,
+    ligacao,
 )
+from calc_core.estrutural.pilarete.elemento import DIGITADAS, DO_PROGRAMA
+from ui.completo import pilarete as p
+from ui.completo.desenho_pilarete import desenhar, legenda
+from ui.completo.moldura import ETAPAS, PILARETE, SEPARADA
 
-D_LINHA = 0.058
-"""d' = cobrimento 45 mm (nota d da Tabela 7.2) + estribo 5 mm + phi/2."""
-
-
-def _tk_root():
-    tk = pytest.importorskip("tkinter")
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("sem display Tk disponível neste ambiente (Xvfb)")
-    root.withdraw()
-    return root
-
-
-def _textos_da_janela(widget) -> list[str]:
-    """Recolhe recursivamente o `text` de todo widget com essa opção —
-    usado para varrer o que a janela efetivamente RENDERIZA, sem depender
-    de conhecer a árvore exata de frames."""
-    from tkinter import ttk
-
-    textos: list[str] = []
-    try:
-        textos.append(str(widget.cget("text")))
-    except Exception:  # noqa: BLE001 - nem todo widget tem "text"
-        pass
-    for filho in widget.winfo_children():
-        textos.extend(_textos_da_janela(filho))
-    return textos
+RAIZ = pathlib.Path(__file__).resolve().parents[1]
+FONTES = [RAIZ / "ui" / "completo" / n for n in (
+    "pilarete.py", "painel_pilarete.py", "desenho_pilarete.py")]
+DADOS = {
+    "h_secao": "0,30", "b_secao": "0,30", "ell": "1,20",
+    "vinculacao": esbeltez.ENGASTADO_BASE_LIVRE_TOPO, "secao_constante": p.SIM,
+    "armadura_constante": p.SIM, "f_ck_MPa": "25", "f_yk_longitudinal_MPa": "500",
+    "f_yk_estribo_MPa": "500", "condicoes_desfavoraveis_de_execucao": p.NAO,
+    "idade_maior_ou_igual_28_dias": p.SIM, "classe_de_agressividade": "II",
+    "d_agregado_mm": "19", "cobrimento_declarado_mm": "45", "N_d": "400",
+    "M_Sd_x": "20", "M_Sd_y": "0", "H_x": "15", "H_y": "0",
+    "tipo_de_junta": ligacao.MONOLITICO, "boa_aderencia": p.SIM,
+    "armadura_tracionada_em_alguma_combinacao": p.NAO,
+    "modelo_de_calculo": cortante.MODELO_I, "numero_de_ramos": "2",
+}
 
 
-def _achar_texto(widget):
-    """`tk.Text`: devolve o widget de texto (o memorial), se existir."""
-    import tkinter as tk
-
-    if isinstance(widget, tk.Text):
-        return widget
-    for filho in widget.winfo_children():
-        encontrado = _achar_texto(filho)
-        if encontrado is not None:
-            return encontrado
-    return None
+def preenchido(**outros: str) -> p.Pilarete:
+    m = p.Pilarete()
+    for chave, valor in {**DADOS, **outros}.items():
+        m.mudar(chave, valor)
+    return m
 
 
-def _preencher_geometria_A(j) -> None:
-    """Geometria A completa — FAIXA A, veredito ATENDIDO."""
-    j.v_h_secao.set("0.30")
-    j.v_b_secao.set("0.30")
-    j.v_ell.set("1.00")
-    j.v_vinculacao.set("ENGASTADO_BASE_LIVRE_TOPO")
-    j.v_secao_constante.set("Sim")
-    j.v_armadura_constante.set("Sim")
-    j.v_fck.set("25")
-    j.v_gamma_c.set("1,4")
-    j.v_condicoes_desfav.set("Não")
-    j.v_fyk_long.set("500")
-    j.v_fyk_estribo.set("500")
-    j.v_gamma_s.set("1,15")
-    j.v_idade_28.set("Sim")
-    j.v_classe_agressividade.set("II")
-    j.v_d_agregado.set("19")
-    j.v_cobrimento.set("45")
-    j.v_phi_long.set("16")
-    j.v_espacamento_eixos.set("184")
-    j.v_phi_t.set("5")
-    j.v_s_estribo.set("125")
-    for pos_h in (D_LINHA, 0.30 - D_LINHA):
-        for pos_b in (D_LINHA, 0.30 - D_LINHA):
-            j._adicionar_barra()
-            linha = j._linhas_barras[-1]
-            linha["pos_h"].set(str(pos_h))
-            linha["pos_b"].set(str(pos_b))
-    j.v_Nd.set("1000")
-    j.v_MSdx.set("24")
-    j.v_MSdy.set("24")
-    j.v_Hx.set("40")
-    j.v_Hy.set("0")
-    j.v_tipo_junta.set("MONOLITICO")
-    j.v_boa_aderencia.set("Sim")
-    j.v_armadura_tracionada.set("Não")
-    j.v_modelo_calculo.set("MODELO_I")
-    j.v_alpha_estribo.set("90")
-    j.v_Asw_s.set("3.1416e-4")
-    j.v_N_gamma_f_1.set("714")
-    j.v_normal_compressao.set(True)
+def verificado(**outros: str) -> p.Pilarete:
+    m = preenchido(**outros)
+    m.escolher()
+    assert m.escolha is not None and m.escolha.opcoes, (m.falta, m.recusa)
+    m.usar(0)
+    assert m.resultado is not None, (m.falta, m.recusa)
+    return m
 
 
-# ============================================================================
-# REQ-UI-PILARETE-01 — janela própria, standalone, não modal, instância única.
-# ============================================================================
-def test_sem_grab_set_e_nao_referencia_a_sapata():
-    """Busca textual: nada de `grab_set`/`formulario`/`Sapata` no módulo."""
-    import pathlib
-
-    codigo = pathlib.Path("ui/completo/janela_pilarete.py").read_text(
-        encoding="utf-8")
-    assert "grab_set" not in codigo
-    assert "ler_solo" not in codigo
-    assert "ler_pilar" not in codigo
-    assert "ler_casos" not in codigo
-    assert "ResultadoSapata" not in codigo
+def linhas(m: p.Pilarete) -> dict[str, p.LinhaDoResultado]:
+    return {x.nome: x for x in p.quadro(m.entrada, m.resultado).linhas}
 
 
-def test_instancia_unica_reaberta_traz_a_mesma_janela_para_frente():
+# ------------------------------------------------------------------- campos
+def test_modulo_recem_aberto_nao_responde_nada_pelo_engenheiro():
+    estado = p.novo()
+    escritos = {c.chave: estado[c.chave] for c in p.CAMPOS if estado[c.chave]
+                and c.tipo != "lista"}
+    assert escritos == {"gamma_c_base": "1,4", "gamma_s": "1,15"}
+    assert estado["barras"] == [] and estado["origem"] == DIGITADAS
+    # As listas que já vêm escolhidas são as três do ruleset, nenhuma de projeto.
+    assert {c.chave for c in p.CAMPOS if c.tipo == "lista" and estado[c.chave]} == {
+        "emenda_na_base", "tipo_de_topo", "numero_de_ramos"} or not any(
+        estado[c.chave] for c in p.CAMPOS if c.chave in (
+            "vinculacao", "tipo_de_junta", "classe_de_agressividade"))
+
+
+@pytest.mark.parametrize("chave, itens", [
+    ("vinculacao", {esbeltez.ENGASTADO_BASE_LIVRE_TOPO,
+                    esbeltez.VINCULADO_DOIS_EXTREMOS}),
+    ("modelo_de_calculo", {cortante.MODELO_I, cortante.MODELO_II}),
+    ("tipo_de_junta", {ligacao.MONOLITICO, ligacao.JUNTA_COM_ADERENCIA_DECLARADA,
+                       ligacao.JUNTA_SEM_ADERENCIA_ASSEGURADA}),
+    ("emenda_na_base", {ligacao.COM_EMENDA, ligacao.SEM_EMENDA}),
+    ("tipo_de_topo", set(fendilhamento.TIPOS_DE_TOPO)),
+    ("classe_de_agressividade", set(geometria.CLASSES_DE_AGRESSIVIDADE)),
+    ("numero_de_ramos", {"2", "4"}),
+])
+def test_listas_tem_exatamente_os_itens_do_nucleo(chave, itens):
+    assert {str(v) for v, _ in p.POR_CHAVE[chave].opcoes} == {str(i) for i in itens}
+
+
+def test_todo_campo_do_nucleo_tem_lugar_na_tela():
+    """Um dado novo no núcleo não pode entrar calado, com o padrão."""
+    do_nucleo = {f.name for f in fields(p.DadosDoPilarete)}
+    da_tela = {c.chave for c in p.CAMPOS} | {p.ACEITE.chave}
+    assert da_tela <= do_nucleo
+    # Os que a tela envia sem perguntar: as barras têm tabela própria.
+    assert do_nucleo - da_tela == {
+        "barras", "numero_de_barras", "origem_das_posicoes", "alpha_estribo_graus",
+        "A_sw_por_s", "metodo_de_seguranca"}
+
+
+def test_nomes_internos_nao_aparecem():
+    textos = [t for c in p.CAMPOS for t in (c.nome, c.ajuda, c.nota,
+                                            *(nome for _, nome in c.opcoes))]
+    m = preenchido(H_y="10")
+    m.escolher()
+    textos.append(m.recusa)
+    m = p.Pilarete()
+    m.verificar()
+    textos.append(m.falta)
+    m = verificado()
+    q = p.quadro(m.entrada, m.resultado)
+    textos += [t for x in q.linhas for t in (x.nome, x.valor, x.limite, x.texto)]
+    for nome in ("h_secao", "b_secao", "ell", "phi_", "_mm", "_MPa", "FAIXA_"):
+        assert not [t for t in textos if nome in t], nome
+
+
+def test_falta_diz_a_pagina_e_todos_os_campos_de_uma_vez():
+    m = p.Pilarete()
+    m.verificar()
+    dados, armaduras = m.falta.splitlines()
+    assert dados.startswith("Falta em Dados: Lado h, Lado b, ")
+    assert "Força normal N_d" in dados and "Junta com a sapata" in dados
+    assert armaduras.startswith("Falta em Armaduras: ")
+    assert "Posições das barras" in armaduras
+    m = preenchido()
+    m.mudar("N_d", "quatrocentos")
+    m.escolher()
+    assert "Força normal N_d" in m.falta
+
+
+# ------------------------------------------------------------ campos apagados
+def test_trocar_o_vinculo_esvazia_o_que_nao_se_aplica():
+    e = p.mudar(p.novo(), "vinculacao", esbeltez.VINCULADO_DOIS_EXTREMOS)
+    assert not {"ell_e_declarado", "ell_0"} & p.apagados(e)[0]
+    e = p.mudar(e, "ell_0", "2")
+    e = p.mudar(e, "vinculacao", esbeltez.ENGASTADO_BASE_LIVRE_TOPO)
+    assert e["ell_0"] == "" and {"ell_e_declarado", "ell_0"} <= p.apagados(e)[0]
+
+
+def test_theta_so_no_modelo_II():
+    m = preenchido(modelo_de_calculo=cortante.MODELO_II)
+    m.mudar("theta_biela_graus", "35")
+    assert m.estado["theta_biela_graus"] == "35"
+    m.mudar("modelo_de_calculo", cortante.MODELO_I)
+    assert m.estado["theta_biela_graus"] == ""
+
+
+def test_pilarete_baixo_apaga_o_cortante_e_avisa():
+    fora, aviso = p.apagados(preenchido(ell="0,80").estado)
+    assert aviso == ("A altura é menor que 3 vezes o maior lado: cortante e torção não "
+                     "são verificados.")
+    assert {"modelo_de_calculo", "numero_de_ramos"} <= fora
+    assert p.apagados(p.novo())[1] == ("Informe os lados e a altura para liberar o "
+                                       "cortante.")
+    assert p.apagados(preenchido().estado)[1] == ""
+
+
+# -------------------------------------------------------- escolha e resultado
+def test_usar_uma_opcao_da_os_numeros_da_tabela():
+    m = preenchido()
+    m.escolher()
+    opcoes = m.escolha.opcoes
+    assert 1 < len(opcoes) <= 4
+    assert opcoes[0].A_s == min(o.A_s for o in opcoes)
+    for i, linha in enumerate(p.linhas_das_opcoes(m.escolha)):
+        m.usar(i)
+        assert not m.recusa and m.resultado.atendido, m.recusa
+        assert m.resultado.origem_das_posicoes == DO_PROGRAMA
+        assert linhas(m)["Armadura longitudinal mínima"].valor == f"{linha[5]}\u00a0cm²"
+        assert m.escolha.opcoes is opcoes           # a tabela continua na tela
+
+
+def test_mexer_num_dado_apaga_as_respostas_e_avisa_das_posicoes():
+    m = verificado()
+    assert m.nota_das_posicoes == ("Posições escolhidas pelo programa a partir do "
+                                   "cobrimento.")
+    m.mudar("cobrimento_declarado_mm", "50")
+    assert (m.resultado, m.escolha, m.entrada) == (None, None, None)
+    assert m.nota_das_posicoes == (
+        "Os dados mudaram depois da escolha. Escolha de novo ou confira as posições.")
+    m.mudar("barras", [["0,06", "0,06"], *m.estado["barras"][1:]])
+    assert m.estado["origem"] == DIGITADAS and m.nota_das_posicoes == ""
+
+
+def test_barras_fora_do_cobrimento_declarado_recusam():
+    m = verificado()
+    m.mudar("barras", [[str(0.043 if h == min(q[0] for q in m.estado["barras"])
+                            else h).replace(".", ","), b]
+                       for h, b in m.estado["barras"]])
+    m.verificar()
+    assert m.resultado is None and "Fonte do limite:" in m.recusa
+
+
+def test_linhas_que_nao_atendem_vem_primeiro():
+    m = verificado()
+    m.mudar("M_Sd_x", "60")
+    m.verificar()
+    q = p.quadro(m.entrada, m.resultado)
+    assert not q.atendido and q.linhas[0].situacao == p.NAO_ATENDE
+    situacoes = [x.situacao for x in q.linhas]
+    corte = situacoes.index(p.ATENDE)
+    assert not {p.NAO_ATENDE, p.NAO_VERIFICADO} & set(situacoes[corte:])
+    assert m.situacao[0] == "erro"
+
+
+def test_veredito_e_literal_e_nada_vira_aprovado():
+    m = verificado()
+    q = p.quadro(m.entrada, m.resultado)
+    assert q.veredito == m.resultado.nome_do_veredito
+    assert "NBR 6118:2023, 17.2.1" in q.veredito
+    tudo = json.dumps([q.veredito, q.notas, q.destaques, m.situacao],
+                      ensure_ascii=False).lower()
+    assert "aprovad" not in tudo and "liberad" not in tudo
+    assert m.situacao == ("neutro", "Verificado", "Veja o Resultado")
+
+
+def test_o_que_nao_foi_verificado_tem_linha():
+    r = linhas(verificado())
+    assert r["Torção"].situacao == p.NAO_VERIFICADO
+    assert r["Torção"].texto == "Não informada: não verificada."
+    assert r["Fendilhamento no topo"].situacao == p.NAO_VERIFICADO
+    r = linhas(verificado(T_d="0",
+                          tipo_de_topo=fendilhamento.TOPO_PILAR_MESMA_SECAO))
+    assert r["Torção"].situacao == p.NAO_SE_APLICA
+    assert r["Fendilhamento no topo"].texto == (
+        "Não se aplica: a carga entra pela seção inteira, conforme informado.")
+
+
+def test_placa_sem_forca_nao_mostra_numero():
+    r = linhas(verificado(tipo_de_topo=fendilhamento.TOPO_PLACA_METALICA))
+    x = r["Fendilhamento no topo"]
+    assert x.situacao == p.NAO_VERIFICADO and not x.valor and not x.limite
+    assert x.texto.startswith("Não verificado: falta informar a força, a altura ou a "
+                              "fonte.")
+    assert "Os chumbadores, a borda e a pressão sob a placa não são verificados" in (
+        x.texto)
+
+
+def test_torcao_mostra_a_soma():
+    x = linhas(verificado(T_d="3"))["Cortante com torção"]
+    assert x.texto.endswith("(limite 1,00)") and " + " in x.texto
+    assert x.situacao == p.ATENDE
+
+
+def test_pilarete_baixo_mostra_as_duas_frases_e_nao_o_cortante():
+    m = verificado(ell="0,80", H_x="0")
+    q = p.quadro(m.entrada, m.resultado)
+    r = linhas(m)
+    assert r["Cortante"].situacao == p.NAO_VERIFICADO
+    assert not [n for n in r if n.startswith("Cortante,")]
+    for frase in p.frases_obrigatorias_da_faixa_B(m.resultado.classificacao):
+        assert frase in q.destaques
+    m = preenchido(ell="0,80")
+    m.escolher()
+    assert "O programa não escolhe armaduras para este pilarete" in m.recusa
+    assert m.pediu_escolha and m.no_lugar_das_opcoes == (m.recusa, True)
+    assert m.no_lugar_do_resultado == ("", p.SEM_RESULTADO)
+
+
+def test_recusa_mostra_tudo_com_o_nome_da_tela():
+    m = preenchido(H_y="10")
+    m.verificar()
+    m = verificado()
+    m.mudar("H_y", "10")
+    m.verificar()
+    assert "(H_x, H_y) = (15; 10)" in m.recusa and "Fonte do limite: " in m.recusa
+    m = verificado()
+    m.mudar("secao_constante", p.NAO)
+    m.verificar()
+    assert "A seção é igual em toda a altura" in m.recusa
+    assert m.no_lugar_do_resultado[0] == "Fora do que o programa verifica"
+
+
+def test_memorial_e_exatamente_o_do_nucleo():
+    m = verificado()
+    assert p.quadro(m.entrada, m.resultado).memorial == "\n".join(m.resultado.memorial())
+
+
+def test_gamma_n_mostra_os_dois_numeros():
+    m = verificado(h_secao="0,25", b_secao="0,18", ell="0,80", N_d="200", M_Sd_x="5",
+                   H_x="5")
+    assert m.resultado.gamma_n_aplicado
+    textos = " ".join(p.quadro(m.entrada, m.resultado).notas)
+    assert "γ_n = 1,95 − 0,05·b = 1,05" in textos and "N_d 200,0 → 210,0 kN" in textos
+
+
+# ----------------------------------------------------------------- gravação
+def test_bloco_do_projeto_vai_e_volta():
+    assert p.para_projeto(p.novo()) is None
+    m = verificado(T_d="3")
+    bloco = json.loads(json.dumps(p.para_projeto(m.estado)))
+    estado, aviso = p.do_projeto(bloco)
+    assert aviso == "" and estado == {**m.estado, p.ACEITE.chave: ""}
+    assert "atendido" not in json.dumps(bloco)
+    outro = p.Pilarete()
+    assert outro.abrir(bloco) == "" and outro.resultado is None
+    outro.verificar()
+    assert outro.resultado.memorial() == m.resultado.memorial()
+
+
+@pytest.mark.parametrize("bloco", [3, [], {"versao": 1}, {"campos": 5}, "x"])
+def test_bloco_ilegivel_abre_vazio(bloco):
+    estado, aviso = p.do_projeto(bloco)
+    assert estado == p.novo()
+    assert aviso == ("Os dados do pilarete deste arquivo não puderam ser lidos. O módulo "
+                     "abriu vazio.")
+
+
+def test_item_de_lista_desconhecido_volta_vazio_com_aviso():
+    bloco = p.para_projeto(preenchido().estado)
+    bloco["campos"]["vinculacao"] = "SOLTO"
+    estado, aviso = p.do_projeto(bloco)
+    assert estado["vinculacao"] == "" and "Vínculo" in aviso
+    assert estado["N_d"] == "400"
+
+
+# ------------------------------------------------------------------- regras
+def test_a_tela_nao_calcula():
+    """As únicas idas ao núcleo são as cinco da lista do ruleset, e nenhum arquivo do
+    módulo fala com a sapata."""
+    for fonte in FONTES:
+        texto = fonte.read_text(encoding="utf-8")
+        nomes = {n for no in ast.walk(ast.parse(texto)) if isinstance(no, ast.Import)
+                 for n in (a.name for a in no.names)}
+        modulos = {no.module or "" for no in ast.walk(ast.parse(texto))
+                   if isinstance(no, ast.ImportFrom)}
+        assert "math.pi" not in texto, fonte.name
+        assert not [x for x in modulos if "geotecni" in x or x.endswith(".sapata")
+                    or x in ("formulario", "conferencia")], fonte.name
+        assert "numpy" not in nomes
+    codigo = FONTES[0].read_text(encoding="utf-8")
+    chamadas = {no.func.id for no in ast.walk(ast.parse(codigo))
+                if isinstance(no, ast.Call) and isinstance(no.func, ast.Name)}
+    importadas = {a.asname or a.name for no in ast.walk(ast.parse(codigo))
+                  if isinstance(no, ast.ImportFrom)
+                  and (no.module or "").startswith("calc_core") for a in no.names}
+    assert {c for c in chamadas & importadas if c[0].islower()} == {
+        "verificar_pilarete", "escolher_armaduras", "classificar_faixa", "area_barra",
+        "frases_obrigatorias_da_faixa_B"}
+
+
+# --------------------------------------------------------------------- mesa
+@pytest.fixture
+def app():
     from ui.completo.app import AppSapataCompleto
-
-    tk = pytest.importorskip("tkinter")
     try:
-        app = AppSapataCompleto()
+        janela = AppSapataCompleto()
     except tk.TclError:
-        pytest.skip("sem display Tk disponível neste ambiente (Xvfb)")
-    try:
-        app.withdraw()
-        assert app.janela_pilarete is None
-        app._abrir_janela_pilarete()
-        primeira = app.janela_pilarete
-        assert primeira is not None
-        app._abrir_janela_pilarete()
-        assert app.janela_pilarete is primeira
-    finally:
-        app.destroy()
-
-
-def test_botao_do_formulario_delega_para_a_janela_principal():
-    from unittest import mock
-
-    from ui.completo.formulario import PainelEntrada
-
-    root = _tk_root()
-    try:
-        painel = PainelEntrada(root)
-        chamado = []
-        root._abrir_janela_pilarete = lambda: chamado.append(True)
-        painel._abrir_janela_pilarete()
-        assert chamado == [True]
-    finally:
-        root.destroy()
-
-
-# ============================================================================
-# REQ-UI-PILARETE-02 — método de segurança e rotulagem dos esforços.
-# ============================================================================
-def test_aviso_de_valores_de_calculo_visivel_e_rotulos_marcados():
-    from ui.completo.janela_pilarete import AVISO_METODO_DE_CALCULO, JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        textos = _textos_da_janela(j)
-        assert AVISO_METODO_DE_CALCULO in textos
-        for rotulo in ("N_d [kN] (de cálculo)", "M_Sd,x [kN·m] (de cálculo)",
-                       "M_Sd,y [kN·m] (de cálculo)", "H_x [kN] (de cálculo)",
-                       "H_y [kN] (de cálculo)"):
-            assert rotulo in textos
-    finally:
-        root.destroy()
-
-
-def test_janela_pilarete_nao_menciona_o_motor_geotecnico():
-    import pathlib
-
-    codigo = pathlib.Path("ui/completo/janela_pilarete.py").read_text(
-        encoding="utf-8")
-    for proibido in ("admissiv", "sigma_adm", "6.3.2", "6.3.3", "vento", "FS"):
-        assert proibido not in codigo, proibido
-
-
-# ============================================================================
-# REQ-UI-PILARETE-03 — nenhum default silencioso e o tri-estado.
-# ============================================================================
-def test_campos_comecam_vazios_gamma_prefill_e_tri_estado():
-    import tkinter as tk
-    from tkinter import ttk
-
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        for enumeracao in (j.v_vinculacao, j.v_classe_agressividade,
-                           j.v_tipo_junta, j.v_modelo_calculo):
-            assert enumeracao.get() == ""
-        for tri in (j.v_secao_constante, j.v_armadura_constante,
-                   j.v_condicoes_desfav, j.v_idade_28, j.v_boa_aderencia,
-                   j.v_armadura_tracionada):
-            assert tri.get() == ""
-        # os dois únicos campos pré-preenchidos.
-        assert j.v_gamma_c.get() == "1,4"
-        assert j.v_gamma_s.get() == "1,15"
-
-        # exatamente UM Checkbutton na janela inteira, e nasce desmarcado.
-        checkbuttons = [w for w in _todos_os_widgets(j)
-                        if isinstance(w, ttk.Checkbutton)]
-        assert len(checkbuttons) == 1
-        assert j.v_normal_compressao.get() is False
-    finally:
-        root.destroy()
-
-
-def _todos_os_widgets(widget):
-    achados = [widget]
-    for filho in widget.winfo_children():
-        achados.extend(_todos_os_widgets(filho))
-    return achados
-
-
-def test_campo_numerico_vazio_produz_mensagem_nomeando_o_campo():
-    """ValueError de campo obrigatório em branco vira CARD inline em
-    `frame_resultado` — nunca `messagebox.showerror` (REQ-UI-PILARETE-03/11,
-    mesma doutrina de RECUSA aplicada a ENTRADA MALFORMADA/INCOMPLETA: um
-    `messagebox` é modal de verdade e trava a interface)."""
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_Nd.set("")   # campo obrigatório em branco
-
-        j._verificar()
-
-        assert j.ultimo_resultado is None
-        filhos = j.frame_resultado.winfo_children()
-        assert len(filhos) == 1
-        texto = " ".join(_textos_da_janela(filhos[0]))
-        assert "N_d" in texto
-        assert "vazio" in texto.lower()
-    finally:
-        root.destroy()
-
-
-def test_secao_constante_vazio_recusa_do_nucleo_citando_15_8_1():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_secao_constante.set("")   # tri-estado deixado vazio -> None
-
-        j._verificar()   # não é ValueError da tela: é RecusaForaDeDominio
-
-        filhos = j.frame_resultado.winfo_children()
-        assert len(filhos) == 1
-        texto = _textos_da_janela(filhos[0])
-        conjunto = " ".join(texto)
-        assert "secao_constante" in conjunto
-        assert "15.8.1" in conjunto
-    finally:
-        root.destroy()
-
-
-def test_gamma_c_apagado_recusa_como_qualquer_outro_campo():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_gamma_c.set("")
-
-        j._verificar()
-
-        assert j.ultimo_resultado is None
-        filhos = j.frame_resultado.winfo_children()
-        assert len(filhos) == 1
-        texto = " ".join(_textos_da_janela(filhos[0]))
-        assert "gamma_c" in texto
-    finally:
-        root.destroy()
-
-
-# ============================================================================
-# REQ-UI-PILARETE-04 — campos condicionais por ramo.
-# ============================================================================
-def test_trocar_vinculacao_esvazia_ell_e_e_ell_0():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        j.v_vinculacao.set("VINCULADO_DOIS_EXTREMOS")
-        j.v_ell_e.set("1.5")
-        j.v_ell_0.set("1.0")
-        j.v_vinculacao.set("ENGASTADO_BASE_LIVRE_TOPO")
-
-        assert j.v_ell_e.get() == ""
-        assert j.v_ell_0.get() == ""
-        assert not j._frame_vinculado.winfo_ismapped()
-    finally:
-        root.destroy()
-
-
-def test_grupo1_vinculado_dois_extremos_aparece_e_verifica_com_sucesso():
-    """REQ-UI-PILARETE-04, GRUPO 1 — metade nunca exercitada no GATE 2,
-    rodada 1: `ell_e_declarado`/`ell_0` (`janela_pilarete.py:760-762`) só
-    existem sob `vinculacao=VINCULADO_DOIS_EXTREMOS`. Cobre as duas metades
-    do campo condicional (o frame aparece com essa vinculação, some com
-    qualquer outra — a metade "some" já era coberta por
-    `test_trocar_vinculacao_esvazia_ell_e_e_ell_0`) e confirma que
-    `_verificar()` roda com sucesso sob esse ramo, com os valores
-    declarados chegando ao núcleo tal como digitados (não o `ell_e = 2·ell`
-    do ramo em balanço)."""
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-
-        # Vazio -> GRUPO 1 escondido (estado inicial, REQ-UI-PILARETE-04).
-        j.update_idletasks()
-        assert not j._frame_vinculado.winfo_ismapped()
-
-        _preencher_geometria_A(j)   # ainda com ENGASTADO_BASE_LIVRE_TOPO
-        j.v_vinculacao.set("VINCULADO_DOIS_EXTREMOS")
-        j.update_idletasks()
-        # GRUPO 1 aparece com essa vinculação — metade "aparece".
-        assert j._frame_vinculado.winfo_ismapped()
-
-        # ell_e = min(ell_0 + h_secao, ell) = min(0,90 + 0,30 ; 1,00) = 1,00
-        j.v_ell_0.set("0.90")
-        j.v_ell_e.set("1.00")
-
-        dados = j._construir_dados()
-        assert dados.vinculacao == "VINCULADO_DOIS_EXTREMOS"
-        assert dados.ell_e_declarado == 1.00
-        assert dados.ell_0 == 0.90
-
-        j._verificar()
-        assert j.ultimo_resultado is not None, [
-            w.cget("text") for w in _todos_os_widgets(j.frame_resultado)
-            if hasattr(w, "cget") and "text" in w.keys()]
-    finally:
-        root.destroy()
-
-
-def test_grupo1_vinculado_dois_extremos_divergencia_recusa_com_numeros():
-    """`ell_e_declarado` que não bate com `min(ell_0 + h, ell)` é RECUSA do
-    núcleo (15.6), não uma conta que a janela silenciosamente corrige —
-    completa a cobertura do ramo com um caso de recusa, não só de sucesso."""
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_vinculacao.set("VINCULADO_DOIS_EXTREMOS")
-        j.v_ell_0.set("0.90")
-        j.v_ell_e.set("1.50")   # esperado seria 1,00 — declaração divergente
-
-        j._verificar()
-        assert j.ultimo_resultado is None
-        textos = _textos_da_janela(j.frame_resultado)
-        assert any("RECUSADO" in t for t in textos)
-        assert any("ell_e_declarado" in t for t in textos)
-    finally:
-        root.destroy()
-
-
-def test_trocar_modelo_de_ii_para_i_esvazia_theta():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_modelo_calculo.set("MODELO_II")
-        j.v_theta_biela.set("40")
-        j.v_modelo_calculo.set("MODELO_I")
-
-        dados = j._construir_dados()
-        assert dados.theta_biela_graus is None
-        assert j.v_theta_biela.get() == ""
-    finally:
-        root.destroy()
-
-
-def test_faixa_b_esconde_grupo4_e_campos_chegam_none_ou_false():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_ell.set("0.80")   # 30x30, ell=0.80 -> razão 2,667 -> FAIXA B
-
-        assert not j._frame_grupo4_cortante.winfo_ismapped()
-        dados = j._construir_dados()
-        assert dados.modelo_de_calculo is None
-        assert dados.theta_biela_graus is None
-        assert dados.alpha_estribo_graus is None
-        assert dados.A_sw_por_s is None
-        assert dados.N_gamma_f_1 is None
-        assert dados.normal_de_compressao_em_todas_as_combinacoes is False
-
-        j.v_ell.set("1.00")
-        # `winfo_ismapped` só reflete a realidade depois de o gerenciador de
-        # janelas processar o `.grid()` — sem isto a checagem compara contra
-        # o estado ainda não desenhado (falso negativo do TESTE, não da
-        # tela: a mesma sequência funciona sob uso interativo normal, onde
-        # o laço de eventos do Tk já rodou entre um clique e o outro).
-        j.update_idletasks()
-        assert j._frame_grupo4_cortante.winfo_ismapped()
-    finally:
-        root.destroy()
-
-
-def test_geometria_invalida_fecha_grupo4_sem_excecao():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        j.v_ell.set("")   # nunca deve levantar nada
-        assert j._faixa_previa() is None
-        j.update_idletasks()   # mesma ressalva de `winfo_ismapped` acima
-        assert not j._frame_grupo4_cortante.winfo_ismapped()
-        assert j._label_grupo4_fechado.winfo_ismapped()
-        assert j._label_grupo4_fechado.cget("text") != ""
-    finally:
-        root.destroy()
-
-
-def test_h_biaxial_chega_exato_ao_nucleo_sem_composicao():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_Hx.set("10")
-        j.v_Hy.set("0.001")
-        j._verificar()
-
-        assert j.ultimo_resultado is None
-        filhos = j.frame_resultado.winfo_children()
-        assert len(filhos) == 1
-        texto = " ".join(_textos_da_janela(filhos[0]))
-        assert "(10.0, 0.001)" in texto or "10.0" in texto and "0.001" in texto
-    finally:
-        root.destroy()
-
-
-# ============================================================================
-# REQ-UI-PILARETE-05 — cruzamento cobrimento × barras.
-# ============================================================================
-def test_texto_explicativo_do_cruzamento_visivel_sem_clique():
-    from ui.completo.janela_pilarete import TEXTO_CRUZAMENTO_COBRIMENTO, JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        assert TEXTO_CRUZAMENTO_COBRIMENTO in _textos_da_janela(j)
-    finally:
-        root.destroy()
-
-
-def test_barras_a_43mm_com_cobrimento_45mm_recusa_com_numeros():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        # substitui as posições pelas do cenário exato do defeito histórico
-        # (7.4.7.5): c declarado 45 mm, barras a 43 mm -> c implícito 30 mm.
-        for linha in j._linhas_barras:
-            atual_h = float(linha["pos_h"].get())
-            novo_h = 0.043 if atual_h < 0.15 else 0.30 - 0.043
-            linha["pos_h"].set(str(novo_h))
-            atual_b = float(linha["pos_b"].get())
-            novo_b = 0.043 if atual_b < 0.15 else 0.30 - 0.043
-            linha["pos_b"].set(str(novo_b))
-        j.v_espacamento_eixos.set("1")   # evita a guarda de espaçamento nova
-
-        j._verificar()
-
-        assert j.ultimo_resultado is None
-        filhos = j.frame_resultado.winfo_children()
-        assert len(filhos) == 1
-        texto = " ".join(_textos_da_janela(filhos[0]))
-        assert "7.4.7.5" in texto
-        assert "45" in texto and "43" in texto
-        # as posições digitadas continuam intactas — a tela não reposiciona.
-        assert j._linhas_barras[0]["pos_h"].get() == "0.043"
-    finally:
-        root.destroy()
-
-
-def test_verificacao_bem_sucedida_mostra_a_linha_exata_do_cruzamento():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        linha_esperada = (
-            j.ultimo_resultado.consistencia_de_cobrimento.linha_de_memorial)
-        texto = " ".join(_textos_da_janela(j.frame_resultado))
-        assert linha_esperada in texto
-    finally:
-        root.destroy()
-
-
-# ============================================================================
-# REQ-UI-PILARETE-06 — bitola única, área do núcleo, contagem por len(barras).
-# ============================================================================
-def test_bitola_unica_area_de_todas_as_barras_vem_do_nucleo():
-    from calc_core.sapata_isolada.materiais import area_barra
-
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-
-        dados16 = j._construir_dados()
-        assert all(b.area == pytest.approx(area_barra(16.0))
-                   for b in dados16.barras)
-
-        j.v_phi_long.set("20")
-        dados20 = j._construir_dados()
-        assert all(b.area == pytest.approx(area_barra(20.0))
-                   for b in dados20.barras)
-        assert dados20.barras[0].area != dados16.barras[0].area
-    finally:
-        root.destroy()
-
-
-def test_numero_de_barras_e_len_barras_reprova_sem_recusa_da_tela():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        # remove uma barra -> 3 barras, arranjo ainda simétrico (par
-        # espelhado em h + uma barra exatamente no centroide).
-        for linha in list(j._linhas_barras):
-            j._remover_barra(linha)
-        for pos_h, pos_b in ((0.058, 0.15), (0.242, 0.15), (0.15, 0.15)):
-            j._adicionar_barra()
-            nova = j._linhas_barras[-1]
-            nova["pos_h"].set(str(pos_h))
-            nova["pos_b"].set(str(pos_b))
-        j.v_espacamento_eixos.set("1")   # dodge da guarda nova de espaçamento
-
-        dados = j._construir_dados()
-        assert dados.numero_de_barras == 3
-        assert len(dados.barras) == 3
-
-        j._verificar()
-        assert j.ultimo_resultado is not None   # não recusou
-        assert j.ultimo_resultado.armadura_longitudinal.atende_numero_de_barras is False
-    finally:
-        root.destroy()
-
-
-def test_aviso_de_espacamento_nao_conferido_visivel():
-    from ui.completo.janela_pilarete import (
-        TEXTO_ESPACAMENTO_NAO_CONFERIDO,
-        JanelaPilarete,
-    )
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        assert TEXTO_ESPACAMENTO_NAO_CONFERIDO in _textos_da_janela(j)
-    finally:
-        root.destroy()
-
-
-def test_janela_pilarete_nao_calcula_area_de_barra():
-    import pathlib
-
-    codigo = pathlib.Path("ui/completo/janela_pilarete.py").read_text(
-        encoding="utf-8")
-    assert "math.pi" not in codigo
-    assert "3.1416" not in codigo
-    assert "** 2" not in codigo
-
-
-# ============================================================================
-# REQ-UI-PILARETE-07 — faixa A/B na tela e a proibição do visto verde.
-# ============================================================================
-def test_faixa_b_mostra_as_duas_frases_obrigatorias_sem_visto_verde():
-    from calc_core.estrutural.pilarete.classificacao import (
-        classificar_faixa,
-        frases_obrigatorias_da_faixa_B,
-    )
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_ell.set("0.80")
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        assert j.ultimo_resultado.elu_cortante is None
-        classificacao = classificar_faixa(ell=0.80, h_secao=0.30, b_secao=0.30)
-        primeira, segunda = frases_obrigatorias_da_faixa_B(classificacao)
-        texto = " ".join(_textos_da_janela(j.frame_resultado))
-        assert primeira in texto
-        assert segunda in texto
-        assert "FORÇA CORTANTE: ATENDIDO" not in texto
-        assert j.ultimo_resultado.nome_do_veredito in texto
-    finally:
-        root.destroy()
-
-
-def test_titulo_e_o_nome_do_veredito_e_sem_palavras_proibidas():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        texto = " ".join(_textos_da_janela(j.frame_resultado))
-        assert j.ultimo_resultado.nome_do_veredito in texto
-
-        # A ÚNICA ocorrência autorizada de "APROVADO" é a frase do núcleo
-        # que a NEGA com todas as letras (mesma doutrina de
-        # `test_veredito_nunca_diz_aprovado_nem_ok`,
-        # `tests/test_pilarete_elemento_memorial.py`) — removida antes de
-        # varrer o texto renderizado por qualquer ocorrência afirmativa.
-        negacao = 'NÃO emite "APROVADO" nem "pilarete OK"'
-        assert negacao in texto
-        texto_sem_negacao = texto.replace(negacao, "")
-        for proibido in ("APROVADO", "pilarete verificado", "pilarete OK"):
-            assert proibido not in texto_sem_negacao
-        assert " OK " not in f" {texto_sem_negacao} "
-    finally:
-        root.destroy()
-
-
-def test_razao_14_4_1_aparece_nas_duas_faixas():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        for ell, razao in (("1.00", "3.3333"), ("0.80", "2.6667")):
-            j = JanelaPilarete(root)
-            _preencher_geometria_A(j)
-            j.v_ell.set(ell)
-            j._verificar()
-            texto = " ".join(_textos_da_janela(j.frame_resultado))
-            assert razao in texto
-            assert "14.4.1" in texto
-            j.destroy()
-    finally:
-        root.destroy()
-
-
-def test_parcela_reprovada_aparece_discriminada():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_Hx.set("400")   # reprova o cortante (mesmo caso do núcleo)
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        assert j.ultimo_resultado.elu_cortante.atendido is False
-        texto = " ".join(_textos_da_janela(j.frame_resultado))
-        assert "ELU de FORÇA CORTANTE (17.4.2.1): NÃO ATENDIDO" in texto
-    finally:
-        root.destroy()
-
-
-# ============================================================================
-# REQ-UI-PILARETE-08 — recusa não é reprovação.
-# ============================================================================
-def test_quatro_forcas_produzem_frases_distintas():
-    from ui.completo.janela_pilarete import (
-        _ROTULOS_DE_FORCA_ESTRUTURAL,
-        _texto_recusa_estrutural,
-    )
-
-    textos = set()
-    for forca in (DECLARADO_EM_TEXTO, DECLARADO_PELO_USUARIO,
-                 ESCOPO_DESTA_VERSAO, NAO_DECLARADO_NA_FONTE):
-        erro = RecusaForaDeDominio(
-            parametro="x", valor=1, intervalo=">0", fonte="fonte-teste",
-            forca=forca, apoio_no_ruleset="apoio-teste", sugestao="sugestao")
-        texto = _texto_recusa_estrutural(erro)
-        assert _ROTULOS_DE_FORCA_ESTRUTURAL[forca] in texto
-        textos.add(_ROTULOS_DE_FORCA_ESTRUTURAL[forca])
-    assert len(textos) == 4   # nenhuma força caiu no `.get(forca, forca)`
-
-
-def test_recusa_mostra_todos_os_campos_da_excecao():
-    from ui.completo.janela_pilarete import _texto_recusa_estrutural
-
-    erro = RecusaForaDeDominio(
-        parametro="phi_longitudinal_mm", valor=0.0, intervalo="> 0",
-        fonte="ABNT NBR 6118:2023, 18.4.2.1, p. 153", forca=DECLARADO_EM_TEXTO,
-        apoio_no_ruleset="NBR6118-18.4.2-armaduras-longitudinais-pilarete",
-        sugestao="Declare uma bitola positiva.")
-    texto = _texto_recusa_estrutural(erro)
-    assert "phi_longitudinal_mm" in texto
-    assert "0.0" in texto
-    assert "> 0" in texto
-    assert "18.4.2.1" in texto
-    assert "Declare uma bitola positiva." in texto
-
-
-def test_janela_nunca_oferece_prosseguir_mesmo_assim():
-    import pathlib
-
-    codigo = pathlib.Path("ui/completo/janela_pilarete.py").read_text(
-        encoding="utf-8")
-    for proibido in ("prosseguir", "continuar mesmo", "ignorar", "askyesno"):
-        assert proibido not in codigo
-
-
-def test_junta_sem_aderencia_mostra_nbr9062_ausente_e_alternativa_monolitica():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_tipo_junta.set("JUNTA_SEM_ADERENCIA_ASSEGURADA")
-        j._verificar()
-
-        assert j.ultimo_resultado is None
-        texto = " ".join(_textos_da_janela(j.frame_resultado))
-        assert "NBR 9062" in texto
-        assert "NÃO ESTÁ NO ACERVO" in texto
-        assert "MONOLITICA" in texto
-    finally:
-        root.destroy()
-
-
-def test_modelo_ii_com_v_sd_maior_que_v_rd2_mostra_vc1_nao_definido():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_Hx.set("400")
-        j.v_modelo_calculo.set("MODELO_II")
-        j.v_theta_biela.set("45")
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        assert j.ultimo_resultado.elu_cortante.V_c1_valor is None
-        assert j.ultimo_resultado.atendido is False
-        memorial_texto = " ".join(m.get("1.0", "end-1c")
-                                  for m in _todos_os_widgets(j.frame_resultado)
-                                  if hasattr(m, "get") and
-                                  m.__class__.__name__ == "Text")
-        assert "V_c1 NÃO DEFINIDO" in memorial_texto
-        assert j.ultimo_resultado.nome_do_veredito.endswith("NÃO ATENDIDO")
-    finally:
-        root.destroy()
-
-
-# ============================================================================
-# REQ-UI-PILARETE-09 — memorial literal e integral.
-# ============================================================================
-def test_memorial_widget_e_exatamente_a_sequencia_do_nucleo():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        caixa = _achar_texto(j.frame_resultado)
-        assert caixa is not None
-        linhas_tela = caixa.get("1.0", "end-1c").split("\n")
-        assert linhas_tela == list(j.ultimo_resultado.memorial())
-    finally:
-        root.destroy()
-
-
-def test_hipoteses_e_exigencias_presentes_sem_alteracao():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        caixa = _achar_texto(j.frame_resultado)
-        texto = caixa.get("1.0", "end-1c")
-        for hipotese in j.ultimo_resultado.hipoteses_declaradas:
-            assert hipotese in texto
-        for exigencia in j.ultimo_resultado.exigencias_da_emenda:
-            assert exigencia in texto
-    finally:
-        root.destroy()
-
-
-def test_memorial_na_faixa_b_tem_as_frases_e_nao_tem_linhas_de_vrd2():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_ell.set("0.80")
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        caixa = _achar_texto(j.frame_resultado)
-        texto = caixa.get("1.0", "end-1c")
-        assert "NÃO FOI VERIFICADO" in texto
-        assert "V_Rd2" not in texto
-        assert "V_sw" not in texto
-    finally:
-        root.destroy()
-
-
-# ============================================================================
-# REQ-UI-PILARETE-10 — gamma_n e N a gamma_f = 1,0.
-# ============================================================================
-def test_gamma_n_aplicado_mostra_digitado_e_majorado_lado_a_lado():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        j.v_h_secao.set("0.24")
-        j.v_b_secao.set("0.16")
-        j.v_ell.set("0.75")
-        j.v_vinculacao.set("ENGASTADO_BASE_LIVRE_TOPO")
-        j.v_secao_constante.set("Sim")
-        j.v_armadura_constante.set("Sim")
-        j.v_fck.set("25")
-        j.v_gamma_c.set("1,4")
-        j.v_condicoes_desfav.set("Não")
-        j.v_fyk_long.set("500")
-        j.v_fyk_estribo.set("500")
-        j.v_gamma_s.set("1,15")
-        j.v_idade_28.set("Sim")
-        j.v_classe_agressividade.set("II")
-        j.v_d_agregado.set("9.5")
-        j.v_cobrimento.set("45")
-        j.v_phi_long.set("12.5")
-        j.v_espacamento_eixos.set("47.5")
-        j.v_phi_t.set("5")
-        j.v_s_estribo.set("125")
-        d = 0.05625
-        for pos_h in (d, 0.24 - d):
-            for pos_b in (d, 0.16 - d):
-                j._adicionar_barra()
-                linha = j._linhas_barras[-1]
-                linha["pos_h"].set(str(pos_h))
-                linha["pos_b"].set(str(pos_b))
-        j.v_Nd.set("400")
-        j.v_MSdx.set("10")
-        j.v_MSdy.set("5")
-        j.v_Hx.set("10")
-        j.v_Hy.set("0")
-        j.v_tipo_junta.set("MONOLITICO")
-        j.v_boa_aderencia.set("Sim")
-        j.v_armadura_tracionada.set("Não")
-        j.v_modelo_calculo.set("MODELO_I")
-        j.v_alpha_estribo.set("90")
-        j.v_Asw_s.set("2.0e-4")
-        j.v_N_gamma_f_1.set("286")
-        j.v_normal_compressao.set(True)
-
-        j._verificar()
-        assert j.ultimo_resultado is not None
-        assert j.ultimo_resultado.gamma_n_aplicado is True
-        texto = " ".join(_textos_da_janela(j.frame_resultado))
-        assert "400" in texto   # N_d digitado
-        assert f"{j.ultimo_resultado.N_d_majorado:.4f}" in texto
-        assert f"{j.ultimo_resultado.gamma_n:.4f}" in texto
-    finally:
-        root.destroy()
-
-
-def test_gamma_n_nao_aplicado_mostra_motivo():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        assert j.ultimo_resultado.gamma_n_aplicado is False
-        texto = " ".join(_textos_da_janela(j.frame_resultado))
-        assert "gamma_n = 1,00" in texto
-        assert ">= 19 cm" in texto
-    finally:
-        root.destroy()
-
-
-def test_n_gamma_f_1_em_branco_verifica_e_memorial_diz_nao_aplicada():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j.v_N_gamma_f_1.set("")
-        j._verificar()
-
-        assert j.ultimo_resultado is not None
-        assert j.ultimo_resultado.elu_cortante.N_gamma_f_1 is None
-        caixa = _achar_texto(j.frame_resultado)
-        texto = caixa.get("1.0", "end-1c")
-        assert "NÃO foi declarado" in texto
-        assert "NÃO foi aplicada" in texto
-    finally:
-        root.destroy()
-
-
-def test_janela_pilarete_nao_infere_n_gamma_f_1_de_n_d():
-    import pathlib
-
-    codigo = pathlib.Path("ui/completo/janela_pilarete.py").read_text(
-        encoding="utf-8")
-    assert "/ gamma_f" not in codigo
-    assert "1.4" not in codigo
-
-
-# ============================================================================
-# REQ-UI-PILARETE-11 — o veredito morre a cada tecla.
-# ============================================================================
-def test_verificar_depois_alterar_qualquer_campo_zera_o_resultado():
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-
-        variaveis = j._construir_e_capturar_variaveis(lambda: None)
-        # `_construir_e_capturar_variaveis` acima não constrói nada (a
-        # janela já foi montada no `__init__`); usa-se aqui só para obter,
-        # por diferença de `vars(self)`, as mesmas variáveis vigiadas —
-        # como nada foi criado, refaz-se a leitura direta:
-        variaveis = [v for v in vars(j).values()
-                    if hasattr(v, "trace_add") and hasattr(v, "get")]
-        assert variaveis, "nenhuma tk.Variable encontrada em vars(j)"
-
-        for variavel in variaveis:
-            j._verificar()
-            assert j.ultimo_resultado is not None, "setup falhou"
-            valor_original = variavel.get()
-            if isinstance(valor_original, str):
-                variavel.set(valor_original + " ")
-            else:
-                variavel.set(not valor_original)
-            assert j.ultimo_resultado is None, variavel
-            assert j.frame_resultado.winfo_children() == []
-            # Restaura o valor ANTES de passar para a próxima variável: sem
-            # isto, a mutação de um campo (ex.: espaço acrescentado a
-            # `v_vinculacao`) sobrevive às iterações seguintes e corrompe o
-            # "setup" de um campo totalmente diferente — não é o defeito que
-            # este teste existe para pegar (REQ-UI-PILARETE-11), é um efeito
-            # colateral cumulativo do próprio laço de teste.
-            variavel.set(valor_original)
-    finally:
-        root.destroy()
-
-
-def test_adicionar_remover_editar_barra_invalida_o_resultado():
-    """REQ-UI-PILARETE-11-c: os três pontos de edição da tabela de barras
-    (adicionar, editar, remover) invalidam um resultado DE FATO existente.
-
-    Cada bloco abaixo parte de `_verificar()` bem-sucedido
-    (`ultimo_resultado is not None`) ANTES de editar a tabela — critério
-    real de invalidação. GATE 2, rodada 1: a versão anterior deste teste
-    chamava `_adicionar_barra()` (que nasce com `pos_h`/`pos_b` vazios) e
-    então reverificava ANTES de testar editar/remover; essa reverificação
-    já falhava sozinha em `_ler_barras` por causa da barra vazia, deixando
-    `ultimo_resultado` em `None` por um motivo diferente do que o teste
-    dizia cobrir — as asserções seguintes de `is None` passariam mesmo que
-    a invalidação por edição/remoção não existisse. Cada bloco agora usa
-    uma janela nova para não herdar esse "já None" de um bloco anterior."""
-    from ui.completo.janela_pilarete import JanelaPilarete
-
-    root = _tk_root()
-    try:
-        # ---- EDITAR uma barra existente invalida um resultado válido. ----
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-        assert j.ultimo_resultado is not None, "setup falhou (editar)"
-        registro = j._linhas_barras[0]
-        registro["pos_h"].set("0.06")
-        assert j.ultimo_resultado is None
-        assert j.frame_resultado.winfo_children() == []
-
-        # ---- REMOVER uma barra existente invalida um resultado válido. ----
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-        assert j.ultimo_resultado is not None, "setup falhou (remover)"
-        j._remover_barra(j._linhas_barras[-1])
-        assert j.ultimo_resultado is None
-        assert j.frame_resultado.winfo_children() == []
-
-        # ---- ADICIONAR uma barra invalida um resultado válido, mesmo com
-        # a barra nova ainda vazia — a invalidação é IMEDIATA, no próprio
-        # clique em "+ Adicionar barra" (`_invalidar_resultado` explícito
-        # em `_adicionar_barra`), sem esperar outro "Verificar".
-        j = JanelaPilarete(root)
-        _preencher_geometria_A(j)
-        j._verificar()
-        assert j.ultimo_resultado is not None, "setup falhou (adicionar)"
-        j._adicionar_barra()
-        assert j.ultimo_resultado is None
-        assert j.frame_resultado.winfo_children() == []
-    finally:
-        root.destroy()
-
-
-def test_nao_existe_atributo_de_instancia_guardando_o_resultado_entre_cliques():
-    """Os botões de copiar/salvar memorial fecham sobre o TEXTO já
-    formatado, não sobre um atributo lido depois — verificado por busca
-    textual (nenhum `self._ultimo_texto_memorial` ou equivalente)."""
-    import pathlib
-
-    codigo = pathlib.Path("ui/completo/janela_pilarete.py").read_text(
-        encoding="utf-8")
-    assert "self._texto_memorial" not in codigo
-    assert "self.texto_memorial" not in codigo
-
-
-# ============================================================================
-# REQ-UI-PILARETE-12 — fronteira com o núcleo, persistência e exportação.
-# ============================================================================
-def test_aviso_de_persistencia_visivel_no_widget_sem_depender_de_resultado():
-    """GATE 2, rodada 1 — motivo do ALTA: o aviso de que as entradas do
-    pilarete não são salvas no `.s7proj` existia só no docstring do módulo
-    (linhas 31-35), não em nenhum widget. Varredura recursiva de `text`
-    (mesma técnica do a6) confirmando que a string está presente E visível
-    (`winfo_ismapped`) na janela RECÉM-ABERTA, sem depender de nenhuma
-    `_verificar()` ter rodado — o aviso não é `frame_resultado`."""
-    from ui.completo.janela_pilarete import AVISO_PERSISTENCIA, JanelaPilarete
-
-    root = _tk_root()
-    try:
-        j = JanelaPilarete(root)
-        j.update_idletasks()   # mapeamento só reflete a realidade depois
-
-        textos = _textos_da_janela(j)
-        candidatos = [t for t in textos
-                      if "não são salvas" in t or "s7proj" in t.lower()]
-        assert candidatos, "nenhum widget da janela menciona a não-persistência"
-        assert AVISO_PERSISTENCIA in textos
-
-        widgets_com_o_aviso = [
-            w for w in _todos_os_widgets(j)
-            if hasattr(w, "cget") and "text" in w.keys()
-            and w.cget("text") == AVISO_PERSISTENCIA]
-        assert widgets_com_o_aviso, "aviso não está em nenhum widget da janela"
-        assert all(w.winfo_ismapped() for w in widgets_com_o_aviso), (
-            "aviso presente no texto, mas escondido (não mapeado)")
-    finally:
-        root.destroy()
-
-
-def test_s7proj_identico_antes_e_depois_de_usar_a_janela_do_pilarete(tmp_path):
-    from calc_core.sapata_isolada.acoes import CasoCarga
-    from ui.completo import projeto
-
-    tk = pytest.importorskip("tkinter")
-    from ui.completo.app import AppSapataCompleto
-
-    try:
-        app = AppSapataCompleto()
-    except tk.TclError:
-        pytest.skip("sem display Tk disponível neste ambiente (Xvfb)")
-    try:
-        app.withdraw()
-        caminho = tmp_path / "antes.s7proj"
-        pilar = app.formulario.ler_pilar()
-        solo = app.formulario.ler_solo()
-        concreto, aco, cobrimento = app.formulario.ler_materiais()
-        casos = app.formulario.ler_casos()
-        opcoes = app.formulario.ler_opcoes()
-        projeto.salvar_projeto(str(caminho), pilar, solo, concreto, aco,
-                               cobrimento, casos, opcoes)
-        conteudo_antes = caminho.read_text(encoding="utf-8")
-
-        app._abrir_janela_pilarete()
-        _preencher_geometria_A(app.janela_pilarete)
-        app.janela_pilarete._verificar()
-        assert app.janela_pilarete.ultimo_resultado is not None
-        app.janela_pilarete.destroy()
-
-        caminho2 = tmp_path / "depois.s7proj"
-        projeto.salvar_projeto(str(caminho2), pilar, solo, concreto, aco,
-                               cobrimento, casos, opcoes)
-        conteudo_depois = caminho2.read_text(encoding="utf-8")
-        assert conteudo_antes == conteudo_depois
-    finally:
-        app.destroy()
-
-
-def test_lista_de_chamadas_ao_nucleo_e_fechada():
-    import pathlib
-
-    codigo = pathlib.Path("ui/completo/janela_pilarete.py").read_text(
-        encoding="utf-8")
-    # nenhuma referência a `Sapata`/exportadores da fundação.
-    for proibido in ("relatorio.py", "pranchas", "excel_export",
-                     "construir_modelo_visual"):
-        assert proibido not in codigo
+        pytest.skip("sem display")
+    janela.geometry("1240x700")
+    janela.update()
+    yield janela
+    janela.destroy()
+
+
+def abrir(app):
+    app.formulario.select(PILARETE)
+    app.update()
+    return app.pilarete
+
+
+def preencher(painel, **outros):
+    for chave, valor in {**DADOS, **outros}.items():
+        painel.vars[chave].set(valor)
+
+
+def a_mostra(widget) -> str:
+    achados = []
+    for w in widget.winfo_children():
+        if w.winfo_ismapped():
+            if "text" in w.configure():
+                achados.append(str(w.cget("text")))
+            achados.append(a_mostra(w))
+    return "\n".join(achados)
+
+
+def test_modulo_no_menu_com_as_quatro_paginas(app):
+    assert ETAPAS[PILARETE][1] == "Pilarete" and SEPARADA < PILARETE
+    painel = abrir(app)
+    assert [painel.abas.tab(i, "text") for i in painel.abas.tabs()] == list(p.PAGINAS)
+    assert painel.ajuda.balao is None
+
+
+def test_botoes_f5_e_situacao_sao_do_modulo_aberto(app):
+    app._carregar_exemplo()
+    app._calcular()
+    antes = app._resultado
+    painel = abrir(app)
+    assert "Verificar pilarete (F5)" in app.faixa.botoes["calcular"].cget("text")
+    assert app.estado.botao.cget("text") == "Escolher armaduras"
+    assert "Não verificado" in app.lateral._outra
+    assert not app.status_esquerda.winfo_ismapped()
+    assert not app.estado._selo.winfo_ismapped()
+    preencher(painel)
+    app.estado.botao.invoke()
+    painel.usar(0)
+    app.event_generate("<F5>")
+    app.update()
+    assert painel.modelo.resultado is not None
+    assert app._resultado is antes                      # a sapata não foi tocada
+    app.formulario.select(0)
+    app.update()
+    assert app.lateral._outra is None
+    assert "Processar (F5)" in app.faixa.botoes["calcular"].cget("text")
+    assert app.status_esquerda.winfo_ismapped()
+    # E o contrário: processar a sapata não mexe no pilarete.
+    guardado = painel.modelo.resultado
+    app.formulario.v_hf.set("1.8")
+    app._calcular()
+    assert painel.modelo.resultado is guardado
+
+
+def test_ajuda_e_uma_so_e_nao_empurra(app):
+    painel = abrir(app)
+    botoes = [w for w in _todos(painel) if hasattr(w, "ajuda") and w is not painel
+              and isinstance(w, tk.Widget) and w.winfo_class() == "TButton"]
+    # Como o usuário veria: posições dos campos antes e depois.
+    campo = painel.controles["N_d"][0][0]
+    antes = campo.winfo_rooty()
+    botoes[0].invoke()
+    app.update()
+    primeiro = painel.ajuda.balao
+    assert primeiro.winfo_ismapped() and campo.winfo_rooty() == antes
+    botoes[1].invoke()
+    app.update()
+    assert not primeiro.winfo_exists() and painel.ajuda.balao.winfo_ismapped()
+    botoes[1].invoke()
+    assert painel.ajuda.balao is None
+
+
+def _todos(widget):
+    for w in widget.winfo_children():
+        yield w
+        yield from _todos(w)
+
+
+def test_nada_muda_de_lugar_ao_trocar_as_escolhas(app):
+    painel = abrir(app)
+    preencher(painel)
+    app.update()
+
+    def lugares():
+        app.update()
+        return {k: (c[0][0].winfo_rootx(), c[0][0].winfo_rooty())
+                for k, c in painel.controles.items()}
+    antes = lugares()
+    for chave, valor in (("vinculacao", esbeltez.VINCULADO_DOIS_EXTREMOS),
+                         ("ell", "0,80"), ("ell", ""), ("ell", "1,20"),
+                         ("modelo_de_calculo", cortante.MODELO_II),
+                         ("tipo_de_topo", fendilhamento.TOPO_PLACA_METALICA),
+                         ("emenda_na_base", ligacao.SEM_EMENDA)):
+        painel.vars[chave].set(valor)
+        agora = lugares()
+        assert {k: v for k, v in agora.items() if v != antes[k]} == {}, chave
+
+
+def test_coeficientes_travados_ate_confirmar(app):
+    painel = abrir(app)
+
+    def estados():
+        return {str(painel.controles[k][0][0].cget("state")) for k in p.TRAVADOS}
+    assert p.TRAVADOS == {"gamma_c_base", "gamma_s"} and estados() == {"readonly"}
+    with mock.patch("ui.completo.criterios.messagebox.askyesno",
+                    return_value=True) as pergunta:
+        painel.trava.botao.invoke()
+    pergunta.assert_called_once()
+    assert estados() == {"normal"}
+    painel.abas.select(1)
+    app.update()
+    assert painel.trava.travado and estados() == {"readonly"}
+
+
+def test_opcoes_resultado_e_desenho(app):
+    painel = abrir(app)
+    assert p.SEM_DESENHO == painel.vazio.cget("text")
+    preencher(painel)
+    painel.escolher()
+    app.update()
+    assert painel.abas.index("current") == 1
+    texto = a_mostra(painel)
+    assert "Menor área de aço" in texto and p.RODAPE_DA_ESCOLHA in texto
+    painel.usar(0)
+    app.update()
+    assert painel.abas.index("current") == 2
+    # O campo mostra até quatro casas; o estado guarda a posição inteira.
+    inteira = painel.modelo.estado["barras"][0][0]
+    mostrada = painel._posicoes_v[0].get()
+    assert len(mostrada) < len(inteira) and mostrada == p.curto(inteira)
+    assert painel.caixa.get("1.0", "end").strip()
+    painel.abas.select(3)
+    app.update()
+    assert painel.canvas.winfo_ismapped() and painel.canvas.find_all()
+    painel.vars["N_d"].set("410")
+    app.update()
+    assert not painel.canvas.winfo_ismapped() and painel.vazio.winfo_ismapped()
+    assert painel.modelo.nota_das_posicoes == p.DADOS_MUDARAM
+
+
+def test_criterio_da_busca_invalido_avisa_em_armaduras(app):
+    painel = abrir(app)
+    preencher(painel)
+    painel.v_busca["espacamentos_mm"].set("10; x")
+    painel.escolher()
+    assert "Espaçamentos (cm)" in painel.modelo.falta
+    painel.v_busca["espacamentos_mm"].set("7,5")
+    painel.escolher()
+    assert {e.s_mm for e in painel.modelo.escolha.opcoes[0].resultado
+            .armadura_posicionada.estribos} == {75.0}
+
+
+def test_acrescentar_e_tirar_barra(app):
+    painel = abrir(app)
+    painel.acrescentar_barra()
+    painel.acrescentar_barra()
+    painel._posicoes_v[0].set("0,06")
+    assert painel.modelo.estado["barras"] == [["0,06", ""], ["", ""]]
+    painel.tirar_barra(0)
+    assert painel.modelo.estado["barras"] == [["", ""]]
+
+
+def test_projeto_leva_o_pilarete(app, tmp_path):
+    app._carregar_exemplo()
+
+    def salvar(nome):
+        with mock.patch("ui.completo.app.filedialog.asksaveasfilename",
+                        return_value=str(tmp_path / nome)), mock.patch(
+                "ui.completo.app.messagebox"):
+            app._salvar_projeto()
+        return (tmp_path / nome).read_text(encoding="utf-8")
+
+    def abrir_arquivo(nome):
+        with mock.patch("ui.completo.app.filedialog.askopenfilename",
+                        return_value=str(tmp_path / nome)), mock.patch(
+                "ui.completo.app.messagebox"):
+            app._abrir_projeto()
+    sem = salvar("sem.s7proj")
+    assert "pilarete" not in sem
+    painel = abrir(app)
+    preencher(painel, T_d="3")
+    painel.escolher()
+    painel.usar(0)
+    estado = dict(painel.modelo.estado)
+    com = json.loads(salvar("com.s7proj"))
+    bloco = com.pop("pilarete")
+    assert com == json.loads(sem)
+    abrir_arquivo("sem.s7proj")
+    assert painel.modelo.estado == p.novo()             # o do projeto anterior sai
+    assert painel.vars["N_d"].get() == ""
+    abrir_arquivo("com.s7proj")
+    assert painel.modelo.estado == estado and painel.modelo.resultado is None
+    assert bloco["campos"]["N_d"] == "400"
+
+
+def test_desenho_em_janela_estreita_e_larga(app):
+    m = verificado()
+    c = tk.Canvas(app)
+    for largura in (380, 900):
+        c.place(x=0, y=0, width=largura, height=600)
+        app.update()
+        desenhar(c, m.entrada, m.resultado)
+        textos = [c.itemcget(i, "text") for i in c.find_all() if c.type(i) == "text"]
+        assert "Elevação" in textos and "Seção (base)" in textos
+        assert "ℓ = 1,20 m" in textos
+        for trecho in ("Base", "Meio", "Topo"):
+            assert any(t.startswith(f"{trecho}: ") for t in textos), trecho
+        assert len({t for t in textos if t == "6,0 cm"}) == 1
+        assert textos.count("6,0 cm") == 2              # o eixo da barra nas duas direções
+        for i in c.find_all():
+            x0, y0, x1, y1 = c.bbox(i)
+            assert x0 >= -4 and y0 >= -4 and x1 <= largura + 4 and y1 <= 604
+    assert next(t for _, t in legenda(m.entrada, m.resultado)).endswith("barras φ 10")
+    c.destroy()
+
+
+def test_desenho_do_estribo_duplo_tem_dois_estribos(app):
+    m = verificado(h_secao="0,40", b_secao="0,40", ell="1,50", N_d="1200", M_Sd_x="60",
+                   H_x="120")
+    assert m.estado["numero_de_ramos"] == "4"
+    c = tk.Canvas(app)
+    simples = replace(m.resultado, armadura_posicionada=replace(
+        m.resultado.armadura_posicionada, estribos=tuple(
+            replace(e, interno=None)
+            for e in m.resultado.armadura_posicionada.estribos)))
+    desenhar(c, m.entrada, simples)
+    antes = len(c.find_all())
+    desenhar(c, m.entrada, m.resultado)
+    assert len(c.find_all()) == antes + 6               # contorno e dois ganchos, com sombra
+    assert "estribos duplos" in legenda(m.entrada, m.resultado)[2][1]
+
+
+# ---------------------------------------------------------------------- web
+ROTEIRO = '''
+import json, sys
+from ui.web import ponte as w
+def agir(acao, **d): return json.loads(w.pilarete(json.dumps({"acao": acao, **d})))
+inicio = json.loads(w.iniciar())
+v = agir("abrir", bloco=None)
+for k, x in json.loads(sys.stdin.read()).items(): v = agir("mudar", chave=k, valor=x)
+s = {"campos": v, "antes": json.loads(w.desenho(json.dumps(
+    {"nome": "pilarete", "w": 700, "h": 600})))}
+s["escolha"] = agir("escolher", busca={k: x for k, _, x in inicio["pilarete"]["busca"]})
+s["usou"] = agir("usar", indice=0)
+s["desenho"] = json.loads(w.desenho(json.dumps({"nome": "pilarete", "w": 700, "h": 600})))
+s["igual"] = agir("posicao", barra=0, eixo=0, valor=s["usou"]["barras"][0][0])["verificado"]
+s["editou"] = agir("posicao", barra=0, eixo=0, valor="0,07")
+s["duas"] = agir("por_barra")["barras"]
+s["tirou"] = agir("tirar_barra", barra=0)["barras"]
+projeto = {**inicio["exemplo"], "pilarete": s["usou"]["guardar"]}
+s["aberto"] = json.loads(w.abrir(json.dumps(projeto)))["projeto"]["pilarete"]
+s["sem"] = "pilarete" in json.loads(w.abrir(json.dumps(inicio["exemplo"])))["projeto"]
+s["ilegivel"] = agir("abrir", bloco=5)["aviso"]
+s["fora"] = sorted({m.split(".")[0] for m in sys.modules} & {"numpy", "yaml", "openpyxl"})
+print(json.dumps(s))
+'''
+
+
+def test_web_da_o_mesmo_que_a_mesa():
+    saida = subprocess.run(
+        [sys.executable, "-c", ROTEIRO], cwd=RAIZ, capture_output=True, text=True,
+        input=json.dumps(DADOS), timeout=100, check=False,
+        env={"PYTHONPATH": f"{RAIZ}/ui/web/tk_falso:{RAIZ}", "PATH": ""})
+    assert saida.returncode == 0, saida.stderr[-2000:]
+    s = json.loads(saida.stdout)
+    m = verificado()
+    assert s["usou"]["resultado"]["texto_do_memorial"] == "\n".join(m.resultado.memorial())
+    assert s["escolha"]["opcoes"] == [list(x) for x in p.linhas_das_opcoes(m.escolha)]
+    assert [x["situacao"] for x in s["usou"]["resultado"]["linhas"]] == [
+        x.situacao for x in p.quadro(m.entrada, m.resultado).linhas]
+    assert s["antes"] == [] and len(s["desenho"]) > 30
+    # Devolver o que o campo mostra não é edição; outro valor é.
+    assert s["igual"] is True and s["editou"]["verificado"] is False
+    assert s["editou"]["das_posicoes"] == ""
+    assert len(s["duas"]) == len(s["tirou"]) + 1
+    assert s["aberto"] == s["usou"]["guardar"] == p.para_projeto(m.estado)
+    assert s["sem"] is False and s["ilegivel"] == p.BLOCO_ILEGIVEL
+    assert s["fora"] == [], "o navegador só tem a biblioteca padrão"

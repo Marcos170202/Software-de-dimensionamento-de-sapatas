@@ -51,9 +51,12 @@ Módulos, um por matéria:
 ``torcao``           17.5 e 17.7 — seção vazada equivalente, T_Rd2, A90, A_sl,
                      soma com o cortante e compressão com torção.
 ``fendilhamento``    21.2.1 — só com força, altura e fonte do engenheiro.
+``ramos``            estribo simples (2 ramos) ou duplo (4), e a distância
+                     entre ramos de 18.3.3.2.
 ``trechos``          estribos na base, no meio e no topo, com a exigência que
                      manda em cada trecho.
 ``posicionamento``   coordenadas de barras, esperas, estribos e grampos.
+``verificacoes``     uma linha por conferência; o veredito sai daqui.
 ``escolha``          propõe até quatro armaduras, todas verificadas por
                      ``elemento``.
 ``elemento``         orquestração na ordem acima, veredito por FAIXA e o

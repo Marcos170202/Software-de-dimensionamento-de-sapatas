@@ -30,7 +30,9 @@ from calc_core.estrutural.pilarete.classificacao import (
     FAIXA_A_ELEMENTO_LINEAR,
     classificar_faixa,
 )
+from calc_core.estrutural.pilarete.detalhamento import recuo_pela_dobra_mm
 from calc_core.estrutural.pilarete.elemento import (
+    DO_PROGRAMA,
     DadosDoPilarete,
     ResultadoPilarete,
     verificar_pilarete,
@@ -39,13 +41,20 @@ from calc_core.estrutural.pilarete.geometria import (
     espacamentos_entre_eixos_pelas_barras,
 )
 from calc_core.estrutural.pilarete.ligacao import COM_EMENDA
+from calc_core.estrutural.pilarete.ramos import (
+    BARRAS_NA_FACE_PARA_O_DUPLO,
+    ESTRIBO_DUPLO,
+    ESTRIBO_SIMPLES,
+)
 from calc_core.estrutural.pilarete.secao import BarraLongitudinal
 from calc_core.estrutural.pilarete.trechos import (
     BASE,
     CORRENTE,
+    DISTANCIA_ENTRE_RAMOS,
+    MINIMA_NOS_RAMOS_DO_CORTANTE,
     TOPO,
 )
-from calc_core.sapata_isolada.materiais import area_barra
+from calc_core.sapata_isolada.materiais import Aco, area_barra
 
 __all__ = [
     "CAMPOS_DA_ARMADURA",
@@ -59,9 +68,18 @@ __all__ = [
 CAMPOS_DA_ARMADURA: tuple[str, ...] = (
     "phi_longitudinal_mm", "numero_de_barras", "espacamento_entre_eixos_mm",
     "barras", "phi_t_mm", "s_estribo_mm", "s_estribo_base_mm",
-    "s_estribo_topo_mm", "numero_de_ramos", "A_sw_por_s", "A_s_calculada",
+    "s_estribo_topo_mm", "numero_de_ramos", "origem_das_posicoes", "A_sw_por_s", "A_s_calculada",
     "aceite_compressao_com_torcao")
 """Campos de ``DadosDoPilarete`` que a busca preenche: não entram nos dados."""
+
+INTERNO_NA_EMENDA = "Espaço para o estribo interno na emenda"
+
+_O_DUPLO_RESOLVE = {
+    DISTANCIA_ENTRE_RAMOS, "Cortante, estribos (V_Rd3)",
+    "Ramo do estribo, cortante", "Ramo do estribo, cortante mais torção",
+    MINIMA_NOS_RAMOS_DO_CORTANTE}
+"""Só estas falhas justificam tentar quatro ramos (REQ-PILARETE-26). A mínima
+do estribo externo não está aqui: o interno não conta nela."""
 
 SOMA_COM_ESPACAMENTO_SEVERO = "Espaçamento do estribo com a soma acima de 0,67"
 
@@ -93,14 +111,17 @@ class CriteriosDaBusca:
     Ref.: critério do programa, dentro dos limites da ABNT NBR 6118:2023, 18.4
     [req: REQ-PILARETE-26-escolha-das-barras-e-dos-estribos]
 
-    Fixos: estribo simples de dois ramos, uma bitola de barra só, arranjo
-    simétrico, todas as barras no contorno.
+    Fixos: uma bitola de barra só, arranjo simétrico, todas as barras no
+    contorno. O estribo duplo só é tentado quando o simples não passa pela
+    distância entre ramos ou pela área.
     """
 
     bitolas_das_barras_mm: tuple[float, ...] = (10.0, 12.5, 16.0, 20.0, 25.0)
     bitolas_dos_estribos_mm: tuple[float, ...] = (5.0, 6.3, 8.0, 10.0)
     espacamentos_mm: tuple[float, ...] = (75.0, 100.0, 125.0, 150.0, 175.0, 200.0)
     maximo_de_opcoes: int = 4
+    estribo_duplo: bool = True
+    """False: só estribo simples, de dois ramos."""
 
     def __post_init__(self) -> None:
         for nome in ("bitolas_das_barras_mm", "bitolas_dos_estribos_mm",
@@ -204,7 +225,8 @@ class OpcaoDeArmadura:
 
     @property
     def aco_transversal_por_metro(self) -> float:
-        """Estribo 2·(b + h − 4·c) mais grampos, no trecho corrente [m³/m].
+        """Estribo 2·(b + h − 4·c), o interno do duplo e os grampos, no trecho
+        corrente [m³/m].
 
         Ref.: ABNT NBR 6118:2023, item 18.4.3, p. 153
         [rule: NBR6118-18.4.3-armaduras-transversais-pilarete]
@@ -215,6 +237,11 @@ class OpcaoDeArmadura:
         d = self.dados
         c = d.cobrimento_declarado_mm / 1000.0
         comprimento = 2.0 * (d.b_secao + d.h_secao - 4.0 * c)
+        interno = self.resultado.ramos.interno
+        if interno is not None:
+            lado = d.h_secao if self.resultado.ramos.direcao == "h" else d.b_secao
+            comprimento += 2.0 * (lado - 2.0 * c + interno.eixos[1]
+                                  - interno.eixos[0] + d.phi_t_mm / 1000.0)
         for grampo in self.resultado.grampos:
             lado = d.h_secao if grampo.direcao == "h" else d.b_secao
             comprimento += lado - 2.0 * c
@@ -292,11 +319,15 @@ class ResultadoDaEscolha:
         linhas = [
             "Critérios da busca (não são da Norma): barras de "
             f"{_lista(c.bitolas_das_barras_mm)} mm; estribos de "
-            f"{_lista(c.bitolas_dos_estribos_mm)} mm, simples, de dois ramos; "
+            f"{_lista(c.bitolas_dos_estribos_mm)} mm, simples"
+            + (" ou, se ele não passar, duplos; " if c.estribo_duplo else "; ") +
             f"espaçamentos de {_lista(c.espacamentos_mm, 10.0)} cm; uma bitola "
             "de barra só, arranjo simétrico, todas no contorno. Com a soma do "
             "cortante e da torção acima de 0,67, espaçamento máximo de "
-            "0,3·d e 20 cm.",
+            "0,3·d e 20 cm."
+            + (" Com emenda e estribo duplo, descarta-se a opção em que o "
+               "estribo interno encosta na espera da barra vizinha."
+               if c.estribo_duplo else ""),
         ]
         if not self.opcoes:
             linhas.append(
@@ -313,7 +344,8 @@ class ResultadoDaEscolha:
                 f"({opcao.barras_por_face_na_direcao_h} por face na direção de "
                 f"h e {opcao.barras_por_face_na_direcao_b} na de b), "
                 f"{opcao.A_s * 1e4:.2f} cm² ({opcao.taxa * 100.0:.2f} %). "
-                f"Estribos {estribos}; {len(r.grampos)} grampo(s). "
+                f"Estribo {'duplo' if d.numero_de_ramos == ESTRIBO_DUPLO else 'simples'}"
+                f", {estribos}; {len(r.grampos)} grampo(s). "
                 f"Aço: {opcao.massa_longitudinal_kg:.1f} + "
                 f"{opcao.massa_transversal_kg:.1f} kg. Mandam: "
                 f"{opcao.governa_barras[0]} ({opcao.governa_barras[1]:.2f}) e "
@@ -398,6 +430,8 @@ class _Busca:
         self.dados = dict(dados)
         self.criterios = criterios
         self.espacamentos = sorted(set(criterios.espacamentos_mm), reverse=True)
+        self.categoria = str(Aco(fyk=float(dados["f_yk_estribo_MPa"]),
+                                 gamma_s=float(dados["gamma_s"])).categoria)
         self.tentativas = 0
         self.eliminacoes: Counter[str] = Counter()
 
@@ -436,10 +470,14 @@ class _Busca:
 
     def _tentar(self, phi_mm: float, em_h: int, em_b: int,
                phi_t: float) -> tuple[OpcaoDeArmadura | None, bool]:
-        """(opção com o maior espaçamento que passa, vale tentar outro estribo)."""
+        """(opção com o maior espaçamento que passa, vale tentar outro estribo).
+
+        As barras recuam o que a dobra do estribo pede (REQ-PILARETE-30).
+        """
         self.tentativas += 1
         c1 = (float(self.dados["cobrimento_declarado_mm"]) + phi_t
-              + phi_mm / 2.0) / 1000.0
+              + phi_mm / 2.0 + recuo_pela_dobra_mm(phi_mm, phi_t, self.categoria)
+              ) / 1000.0
         if min(float(self.dados["h_secao"]), float(self.dados["b_secao"])) <= 2.0 * c1:
             self.eliminacoes["Espaço livre entre as barras, com a emenda"] += 1
             return None, False
@@ -451,13 +489,20 @@ class _Busca:
             numero_de_barras=len(barras), barras=barras, phi_t_mm=phi_t,
             espacamento_entre_eixos_mm=min(
                 espacamentos_entre_eixos_pelas_barras(barras)),
-            s_estribo_mm=self.espacamentos[-1], numero_de_ramos=2)
+            s_estribo_mm=self.espacamentos[-1], numero_de_ramos=ESTRIBO_SIMPLES,
+            origem_das_posicoes=DO_PROGRAMA)
         # Primeiro com o menor espaçamento: se nem assim passa, nenhum passa.
         resultado = self._verificar(entrada)
         if isinstance(resultado, str):
             self.eliminacoes[resultado] += 1
             return None, True
         falhas = self._falhas(resultado)
+        if (falhas and self.criterios.estribo_duplo
+                and _O_DUPLO_RESOLVE.issuperset(falhas)
+                and resultado.ramos.barras_na_face >= BARRAS_NA_FACE_PARA_O_DUPLO):
+            entrada = replace(entrada, numero_de_ramos=ESTRIBO_DUPLO)
+            resultado = verificar_pilarete(entrada)
+            falhas = self._falhas(resultado)
         if falhas:
             self.eliminacoes.update(falhas)
             return None, all(
@@ -503,6 +548,10 @@ class _Busca:
     def _falhas(resultado: ResultadoPilarete) -> tuple[str, ...]:
         """O que não atende, com o critério do programa para a soma > 0,67."""
         nomes = resultado.exigencias_nao_atendidas
+        interno = resultado.ramos.interno
+        if (interno is not None and resultado.traspasse is not None
+                and interno.folga_na_emenda_mm < 0.0):
+            nomes += (INTERNO_NA_EMENDA,)
         torcao = resultado.torcao
         if torcao is not None and torcao.soma > 0.67:
             d = resultado.elu_cortante.plano.d_util_no_plano_do_cortante

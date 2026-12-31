@@ -10,6 +10,7 @@ import pytest
 
 from calc_core.sapata_isolada.sapata import VerificacaoPuncao
 from ui.completo import conferencia, projeto, simbolos
+from ui.completo.moldura import PILARETE
 from ui.completo.resultado import armadura_transversal
 
 
@@ -93,9 +94,11 @@ def test_nenhum_simbolo_por_extenso_na_janela_principal(app):
 
 def test_nenhum_simbolo_por_extenso_no_pilarete_e_no_spt(app):
     from ui.completo.dialogo_sigma_adm import DialogoSigmaAdm
-    app._abrir_janela_pilarete()
-    app.update()
-    assert _crus(app.janela_pilarete) == []
+    app.formulario.select(PILARETE)
+    for i in range(4):
+        app.pilarete.abas.select(i)
+        app.update()
+    assert _crus(app.pilarete) == []
     with mock.patch.object(DialogoSigmaAdm, "wait_window", create=True):
         dialogo = DialogoSigmaAdm(app)
     app.update()

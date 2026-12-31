@@ -30,11 +30,15 @@ from calc_core.estrutural.pilarete.ligacao import (
     area_transversal_por_terco_da_emenda,
     numero_de_estribos_no_trecho,
 )
+from calc_core.estrutural.pilarete.ramos import ESTRIBO_SIMPLES
 
 __all__ = [
     "BASE",
     "CORRENTE",
+    "DISTANCIA_ENTRE_RAMOS",
     "ESPACAMENTO_MAXIMO_NA_EMENDA_MM",
+    "MINIMA_NOS_RAMOS_DO_CORTANTE",
+    "MINIMA_NO_ESTRIBO_EXTERNO",
     "TOPO",
     "ExigenciaDoTrecho",
     "ExigenciasDaSecao",
@@ -48,6 +52,11 @@ __all__ = [
 BASE = "BASE"
 CORRENTE = "CORRENTE"
 TOPO = "TOPO"
+
+DISTANCIA_ENTRE_RAMOS = "Distância entre os ramos do estribo"
+
+MINIMA_NOS_RAMOS_DO_CORTANTE = "Armadura transversal mínima, todos os ramos"
+MINIMA_NO_ESTRIBO_EXTERNO = "Armadura transversal mínima, estribo externo"
 
 ESPACAMENTO_MAXIMO_NA_EMENDA_MM = 150.0
 """Figura 9.5 da NBR 6118:2023, p. 44."""
@@ -198,12 +207,32 @@ class ExigenciasDaSecao:
     s_max_mm: float
     item_do_s_max: str
     numero_de_ramos: int
+    """Ramos que dividem o cortante; 2 quando não há cortante."""
     A_sw_por_s_do_cortante: float | None = None
     """(A_sw/s)_V [m²/m], todos os ramos; ``None`` fora da FAIXA A."""
     A90_por_s: float = 0.0
     """Da torção, por ramo [m²/m]."""
     A_sw_por_s_minima: float | None = None
-    """Mínimo sobre o total dos ramos [m²/m]; ``None`` quando dispensado."""
+    """Armadura mínima [m²/m]; ``None`` quando dispensada."""
+    minima_so_no_externo: bool = True
+    """True: só contam para o mínimo os 2 ramos do estribo externo. False, com
+    cortante e sem torção: contam todos os ramos."""
+    s_t_max_mm: float | None = None
+    """Teto de 18.3.3.2 entre ramos; ``None`` sem cortante verificado."""
+    distancia_entre_ramos_mm: float = 0.0
+    distancia_entre_ramos_na_emenda_mm: float = 0.0
+
+    @property
+    def ramos_da_minima(self) -> int:
+        """Ramos que contam na armadura mínima.
+
+        Ref.: ABNT NBR 6118:2023, itens 17.4.1.1.1 e 17.5.1.2, p. 134 e 139
+        [rule: NBR6118-17.5.1.2-armadura-minima-de-torcao]
+        [req: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo]  (10)
+
+        Com torção, 17.5.1.2 pede estribos periféricos: só o externo.
+        """
+        return ESTRIBO_SIMPLES if self.minima_so_no_externo else self.numero_de_ramos
 
     @property
     def por_ramo(self) -> float:
@@ -277,7 +306,7 @@ def montar(
         ell=ell, ell_0=ell_0, ell_topo=ell_topo, s_base_mm=s_base_mm,
         s_topo_mm=s_topo_mm)
 
-    def _comuns(s_mm: float) -> list[ExigenciaDoTrecho]:
+    def _comuns(s_mm: float, distancia_mm: float) -> list[ExigenciaDoTrecho]:
         do_ramo = area_do_ramo * 1000.0 / s_mm * 1e4
         lista = [ExigenciaDoTrecho(
             "Espaçamento máximo do estribo", secao.item_do_s_max,
@@ -291,10 +320,15 @@ def montar(
                 secao.por_ramo * 1e4, do_ramo, "cm²/m"))
         if secao.A_sw_por_s_minima is not None:
             lista.append(ExigenciaDoTrecho(
-                "Armadura transversal mínima, todos os ramos",
+                (MINIMA_NO_ESTRIBO_EXTERNO if secao.minima_so_no_externo
+                 else MINIMA_NOS_RAMOS_DO_CORTANTE),
                 "17.5.1.2" if secao.A90_por_s > 0.0 else "17.4.1.1.1",
                 secao.A_sw_por_s_minima * 1e4,
-                do_ramo * secao.numero_de_ramos, "cm²/m"))
+                do_ramo * secao.ramos_da_minima, "cm²/m"))
+        if secao.s_t_max_mm is not None:
+            lista.append(ExigenciaDoTrecho(
+                DISTANCIA_ENTRE_RAMOS, "18.3.3.2", secao.s_t_max_mm,
+                distancia_mm, "mm", e_maximo=True))
         return lista
 
     trechos = []
@@ -305,7 +339,7 @@ def montar(
         trechos.append(TrechoDeEstribos(
             nome=BASE, z_inicio=0.0, z_fim=fim_da_base, phi_t_mm=phi_t_mm,
             s_mm=s_base_mm, exigencias=(
-                *_comuns(s_base_mm),
+                *_comuns(s_base_mm, secao.distancia_entre_ramos_na_emenda_mm),
                 ExigenciaDoTrecho(
                     "Espaçamento dos estribos na emenda", "Figura 9.5",
                     ESPACAMENTO_MAXIMO_NA_EMENDA_MM, s_base_mm, "mm",
@@ -318,9 +352,10 @@ def montar(
     trechos.append(TrechoDeEstribos(
         nome=CORRENTE, z_inicio=fim_da_base, z_fim=inicio_do_topo,
         phi_t_mm=phi_t_mm, s_mm=s_corrente_mm,
-        exigencias=tuple(_comuns(s_corrente_mm))))
+        exigencias=tuple(_comuns(s_corrente_mm,
+                                 secao.distancia_entre_ramos_mm))))
 
-    do_topo = _comuns(s_topo_mm)
+    do_topo = _comuns(s_topo_mm, secao.distancia_entre_ramos_mm)
     if not ancoragem_dispensada:
         do_topo.append(ExigenciaDoTrecho(
             "Estribos na ancoragem das barras", "9.4.2.6.1",

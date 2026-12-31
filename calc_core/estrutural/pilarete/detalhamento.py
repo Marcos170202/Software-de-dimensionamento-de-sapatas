@@ -46,6 +46,7 @@ espaçamento máximo do estribo para CA-60 é NAO_DECLARADO_NA_FONTE.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -56,6 +57,10 @@ from calc_core.estrutural.dominio import (
     NAO_DECLARADO_NA_FONTE,
     RecusaForaDeDominio,
     exigir_positivo,
+)
+from calc_core.estrutural.pilarete.ramos import (
+    TOLERANCIA_DE_POSICAO_M,
+    barras_das_faces,
 )
 from calc_core.sapata_isolada.materiais import Aco, Concreto, area_barra
 
@@ -90,6 +95,7 @@ __all__ = [
     "diametro_do_pino_mm",
     "Grampo",
     "cantos_sem_barra",
+    "recuo_pela_dobra_mm",
     "grampos_necessarios",
 ]
 
@@ -721,7 +727,7 @@ class ResultadoEstribos:
     s_adotado_mm: float
     k_phi: float
     cortante_verificado: bool
-    """False na FAIXA B: sem V_Sd/V_Rd2, só 18.4.3 tem valor."""
+    """False na FAIXA B e sem cortante nem torção: só 18.4.3 dá o espaçamento."""
     piso_phi_t: LimiteComposto
     teto_phi_t: LimiteComposto
     teto_s: LimiteComposto
@@ -821,7 +827,9 @@ def verificar_estribos(
     ``d_util_no_plano_do_cortante``, ``V_Sd`` e ``V_Rd2_valor`` são OPCIONAIS
     porque na FAIXA B de 14.4.1 não existe verificação de cortante e portanto
     não existe V_Rd2: ali só 18.4.3 tem valor, e o campo
-    ``cortante_verificado`` diz isso ao memorial. Fornecer V_Sd sem V_Rd2 (ou
+    ``cortante_verificado`` diz isso ao memorial. Também ficam de fora sem
+    cortante e sem torção: 18.4.3 só manda comparar com 18.3 "quando houver
+    necessidade" (REQ-PILARETE-23, item 11). Fornecer V_Sd sem V_Rd2 (ou
     vice-versa) é erro de wiring e RECUSA.
 
     O PAR DE DESIGUALDADES QUE NENHUMA DAS DUAS FONTES ENUNCIA JUNTO: o
@@ -860,7 +868,8 @@ def verificar_estribos(
         raise RecusaForaDeDominio(
             parametro="(d_util_no_plano_do_cortante, V_Sd, V_Rd2_valor)",
             valor=(d_util_no_plano_do_cortante, V_Sd, V_Rd2_valor),
-            intervalo="os TRÊS declarados, ou NENHUM (FAIXA B de 14.4.1)",
+            intervalo="os TRÊS declarados, ou NENHUM (FAIXA B de 14.4.1, ou "
+                      "sem cortante e sem torção)",
             fonte="ABNT NBR 6118:2023, 18.3.3.2, p. 151 — os limiares de "
                   "espaçamento dependem simultaneamente de d, de V_Sd e do "
                   "V_Rd2 do MODELO ADOTADO",
@@ -1043,6 +1052,20 @@ def diametro_do_pino_mm(phi_t_mm: float, categoria_do_estribo: str) -> float:
     return (4.0 if categoria_do_estribo == "CA-25" else 5.0) * phi_t_mm
 
 
+def recuo_pela_dobra_mm(phi_longitudinal_mm: float, phi_t_mm: float,
+                        categoria_do_estribo: str) -> float:
+    """Quanto a barra de canto se afasta do estribo por causa da dobra [mm].
+
+    Ref.: ABNT NBR 6118:2023, itens 7.4.7.5 e 9.4.6.1, p. 20 e 40-41
+    [deriv: DER-recuo-da-barra-pela-dobra-do-estribo]
+    [req: REQ-PILARETE-30-barra-de-canto-e-dobra-do-estribo]
+
+        delta = max(0 ; (D/2 − phi/2)·(1 − 1/raiz(2)))
+    """
+    D = diametro_do_pino_mm(phi_t_mm, categoria_do_estribo)
+    return max(0.0, (D - phi_longitudinal_mm) / 2.0 * (1.0 - math.sqrt(0.5)))
+
+
 @dataclass(frozen=True)
 class Grampo:
     """Estribo suplementar que prende duas barras de faces opostas.
@@ -1065,18 +1088,25 @@ def cantos_sem_barra(barras: Sequence[BarraLongitudinal]) -> int:
     [rule: NBR6118-18.3.4-detalhamento-da-torcao]
     [req: REQ-PILARETE-22-torcao]  (6)
 
-    Contar quatro barras não basta: elas podem estar no meio das faces.
+    Contar quatro barras não basta: elas podem estar no meio das faces. O canto
+    é o encontro da menor e da maior posição em cada direção, com 1 mm de folga.
     """
-    lugares = {(round(barra.pos_h, 9), round(barra.pos_b, 9)) for barra in barras}
-    em_h, em_b = zip(*lugares)
-    cantos = {(h, b) for h in (min(em_h), max(em_h))
-              for b in (min(em_b), max(em_b))}
-    return 4 - len(cantos & lugares)
+    em_h = [barra.pos_h for barra in barras]
+    em_b = [barra.pos_b for barra in barras]
+    # Conta barras distintas: numa linha só, os cantos coincidem dois a dois.
+    cantos = [(h, b) for h in (min(em_h), max(em_h))
+              for b in (min(em_b), max(em_b))]
+    ocupados = {
+        i for i, barra in enumerate(barras) for h, b in cantos
+        if abs(barra.pos_h - h) <= TOLERANCIA_DE_POSICAO_M
+        and abs(barra.pos_b - b) <= TOLERANCIA_DE_POSICAO_M}
+    return max(0, 4 - len(ocupados))
 
 
 def grampos_necessarios(
     barras: Sequence[BarraLongitudinal], *, phi_longitudinal_mm: float,
-    phi_t_mm: float,
+    phi_t_mm: float, recuo_mm: float, interno: Sequence[int] = (),
+    com_emenda: bool = False,
 ) -> tuple[Grampo, ...]:
     """Grampos que 18.2.4 pede para as barras longe dos cantos do estribo.
 
@@ -1084,38 +1114,43 @@ def grampos_necessarios(
     [rule: NBR6118-18.2.4-protecao-contra-flambagem-das-barras]
     [req: REQ-PILARETE-25-estribos-por-trecho]  (5)
 
+    [deriv: DER-recuo-da-barra-pela-dobra-do-estribo]
+
     O estribo protege a barra do canto e, a partir dele, até duas barras a no
     máximo 20·phi_t, medidos da face externa do estribo até a face mais
-    distante da barra. As outras pedem grampo, com a bitola e o espaçamento
-    do estribo, em toda a altura. Grampo não conta como ramo do cortante nem
-    da torção.
+    distante da barra: distância entre eixos + phi + phi_t + ``recuo_mm``. As
+    outras pedem grampo, com a bitola e o espaçamento do estribo, em toda a
+    altura. Grampo não conta como ramo do cortante nem da torção.
+
+    ``interno``: as barras nos cantos do estribo interno. Ele protege essas
+    barras e, do mesmo jeito, as que ficam ENTRE elas; as de fora só contam com
+    o canto do externo. Com emenda ele abre um phi, que se soma à distância.
     """
     limite = 20.0 * phi_t_mm / 1000.0
-    alcance = (phi_longitudinal_mm + phi_t_mm) / 1000.0
-    casas = 9
+    alcance = (phi_longitudinal_mm + phi_t_mm + recuo_mm) / 1000.0
+    do_interno = alcance + (phi_longitudinal_mm / 1000.0 if com_emenda else 0.0)
     grampos = []
-    for direcao, atravessa, ao_longo in (("h", "pos_h", "pos_b"),
-                                         ("b", "pos_b", "pos_h")):
-        cotas = [round(getattr(barra, atravessa), casas) for barra in barras]
-        faces = []
-        for cota in (min(cotas), max(cotas)):
-            faces.append({round(getattr(barra, ao_longo), casas): indice
-                          for indice, barra in enumerate(barras)
-                          if cotas[indice] == cota})
-        posicoes = sorted(faces[0])
-        meio = posicoes[1:-1]
-        protegidas = set()
-        # Distância da face externa do estribo à face distante da barra:
-        # afastamento entre eixos + phi/2 + phi/2 + phi_t.
-        for canto, fila in ((posicoes[0], meio), (posicoes[-1], meio[::-1])):
+    for direcao, ao_longo in (("h", "pos_b"), ("b", "pos_h")):
+        face, oposta = barras_das_faces(barras, direcao)
+        # Barras numa linha só não têm face oposta. Faces com número diferente
+        # de barras não chegam aqui: 17.2.5 exige arranjo simétrico.
+        if face == oposta:
+            continue
+        cota = {i: getattr(barras[i], ao_longo) for i in face}
+        meio = face[1:-1]
+        cantos = [(face[0], meio, alcance), (face[-1], meio[::-1], alcance)]
+        presas = [k for k, i in enumerate(face) if i in interno]
+        if len(presas) == 2:
+            a, b = presas
+            entre = face[a + 1:b]
+            cantos += [(face[a], entre, do_interno),
+                       (face[b], entre[::-1], do_interno)]
+        protegidas = set(interno)
+        for canto, fila, soma in cantos:
             protegidas.update(
-                posicao for posicao in fila[:2]
-                if abs(posicao - canto) + alcance <= limite + 1.0e-9)
-        for posicao in meio:
-            # Barras numa linha só não têm face oposta; o arranjo já reprova
-            # em `cantos_sem_barra`.
-            if posicao not in protegidas and faces[0] != faces[1]:
-                grampos.append(Grampo(
-                    barras=(faces[0][posicao], faces[1][posicao]),
-                    direcao=direcao))
+                i for i in fila[:2]
+                if abs(cota[i] - cota[canto]) + soma <= limite + 1.0e-9)
+        grampos.extend(Grampo(barras=(i, do_outro_lado), direcao=direcao)
+                       for i, do_outro_lado in zip(face, oposta)
+                       if i in meio and i not in protegidas)
     return tuple(grampos)

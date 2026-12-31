@@ -709,6 +709,9 @@ def plano_de_verificacao(*, H_x: float, H_y: float, h_secao: float,
     linearmente, ou verificar cada direção isoladamente como se fossem
     independentes.
 
+    SEM CORTANTE (as duas zero), o plano é o que deixa ``b_w`` no menor lado:
+    girar a seção não muda o resultado.
+
     SEM TOLERÂNCIA NUMÉRICA: o gatilho é "as duas componentes DECLARADAS não
     nulas", comparadas com zero exato. Não há base normativa para um limiar de
     "H_y desprezível" e inventá-lo seria exatamente o que esta doutrina
@@ -732,7 +735,8 @@ def plano_de_verificacao(*, H_x: float, H_y: float, h_secao: float,
                       "verificar cada direção isoladamente. Sem tolerância "
                       "numérica: o gatilho é o zero exato."),
         )
-    if H_y != 0.0:
+    # Sem cortante, b_w é o menor lado (REQ-PILARETE-23, item 10).
+    if H_y != 0.0 or (H_x == 0.0 and h_secao < b_secao):
         return PlanoDeCortante(
             plano=PLANO_DE_B, V_Sd=abs(H_y),
             b_w_no_plano_do_cortante=h_secao,
@@ -794,6 +798,8 @@ class ResultadoCortante:
     rho_sw_minima: float
     dispensa: ResultadoDispensa
     armadura_minima_atendida: bool
+    """Com a área declarada inteira. Com torção ou sem cortante só contam os 2
+    ramos do estribo externo: quem decide é o trecho do estribo."""
     ausencias_deliberadas: tuple[str, ...]
 
     @property

@@ -13,8 +13,19 @@ import pytest
 from calc_core.estrutural.dominio import RecusaForaDeDominio
 from calc_core.estrutural.pilarete import fendilhamento as fd
 from calc_core.estrutural.pilarete import torcao as tc
+from calc_core.estrutural.pilarete.classificacao import classificar_faixa
 from calc_core.estrutural.pilarete.cortante import MODELO_I, V_Rd2
-from calc_core.estrutural.pilarete.elemento import DadosDoPilarete, verificar_pilarete
+from calc_core.estrutural.pilarete.detalhamento import (
+    cantos_sem_barra,
+    grampos_necessarios,
+    recuo_pela_dobra_mm,
+)
+from calc_core.estrutural.pilarete.elemento import (
+    DIGITADAS,
+    DO_PROGRAMA,
+    DadosDoPilarete,
+    verificar_pilarete,
+)
 from calc_core.estrutural.pilarete.escolha import barras_no_contorno
 from calc_core.estrutural.pilarete.ligacao import COM_EMENDA, SEM_EMENDA
 from calc_core.estrutural.pilarete.secao import BarraLongitudinal
@@ -45,10 +56,14 @@ ARMADURA_3 = dict(em_h=2, em_b=2, phi=16.0, phi_t=6.3, s=125.0)
 OITO_PHI_20 = dict(em_h=3, em_b=3, phi=20.0, phi_t=6.3, s=75.0)
 
 
-def dados(esforcos, *, em_h, em_b, phi, phi_t, s, **outros):
-    """Entrada completa, com a posição das barras tirada do cobrimento."""
+def dados(esforcos, *, em_h, em_b, phi, phi_t, s, recuo=False, **outros):
+    """Entrada completa, com a posição das barras tirada do cobrimento.
+
+    ``recuo``: afasta as barras o que a dobra pede, como as do programa.
+    """
     entrada = {**COMUNS, **esforcos, **outros}
-    c1 = (entrada["cobrimento_declarado_mm"] + phi_t + phi / 2.0) / 1000.0
+    c1 = (entrada["cobrimento_declarado_mm"] + phi_t + phi / 2.0
+          + (recuo_pela_dobra_mm(phi, phi_t, "CA-50") if recuo else 0.0)) / 1000.0
     barras = barras_no_contorno(
         h_secao=entrada["h_secao"], b_secao=entrada["b_secao"], c1=c1,
         por_face_h=em_h, por_face_b=em_b, phi_mm=phi)
@@ -74,8 +89,9 @@ def perto(valor, tolerancia=0.005):
 
 
 RAMO = "Ramo do estribo, cortante mais torção"
-MINIMA = "Armadura transversal mínima, todos os ramos"
+MINIMA = "Armadura transversal mínima, estribo externo"
 TERCO = "Estribos em cada terço da emenda"
+DISTANCIA = "Distância entre os ramos do estribo"
 
 
 # --- REQ-PILARETE-23, item 6: a área do estribo sai do estribo --------------
@@ -175,7 +191,38 @@ def test_caso_2():
     assert t.f_cd2_MPa == perto(9.643)
     assert t.situacao_da_compressao == tc.COMPRESSAO_ATENDE
     assert len(r.grampos) == 1
-    assert r.traspasse is None and r.atendido is True
+    assert r.traspasse is None
+    # v27.1: V_Sd = 120 passa de 0,20·V_Rd2 = 118,27 kN, e o limite cai.
+    assert 0.20 * t.V_Rd2_valor == perto(118.27)
+    distancia = exigencia(r, CORRENTE, DISTANCIA)
+    assert (distancia.adotado, distancia.exigido) == (perto(303.7), perto(204.4))
+    assert r.exigencias_nao_atendidas == (DISTANCIA,) and r.atendido is False
+
+
+@pytest.mark.parametrize("s, adotado, atende", [
+    (75.0, 4.156, True), (100.0, 3.117, False)])
+def test_caso_2_A_logo_abaixo_do_limite(s, adotado, atende):
+    r = caso(CASO_2, {**ARMADURA_2, "s": s}, H_x=115.0)
+    assert r.torcao.soma == perto(0.5088)
+    assert r.exigencias_dos_estribos.A_sw_por_s_do_cortante * 1e4 == perto(0.7601)
+    assert exigencia(r, CORRENTE, DISTANCIA).exigido == perto(340.7)
+    ramo = exigencia(r, CORRENTE, RAMO)
+    assert (ramo.exigido, ramo.adotado) == (perto(3.285), perto(adotado))
+    assert r.atendido is atende
+
+
+def test_caso_2_B_quatro_ramos_pedem_quatro_barras():
+    r = caso(CASO_2, ARMADURA_2, numero_de_ramos=4)
+    assert "Quatro ramos pedem quatro barras na face" in r.exigencias_nao_atendidas
+    assert r.ramos.barras_na_face == 3 and r.ramos.interno is None
+    assert "há 3: NÃO ATENDE" in " ".join(r.memorial())
+
+
+@pytest.mark.parametrize("numero", [1, 3, 5, 6])
+def test_so_existem_dois_ou_quatro_ramos(numero):
+    with pytest.raises(RecusaForaDeDominio) as erro:
+        caso(CASO_2, ARMADURA_2, numero_de_ramos=numero)
+    assert "numero_de_ramos" in str(erro.value)
 
 
 @pytest.mark.parametrize("s, adotado", [(100.0, 3.117), (125.0, 2.494)])
@@ -208,6 +255,13 @@ def test_caso_4_o_angulo_do_modelo_II_vale_na_torcao(theta, T_Rd2, A90, A_sl):
     assert t.T_Rd2_valor == perto(T_Rd2)
     assert t.A90_por_s * 1e4 == perto(A90)
     assert t.A_sl * 1e4 == perto(A_sl)
+
+
+@pytest.mark.parametrize("modelo", [
+    {}, {"modelo_de_calculo": "MODELO_II", "theta_biela_graus": 30.0}])
+def test_caso_4_com_H_120_nao_atende_pela_distancia_entre_ramos(modelo):
+    r = caso(CASO_2, ARMADURA_2, T_d=15.0, **modelo)
+    assert DISTANCIA in r.exigencias_nao_atendidas
 
 
 @pytest.mark.parametrize("h, b, c1, segunda, he, T_Rd2", [
@@ -280,17 +334,15 @@ def test_caso_7_fendilhamento(s, existente, atende):
     assert "chumbadores" in memorial
 
 
-@pytest.mark.parametrize("fonte", ["", "  ", None])
-def test_fendilhamento_sem_fonte_e_recusado(fonte):
-    with pytest.raises(RecusaForaDeDominio) as erro:
-        caso(CASO_1, ARMADURA_1, **{**FENDILHAMENTO, "fonte_fend": fonte})
-    assert "fonte_fend" in str(erro.value)
-
-
-@pytest.mark.parametrize("falta", ["F_fend_x_d", "F_fend_y_d", "h_fend"])
-def test_fendilhamento_sem_um_dado_nao_muda_o_resto(falta):
+@pytest.mark.parametrize("falta, vazio, nome", [
+    ("F_fend_x_d", None, "a força na direção de h"),
+    ("F_fend_y_d", None, "a força na direção de b"),
+    ("h_fend", None, "a altura do trecho"),
+    ("fonte_fend", None, "a fonte"), ("fonte_fend", "  ", "a fonte")])
+def test_fendilhamento_sem_um_dado_nao_muda_o_resto(falta, vazio, nome):
     sem = caso(CASO_1, ARMADURA_1)
-    r = caso(CASO_1, ARMADURA_1, **{**FENDILHAMENTO, falta: None})
+    r = caso(CASO_1, ARMADURA_1, **{**FENDILHAMENTO, falta: vazio})
+    assert nome in r.fendilhamento.motivo and "_" not in r.fendilhamento.motivo
     assert r.fendilhamento.situacao == fd.FENDILHAMENTO_NAO_VERIFICADO
     assert r.fendilhamento.direcoes == ()
     assert r.atendido is sem.atendido is True
@@ -298,9 +350,14 @@ def test_fendilhamento_sem_um_dado_nao_muda_o_resto(falta):
     assert any("endilhamento" in item for item in r.nao_verificados)
 
 
-def test_fendilhamento_mais_alto_que_o_pilarete_e_recusado():
-    with pytest.raises(RecusaForaDeDominio):
-        caso(CASO_1, ARMADURA_1, **{**FENDILHAMENTO, "h_fend": 1.31})
+@pytest.mark.parametrize("campo, valor", [
+    ("h_fend", 1.31), ("F_fend_x_d", -1.0), ("F_fend_y_d", -1.0)])
+@pytest.mark.parametrize("fonte", ["teste", None])
+def test_fendilhamento_impossivel_e_recusado(campo, valor, fonte):
+    with pytest.raises(RecusaForaDeDominio) as erro:
+        caso(CASO_1, ARMADURA_1,
+             **{**FENDILHAMENTO, "fonte_fend": fonte, campo: valor})
+    assert campo in str(erro.value)
 
 
 def test_pilar_da_mesma_secao_nao_tem_fendilhamento():
@@ -373,7 +430,9 @@ def test_torcao_zero_da_os_mesmos_numeros_que_sem_torcao():
 
 
 @pytest.mark.parametrize("esforcos, armadura", [
-    (CASO_1, ARMADURA_1), (CASO_2, ARMADURA_2), ({**CASO_2, "H_x": 0.0}, ARMADURA_2)])
+    (CASO_1, ARMADURA_1), (CASO_2, ARMADURA_2),
+    ({**CASO_2, "H_x": 0.0}, ARMADURA_2),
+    (CASO_1, {**ARMADURA_1, "numero_de_ramos": 4, "s": 75.0})])
 def test_girar_90_graus_troca_x_por_y_e_nada_mais(esforcos, armadura):
     um = caso(esforcos, armadura)
     outro = caso({**esforcos, "M_Sd_x": 0.0, "H_x": 0.0},
@@ -428,7 +487,7 @@ def test_gamma_n_multiplica_a_torcao():
 def test_emenda_maior_que_o_pilarete_nao_atende(phi):
     r = caso(CASO_1, dict(em_h=2, em_b=2, phi=phi, phi_t=8.0, s=75.0))
     assert r.traspasse.ell_0 > r.ell and r.cabe_a_emenda is False
-    assert "Emenda maior que a altura do pilarete" in r.exigencias_nao_atendidas
+    assert "Emenda na altura do pilarete" in r.exigencias_nao_atendidas
     memorial = " ".join(r.memorial())
     assert f"{r.traspasse.ell_0 * 100:.1f}" in memorial and "130.0" in memorial
 
@@ -469,6 +528,13 @@ ARRANJOS = [
     ({**CASO_1, "h_secao": 0.60, "ell": 1.90},
      dict(em_h=4, em_b=3, phi=16.0, phi_t=10.0, s=100.0), {}),
     (CASO_3, dict(em_h=2, em_b=2, phi=20.0, phi_t=5.0, s=100.0), {}),
+    (CASO_1, dict(em_h=2, em_b=7, phi=10.0, phi_t=6.3, s=100.0),
+     {"numero_de_ramos": 4}),
+    (CASO_2, dict(em_h=2, em_b=4, phi=20.0, phi_t=10.0, s=100.0),
+     {"numero_de_ramos": 4}),
+    ({**CASO_1, "h_secao": 0.60, "ell": 1.90, "H_x": 0.0},
+     dict(em_h=5, em_b=4, phi=12.5, phi_t=8.0, s=100.0),
+     {"numero_de_ramos": 4, "H_y": 50.0}),
 ]
 
 
@@ -479,17 +545,38 @@ def _distancia_ao_segmento(p, a, b):
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 
 
+def _folga_na_curva(contorno, e, barra):
+    """Da barra à face interna da dobra, no canto mais próximo [mm]."""
+    raio_do_eixo = e.raio_de_dobra_mm + e.phi_t_mm / 2.0
+    folgas = [math.inf]
+    for (h, b), (oposto_h, oposto_b) in zip(contorno, (*contorno[2:], *contorno[:2])):
+        sh, sb = math.copysign(1, oposto_h - h), math.copysign(1, oposto_b - b)
+        # Coordenadas a partir do centro da curva, para fora positivas.
+        x = raio_do_eixo - sh * (barra.pos_h - h) * 1e3
+        y = raio_do_eixo - sb * (barra.pos_b - b) * 1e3
+        if x > 0.0 and y > 0.0 and x < raio_do_eixo and y < raio_do_eixo:
+            folgas.append(e.raio_de_dobra_mm - math.hypot(x, y) - barra.phi_mm / 2)
+    return min(folgas)
+
+
 @pytest.mark.parametrize("esforcos, armadura, outros", ARRANJOS)
 def test_nenhuma_barra_nem_estribo_ocupa_o_mesmo_lugar(esforcos, armadura, outros):
-    """Folga >= 0 (menos 0,01 mm de arredondamento) entre as peças retas."""
-    posicionada = caso(esforcos, armadura, **outros).armadura_posicionada
+    """Folga >= 0 (menos 0,01 mm de arredondamento) entre as peças.
+
+    As barras com o recuo da dobra; as curvas entram pelo canto do estribo.
+    """
+    posicionada = caso(esforcos, armadura, recuo=True, **outros).armadura_posicionada
     for a, b in itertools.combinations(posicionada.barras, 2):
         if min(a.z_fim, b.z_fim) > max(a.z_inicio, b.z_inicio):
             folga = math.hypot(a.pos_h - b.pos_h, a.pos_b - b.pos_b) * 1e3 - a.phi_mm
             assert folga >= -0.01, (a, b)
     for e in posicionada.estribos:
-        segmentos = [(e.contorno[i], e.contorno[(i + 1) % 4]) for i in range(4)]
-        segmentos += list(e.pontas)
+        fechados = [e, *([e.interno] if e.interno else [])]
+        segmentos = []
+        for f in fechados:
+            segmentos += [(f.contorno[i], f.contorno[(i + 1) % 4])
+                          for i in range(4)]
+            segmentos += list(f.pontas)
         for grampo in e.grampos:
             segmentos += [grampo.eixo, *grampo.pontas]
         for barra in posicionada.barras:
@@ -499,18 +586,22 @@ def test_nenhuma_barra_nem_estribo_ocupa_o_mesmo_lugar(esforcos, armadura, outro
                 folga = (_distancia_ao_segmento((barra.pos_h, barra.pos_b), a, b)
                          * 1e3 - (barra.phi_mm + e.phi_t_mm) / 2.0)
                 assert folga >= -0.01, (e.trecho, barra, a, b)
+            for f in fechados:
+                assert _folga_na_curva(f.contorno, e, barra) >= -0.01, (
+                    e.trecho, barra)
 
 
 @pytest.mark.parametrize("esforcos, armadura, outros", ARRANJOS)
 def test_estribos_cabem_no_cobrimento_e_nas_cotas(esforcos, armadura, outros):
     """Cobrimento em toda a volta, sem vão maior que s, e sem encavalar."""
-    r = caso(esforcos, armadura, **outros)
+    r = caso(esforcos, armadura, recuo=True, **outros)
     limite = 0.045 - 1e-9
     for e in r.armadura_posicionada.estribos:
         meio = e.phi_t_mm / 2000.0
         for eixo, lado in ((0, "h_secao"), (1, "b_secao")):
             cotas = [ponto[eixo] for ponto in e.contorno]
-            assert min(cotas) - meio >= limite
+            # REQ-PILARETE-30, 2: dá exatamente o cobrimento declarado.
+            assert min(cotas) - meio == pytest.approx(0.045)
             assert max(cotas) + meio <= esforcos[lado] - limite
         assert e.gancho_graus == 135.0
         assert e.ponta_do_gancho_mm >= max(50.0, 5.0 * e.phi_t_mm)
@@ -519,8 +610,131 @@ def test_estribos_cabem_no_cobrimento_e_nas_cotas(esforcos, armadura, outros):
     maior_s = max(t.s_mm for t in r.trechos if t.comprimento > 0.0) / 1000.0
     vaos = [b - a for a, b in itertools.pairwise(cotas)]
     assert max(vaos) <= maior_s + 1e-9 and cotas[0] <= maior_s
-    # Um estribo e os grampos das duas direções, um embaixo do outro.
-    assert min(vaos) * 1e3 >= 3.0 * armadura["phi_t"]
+    # Os dois estribos do duplo e os grampos das duas direções, empilhados.
+    assert min(vaos) * 1e3 >= 4.0 * armadura["phi_t"] - 1e-6
+
+
+def test_estribo_duplo_posicionado_e_contado_na_massa():
+    """4 barras na face: o interno abraça as duas do meio, em cima do externo."""
+    armadura = {**ARMADURA_1, "s": 75.0}
+    simples = caso(CASO_2, armadura, recuo=True)
+    duplo = caso(CASO_2, armadura, recuo=True, numero_de_ramos=4)
+    e = duplo.armadura_posicionada.estribos[0]
+    assert simples.armadura_posicionada.estribos[0].interno is None
+    assert e.interno_acima_do_externo_m == pytest.approx(0.0063)
+    c1 = duplo.torcao.secao.c1
+    passo = (0.40 - 2.0 * c1) / 3.0
+    fora = (0.0125 + 0.0063) / 2 + recuo_pela_dobra_mm(12.5, 6.3, "CA-50") / 1e3
+    lados_b = sorted({round(b, 9) for _, b in e.interno.contorno})
+    assert lados_b == [pytest.approx(c1 + passo - fora),
+                       pytest.approx(c1 + 2 * passo + fora)]
+    # Do externo ao interno, um passo; entre os do interno, passo + 2·fora.
+    assert duplo.ramos.distancia_mm == pytest.approx((passo + 2 * fora) * 1e3)
+    assert DISTANCIA in simples.exigencias_nao_atendidas
+    assert DISTANCIA not in duplo.exigencias_nao_atendidas
+    assert duplo.A_sw_por_s == pytest.approx(2.0 * simples.A_sw_por_s)
+    assert (duplo.armadura_posicionada.massa_transversal_kg
+            > 1.5 * simples.armadura_posicionada.massa_transversal_kg)
+    # Na torção só o externo conta: a exigência de A90 não muda.
+    assert duplo.torcao.A90_por_s == simples.torcao.A90_por_s
+    topo = duplo.armadura_posicionada.estribos[-1]
+    assert (topo.cotas[-1] + topo.interno_acima_do_externo_m + 0.0063 / 2
+            <= 1.30 - 0.045 + 1e-9)
+
+
+def test_barra_no_canto_do_interno_nao_pede_grampo():
+    """φt 5: as duas barras do meio ficam a mais de 20·φt do canto do externo."""
+    armadura = dict(em_h=2, em_b=4, phi=12.5, phi_t=5.0, s=75.0)
+    assert len(caso(CASO_1, armadura).grampos) == 2
+    assert caso(CASO_1, armadura, numero_de_ramos=4).grampos == ()
+
+
+def test_na_emenda_o_interno_abre_para_abracar_as_esperas():
+    r = caso(CASO_1, {**ARMADURA_1, "s": 75.0}, recuo=True, numero_de_ramos=4)
+    base, resto = (r.armadura_posicionada.estribos[k].interno for k in (0, -1))
+    largura = [max(b for _, b in f.contorno) - min(b for _, b in f.contorno)
+               for f in (base, resto)]
+    assert largura[0] - largura[1] == pytest.approx(2 * 0.0125)
+    assert exigencia(r, BASE, DISTANCIA).adotado == pytest.approx(
+        r.ramos.distancia_na_emenda_mm)
+
+
+# --- REQ-PILARETE-30: recuo da barra pela dobra --------------------------------
+
+@pytest.mark.parametrize("phi, phi_t, recuo", [
+    (10.0, 6.3, 1.30), (10.0, 5.0, 0.73), (12.5, 6.3, 0.94), (16.0, 6.3, 0.42),
+    (16.0, 8.0, 1.17), (10.0, 10.0, 2.93), (16.0, 5.0, 0.0)])
+def test_recuo_pela_dobra(phi, phi_t, recuo):
+    assert recuo_pela_dobra_mm(phi, phi_t, "CA-50") == pytest.approx(recuo, abs=0.006)
+
+
+def test_barra_digitada_fica_no_lugar_e_avisa():
+    armadura = dict(em_h=2, em_b=2, phi=10.0, phi_t=6.3, s=75.0)
+    digitada = caso(CASO_3, armadura)
+    assert digitada.torcao.secao.c1 == pytest.approx(0.0563)
+    assert ("Com a dobra do estribo, o cobrimento fica 1,3 mm menor que o "
+            "declarado.") in digitada.avisos
+    assert not any("dobra" in a for a in caso(CASO_3, armadura, recuo=True).avisos)
+    assert digitada.exigencias_nao_atendidas == caso(
+        CASO_3, armadura, recuo=True).exigencias_nao_atendidas
+
+
+def test_origem_das_posicoes():
+    frase = ("Posições das barras escolhidas pelo programa a partir do cobrimento "
+             "declarado. Execute conforme as cotas do desenho.")
+    padrao = caso(CASO_1, ARMADURA_1)
+    assert padrao.origem_das_posicoes == DIGITADAS
+    assert frase not in padrao.memorial()
+    assert frase in caso(CASO_1, ARMADURA_1,
+                         origem_das_posicoes=DO_PROGRAMA).memorial()
+    with pytest.raises(RecusaForaDeDominio):
+        caso(CASO_1, ARMADURA_1, origem_das_posicoes="OUTRA")
+
+
+# --- A tabela de verificações -------------------------------------------------
+
+@pytest.mark.parametrize("esforcos, armadura, outros", [
+    (CASO_1, ARMADURA_1, {}), (CASO_2, ARMADURA_2, {"numero_de_ramos": 4}),
+    (CASO_1, dict(em_h=2, em_b=2, phi=25.0, phi_t=5.0, s=200.0), {}),
+    ({**CASO_1, "ell": 0.80}, ARMADURA_1, {})])
+def test_as_linhas_sao_o_veredito(esforcos, armadura, outros):
+    """Os números de cada linha dão a mesma resposta que o ``atende`` dela."""
+    r = caso(esforcos, armadura, **outros)
+    reprovadas = tuple(dict.fromkeys(v.nome for v in r.verificacoes if not v.atende))
+    assert reprovadas == r.exigencias_nao_atendidas
+    assert r.atendido is (reprovadas == ())
+    assert [v.atende for v in r.verificacoes] == sorted(
+        v.atende for v in r.verificacoes)
+    for v in r.verificacoes:
+        assert v.item and v.trecho in (None, BASE, CORRENTE, TOPO)
+        if v.limite_e_maximo:
+            assert v.atende is (v.valor <= v.limite * (1 + 1e-9)), v
+        else:
+            assert v.atende is (v.valor >= v.limite * (1 - 1e-9)), v
+    if r.elu_cortante is None:
+        assert not any("ortante" in v.nome or "orção" in v.nome
+                       for v in r.verificacoes)
+
+
+# --- As mudanças nas barras digitadas -----------------------------------------
+
+def test_canto_com_arredondamento_de_ate_1_mm():
+    """Simétrico, mas com a barra do canto 0,8 mm fora do alinhamento."""
+    def barras(desvio):
+        c = 0.058
+        return tuple(BarraLongitudinal(pos_h=h, pos_b=b, area=1e-4) for h, b in (
+            (c, c + desvio), (c, 0.342 - desvio), (0.342, c + desvio),
+            (0.342, 0.342 - desvio), (c + desvio, 0.20), (0.342 - desvio, 0.20),
+            (0.20, c), (0.20, 0.342)))
+    assert cantos_sem_barra(barras(0.0)) == 0
+    assert cantos_sem_barra(barras(0.0008)) == 0
+    assert cantos_sem_barra(barras(0.0015)) == 4
+
+
+def test_quatro_barras_numa_linha_nao_tem_quatro_cantos():
+    linha = [BarraLongitudinal(pos_h=h, pos_b=0.15, area=1e-4)
+             for h in (0.06, 0.12, 0.18, 0.24)]
+    assert cantos_sem_barra(linha) == 2
 
 
 def test_as_cotas_tem_pelo_menos_os_estribos_que_a_conta_usou():
@@ -604,3 +818,197 @@ def test_barras_numa_linha_so_reprovam_sem_quebrar():
 def test_cortante_nas_duas_direcoes_continua_recusado():
     with pytest.raises(RecusaForaDeDominio):
         caso(CASO_1, ARMADURA_1, H_y=10.0)
+
+
+# --- REQ-PILARETE-29, caso 11 (v27.2) ------------------------------------------
+
+DUPLO_1 = {**ARMADURA_1, "s": 75.0, "recuo": True, "numero_de_ramos": 4}
+
+
+def test_caso_11_a_ramos_do_duplo_e_folga_ate_a_espera():
+    ramos = caso(CASO_1, DUPLO_1).ramos
+    assert ramos.distancia_mm == perto(115.0)
+    assert ramos.distancia_na_emenda_mm == perto(140.0)
+    assert ramos.interno.folga_na_emenda_mm == perto(49.6)
+
+
+def test_aviso_diz_quanto_o_interno_e_a_espera_se_sobrepoem():
+    armadura = dict(em_h=2, em_b=7, phi=16.0, phi_t=6.3, s=75.0, recuo=True,
+                    numero_de_ramos=4)
+    r = caso(CASO_1, armadura)
+    passo = (400.0 - 2.0 * (45.0 + 6.3 + 8.0 + recuo_pela_dobra_mm(16.0, 6.3, "CA-50"))) / 6.0
+    sobra = 3.0 * 16.0 + 6.3 + recuo_pela_dobra_mm(16.0, 6.3, "CA-50") - passo
+    x = f"{sobra:.1f}".replace(".", ",")
+    assert ("Na emenda, o estribo interno e a espera da barra vizinha se sobrepõem "
+            f"{x} mm. Afaste as barras ou use barras sem emenda.") in r.avisos
+    sem = caso(CASO_1, armadura, emenda_na_base=SEM_EMENDA)
+    assert not any("sobrepõem" in aviso for aviso in sem.avisos)
+
+
+@pytest.mark.parametrize("s, adotado, atende", [(175.0, 3.563, False), (150.0, 4.156, True)])
+def test_caso_11_b_com_torcao_a_minima_so_conta_o_estribo_externo(s, adotado, atende):
+    r = caso({**CASO_1, "T_d": 5.0, "emenda_na_base": SEM_EMENDA},
+             dict(em_h=2, em_b=4, phi=16.0, phi_t=6.3, s=s, recuo=True,
+                  numero_de_ramos=4))
+    minima = exigencia(r, CORRENTE, MINIMA)
+    assert minima.exigido == perto(4.104) and minima.adotado == perto(adotado)
+    assert minima.atende is atende and r.atendido is atende, r.exigencias_nao_atendidas
+    memorial = "\n".join(r.memorial())
+    assert f"os 2 ramos do estribo externo, os únicos que contam na mínima da torção, {adotado:.4f}"[:-2] in memorial
+    # O cortante continua dividido pelos quatro.
+    assert r.exigencias_dos_estribos.numero_de_ramos == 4
+
+
+def test_cortante_sem_torcao_conta_todos_os_ramos_na_minima():
+    r = caso({**CASO_1, "T_d": None}, DUPLO_1)
+    minima = exigencia(r, CORRENTE, "Armadura transversal mínima, todos os ramos")
+    assert minima.adotado == perto(4 * 0.3117 / 7.5 * 100.0)
+    assert minima.exigido == perto(4.104)
+
+
+@pytest.mark.parametrize("ramos, quantos", [(4, 0), (2, 1)])
+def test_caso_11_c_o_interno_protege_a_barra_do_meio(ramos, quantos):
+    r = caso(CASO_2, dict(em_h=2, em_b=7, phi=10.0, phi_t=6.3, s=75.0, recuo=True,
+                          numero_de_ramos=ramos))
+    assert len(r.grampos) == quantos
+
+
+def test_barra_fora_do_interno_so_conta_com_o_canto_do_externo():
+    """12 barras a 80 mm, interno na 5ª e na 8ª: a 4ª e a 9ª pedem grampo."""
+    barras = barras_no_contorno(h_secao=0.40, b_secao=1.00, c1=0.06, por_face_h=2,
+                                por_face_b=12, phi_mm=16.0)
+    face = [i for i, barra in enumerate(barras) if barra.pos_h < 0.2]
+    face.sort(key=lambda i: barras[i].pos_b)
+    oposta = [i for i, barra in enumerate(barras) if barra.pos_h > 0.2]
+    oposta.sort(key=lambda i: barras[i].pos_b)
+    presos = grampos_necessarios(
+        barras, phi_longitudinal_mm=16.0, phi_t_mm=10.0, recuo_mm=0.0,
+        interno=(face[4], face[7], oposta[4], oposta[7]))
+    assert {grampo.barras[0] for grampo in presos} == {face[3], face[8]}
+
+
+def test_na_emenda_o_interno_protege_um_phi_a_menos():
+    """Eixos a 150 mm, φ 16 e φt 8,75: 174,75 mm sem emenda e 190,75 com ela."""
+    barras = barras_no_contorno(h_secao=0.40, b_secao=0.87, c1=0.06, por_face_h=2,
+                                por_face_b=6, phi_mm=16.0)
+    face = sorted((i for i, barra in enumerate(barras) if barra.pos_h < 0.2),
+                  key=lambda i: barras[i].pos_b)
+    oposta = sorted((i for i, barra in enumerate(barras) if barra.pos_h > 0.2),
+                    key=lambda i: barras[i].pos_b)
+    comum = dict(phi_longitudinal_mm=16.0, phi_t_mm=8.75, recuo_mm=0.0,
+                 interno=(face[1], face[4], oposta[1], oposta[4]))
+    assert grampos_necessarios(barras, **comum) == ()
+    com = grampos_necessarios(barras, **comum, com_emenda=True)
+    assert [grampo.barras[0] for grampo in com] == [face[2], face[3]]
+
+
+@pytest.mark.parametrize("emenda, quantos", [(SEM_EMENDA, 0), (COM_EMENDA, 1)])
+def test_a_emenda_do_pilarete_entra_na_conta_dos_grampos(emenda, quantos):
+    """5 barras a 95 mm, φt 6,3: 117,7 mm do canto do interno, 133,7 com emenda."""
+    r = caso({**CASO_1, "b_secao": 0.50, "ell": 1.60},
+             dict(em_h=2, em_b=5, phi=16.0, phi_t=6.3, s=75.0, recuo=True,
+                  numero_de_ramos=4), emenda_na_base=emenda)
+    assert len(r.grampos) == quantos
+
+
+def test_caso_11_d_os_20_phi_t_contam_o_recuo_da_dobra():
+    r = caso({**CASO_2, "H_x": 115.0}, dict(em_h=2, em_b=5, phi=12.5, phi_t=8.0,
+                                            s=125.0, recuo=True))
+    assert r.atendido is True, r.exigencias_nao_atendidas
+    assert len(r.grampos) == 1  # sem o recuo, 159,6 mm contra 160: nenhum
+
+
+SEM_FORCAS = dict(h_secao=0.30, b_secao=0.40, ell=1.21, N_d=500.0, M_Sd_x=0.0,
+                  H_x=0.0, T_d=None, emenda_na_base=SEM_EMENDA)
+ESTRIBO_FINO = dict(em_h=2, em_b=2, phi=16.0, phi_t=5.0, s=125.0)
+
+
+@pytest.mark.parametrize("h, b", [(0.30, 0.40), (0.40, 0.30)])
+def test_caso_11_e_sem_cortante_a_minima_usa_o_menor_lado(h, b):
+    minima = exigencia(caso({**SEM_FORCAS, "h_secao": h, "b_secao": b}, ESTRIBO_FINO),
+                       CORRENTE, MINIMA)
+    assert minima.exigido == perto(3.078) and minima.adotado == perto(3.142)
+    assert minima.atende
+
+
+@pytest.mark.parametrize("ell, faixa", [(1.20, "FAIXA_A_ELEMENTO_LINEAR"),
+                                        (1.19, "FAIXA_B_FORA_DE_14_4_1")])
+def test_caso_11_f_altura_de_exatamente_3_lados(ell, faixa):
+    assert classificar_faixa(ell=ell, h_secao=0.40, b_secao=0.40).faixa == faixa
+
+
+# Caso 12 (v27.3): espaçamento máximo do estribo.
+
+FRASE_SO_18_4_3 = ("Sem cortante e sem torção, o espaçamento máximo é o de "
+                   "18.4.3.")
+
+
+def _espacamento(h, b, ell, **esforcos):
+    r = caso(dict(h_secao=h, b_secao=b, ell=ell, N_d=500.0, M_Sd_x=0.0,
+                  **{"H_x": 0.0, "T_d": None, **esforcos}),
+             dict(em_h=2, em_b=2, phi=16.0, phi_t=6.3, s=100.0, recuo=True))
+    return r, exigencia(r, CORRENTE, "Espaçamento máximo do estribo")
+
+
+@pytest.mark.parametrize("T_d", [None, 0.0])
+@pytest.mark.parametrize("h, b, ell", [
+    (0.35, 0.55, 1.70), (0.55, 0.35, 1.70), (0.30, 0.30, 1.00), (0.30, 0.30, 0.80)])
+def test_caso_12_a_sem_cortante_e_sem_torcao_vale_so_18_4_3(h, b, ell, T_d):
+    r, maximo = _espacamento(h, b, ell, T_d=T_d)
+    assert maximo.exigido == pytest.approx(192.0) and maximo.item == "18.4.3"
+    assert r.estribos.cortante_verificado is False
+    # Na FAIXA B o motivo é outro, e o memorial já o diz.
+    assert (FRASE_SO_18_4_3 in r.memorial()) is (r.elu_cortante is not None)
+
+
+@pytest.mark.parametrize("h, b, esforcos, limite, item", [
+    (0.35, 0.55, {"T_d": 5.0}, 174.2, "18.3.3.2"),
+    (0.55, 0.35, {"T_d": 5.0}, 174.2, "18.3.3.2"),
+    (0.35, 0.55, {"H_x": 1.0}, 174.2, "18.3.3.2"),
+    (0.55, 0.35, {"H_y": 1.0}, 174.2, "18.3.3.2"),
+    (0.55, 0.35, {"H_x": 1.0}, 192.0, "18.4.3"),
+    (0.35, 0.55, {"H_y": 1.0}, 192.0, "18.4.3")])
+def test_caso_12_b_c_com_torcao_ou_cortante_entra_18_3_3_2(h, b, esforcos, limite,
+                                                          item):
+    r, maximo = _espacamento(h, b, 1.70, **esforcos)
+    assert maximo.exigido == perto(limite) and maximo.item == item
+    assert FRASE_SO_18_4_3 not in r.memorial()
+
+
+def test_memorial_declara_que_barra_e_espera_contam_como_uma():
+    frase = "a barra e a espera encostada nela contam como uma só no limite de duas"
+    assert any(frase in linha for linha in caso(CASO_1, ARMADURA_1).memorial())
+    assert not any(frase in linha for linha in caso(
+        CASO_1, ARMADURA_1, emenda_na_base=SEM_EMENDA).memorial())
+
+
+_TROCA = {"h_secao": "b_secao", "M_Sd_x": "M_Sd_y", "H_x": "H_y", "em_h": "em_b",
+          "F_fend_x_d": "F_fend_y_d"}
+_TROCA |= {b: a for a, b in _TROCA.items()}
+
+
+@pytest.mark.parametrize("armadura", [
+    dict(em_h=2, em_b=4, phi=16.0, phi_t=6.3, s=100.0, numero_de_ramos=4),
+    dict(em_h=3, em_b=5, phi=12.5, phi_t=8.0, s=175.0)])
+@pytest.mark.parametrize("emenda", [COM_EMENDA, SEM_EMENDA])
+@pytest.mark.parametrize("M_y, H, T_d", list(itertools.product(
+    [0.0, 25.0], [0.0, 60.0], [None, 0.0, 12.0])))
+@pytest.mark.parametrize("h, b", [(0.35, 0.55), (0.55, 0.35)])
+def test_girar_90_graus_nao_muda_o_veredito_nem_as_linhas(h, b, M_y, H, T_d,
+                                                          emenda, armadura):
+    entrada = {**COMUNS, "h_secao": h, "b_secao": b, "ell": 1.70, "N_d": 900.0,
+               "M_Sd_x": 60.0, "M_Sd_y": M_y, "H_x": H, "H_y": 0.0, "T_d": T_d,
+               "emenda_na_base": emenda, "recuo": True, **armadura}
+    r = verificar_pilarete(dados({}, **entrada))
+    girado = verificar_pilarete(dados({}, **{
+        _TROCA.get(nome, nome): valor for nome, valor in entrada.items()}))
+
+    def _linhas(resultado):
+        return [(v.nome, v.item, v.atende, v.trecho,
+                 v.valor and pytest.approx(v.valor), v.limite and pytest.approx(v.limite))
+                for v in resultado.verificacoes]
+    assert r.atendido is girado.atendido
+    assert len(r.grampos) == len(girado.grampos)
+    assert _linhas(r) == [
+        (v.nome, v.item, v.atende, v.trecho, v.valor, v.limite)
+        for v in girado.verificacoes]

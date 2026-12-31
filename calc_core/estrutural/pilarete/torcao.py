@@ -29,8 +29,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-
-import numpy as np
+from functools import lru_cache
 
 from calc_core.estrutural.dominio import (
     DECLARADO_EM_TEXTO,
@@ -54,6 +53,7 @@ from calc_core.estrutural.pilarete.cortante import (
     TETO_F_YWD_MPA,
     alpha_v2,
 )
+from calc_core.estrutural.pilarete.ramos import TOLERANCIA_DE_POSICAO_M
 from calc_core.estrutural.pilarete.secao import (
     BarraLongitudinal,
     SecaoRetangular,
@@ -262,7 +262,7 @@ def ordem_no_contorno(barras: tuple[BarraLongitudinal, ...]) -> tuple[int, ...]:
     b0 = min(barra.pos_b for barra in barras)
     b1 = max(barra.pos_b for barra in barras)
     lado_h, lado_b = h1 - h0, b1 - b0
-    tol = 1.0e-9
+    tol = TOLERANCIA_DE_POSICAO_M
 
     def _percurso(indice: int) -> float:
         barra = barras[indice]
@@ -332,6 +332,8 @@ _CELULAS = 80
 
 _ITERACOES = 60
 
+_Vetor = tuple[float, float, float]
+
 
 def tensao_media_no_concreto(secao: SecaoRetangular, *, N_d: float,
                              M_Sd_x: float, M_Sd_y: float) -> float | None:
@@ -345,7 +347,8 @@ def tensao_media_no_concreto(secao: SecaoRetangular, *, N_d: float,
     É o estado que EQUILIBRA N_d, M_Sd,x e M_Sd,y, com seções planas, o
     diagrama do concreto de 8.2.10.1 e sem tração no concreto. Não é o estado
     último de M_Rd. Resolve deformação no centro e as duas curvaturas por
-    Newton, com a seção dividida em malha.
+    Newton, com a seção dividida em malha de 80 x 80. Só ``math`` e listas: a
+    versão do navegador não tem outra biblioteca.
 
     Devolve ``None`` quando não acha equilíbrio dentro dos limites de
     deformação (eps_cu no concreto, 10 por mil no aço): quem chama tem de
@@ -353,74 +356,183 @@ def tensao_media_no_concreto(secao: SecaoRetangular, *, N_d: float,
     """
     concreto, aco = secao.concreto, secao.aco
     h, b = secao.h_secao, secao.b_secao
-    e_c2, n = eps_c2(concreto.fck), n_diagrama(concreto.fck)
-    P = 0.85 * eta_c(concreto.fck) * concreto.fcd * 1000.0
-    f_yd, E_s = aco.fyd * 1000.0, aco.Es * 1000.0
-
     # Coordenadas a partir do centro; positivo do lado que o momento comprime.
-    meio_x = (np.arange(_CELULAS) + 0.5) / _CELULAS
-    X, Y = np.meshgrid((0.5 - meio_x) * h, (0.5 - meio_x) * b, indexing="ij")
-    dA = h * b / _CELULAS ** 2
-    base_c = np.column_stack([np.ones(X.size), X.ravel(), Y.ravel()])
-    base_s = np.array([[1.0, h / 2.0 - barra.pos_h, b / 2.0 - barra.pos_b]
-                       for barra in secao.barras])
-    A_s = np.array([barra.area for barra in secao.barras])
-    if N_d > P * h * b + f_yd * float(np.sum(A_s)):
+    return _tensao_media(
+        h, b, tuple((h / 2.0 - barra.pos_h, b / 2.0 - barra.pos_b, barra.area)
+                    for barra in secao.barras),
+        P=0.85 * eta_c(concreto.fck) * concreto.fcd * 1000.0,
+        n=n_diagrama(concreto.fck), e_c2=eps_c2(concreto.fck),
+        e_cu=eps_cu(concreto.fck), f_yd=aco.fyd * 1000.0, E_s=aco.Es * 1000.0,
+        alvo=(N_d, abs(M_Sd_x), abs(M_Sd_y)))
+
+
+# A escolha das armaduras repete a mesma seção a cada espaçamento de estribo.
+@lru_cache(maxsize=64)
+def _tensao_media(h: float, b: float, acos: tuple[_Vetor, ...], *, P: float,
+                  n: float, e_c2: float, e_cu: float, f_yd: float, E_s: float,
+                  alvo: _Vetor) -> float | None:
+    """A conta de :func:`tensao_media_no_concreto`, em kN e m."""
+    N_d = alvo[0]
+    if N_d > P * h * b + f_yd * sum(area for _, _, area in acos):
         return None  # nem a seção toda esmagada equilibra
-    alvo = np.array([N_d, abs(M_Sd_x), abs(M_Sd_y)])
-    escala = np.array([1.0, h, b]) * max(abs(N_d), 1.0)
+    maior_N = max(abs(N_d), 1.0)
+    escala = (maior_N, h * maior_N, b * maior_N)
+    k_0 = P * n / e_c2
 
-    def _estado(v: np.ndarray):
-        eps = base_c @ v
-        t = np.clip(eps / e_c2, 0.0, 1.0)
-        s_c = P * (1.0 - (1.0 - t) ** n)
-        E_c = np.where((eps > 0.0) & (eps < e_c2),
-                       P * n / e_c2 * (1.0 - t) ** (n - 1.0), 0.0)
-        eps_s = base_s @ v
-        s_s = np.clip(E_s * eps_s, -f_yd, f_yd)
-        E_t = np.where(np.abs(E_s * eps_s) < f_yd, E_s, 0.0)
-        residuo = base_c.T @ s_c * dA + base_s.T @ (s_s * A_s) - alvo
-        rigidez = ((base_c * E_c[:, None]).T @ base_c * dA
-                   + (base_s * (E_t * A_s)[:, None]).T @ base_s)
-        return residuo, rigidez, s_c
+    def _estado(v: _Vetor) -> tuple[_Vetor, list[_Vetor], float]:
+        """(resíduo do equilíbrio, rigidez tangente, força no concreto)."""
+        F, K = _somas_do_concreto(v, h=h, b=b, e_c2=e_c2, n=n)
+        dA = h * b / _CELULAS ** 2
+        forca = [P * dA * parte for parte in F]
+        k = [k_0 * dA * parte for parte in K]
+        no_concreto = forca[0]
+        for x, y, area in acos:
+            tensao = E_s * (v[0] + v[1] * x + v[2] * y)
+            if abs(tensao) < f_yd:
+                EA = E_s * area
+                for m, parte in enumerate((1.0, x, y, x * x, x * y, y * y)):
+                    k[m] += EA * parte
+            else:
+                tensao = math.copysign(f_yd, tensao)
+            forca[0] += tensao * area
+            forca[1] += tensao * area * x
+            forca[2] += tensao * area * y
+        return (tuple(f - a for f, a in zip(forca, alvo)),
+                [(k[0], k[1], k[2]), (k[1], k[3], k[4]), (k[2], k[4], k[5])],
+                no_concreto)
 
-    E_0 = P * n / e_c2
-    v = np.array([N_d / (E_0 * h * b),
-                  12.0 * alvo[1] / (E_0 * b * h ** 3),
-                  12.0 * alvo[2] / (E_0 * h * b ** 3)])
-    residuo, rigidez, s_c = _estado(v)
-    norma = float(np.max(np.abs(residuo / escala)))
-    piso = np.diag([1.0, h * h / 12.0, b * b / 12.0]) * E_0 * h * b * 1.0e-9
+    def _norma(residuo: _Vetor) -> float:
+        return max(abs(r) / e for r, e in zip(residuo, escala))
+
+    v = (N_d / (k_0 * h * b), 12.0 * alvo[1] / (k_0 * b * h ** 3),
+         12.0 * alvo[2] / (k_0 * h * b ** 3))
+    residuo, rigidez, no_concreto = _estado(v)
+    norma = _norma(residuo)
+    piso = [parte * k_0 * h * b * 1.0e-9
+            for parte in (1.0, h * h / 12.0, b * b / 12.0)]
     for _ in range(_ITERACOES):
         if norma <= 1.0e-8:
             break
-        passo = np.linalg.solve(rigidez + piso, -residuo)
+        passo = _resolver_3x3(
+            [[k + (piso[i] if i == j else 0.0) for j, k in enumerate(linha)]
+             for i, linha in enumerate(rigidez)], [-r for r in residuo])
         fator = 1.0
         while fator > 1.0e-3:
-            tentativa = _estado(v + fator * passo)
-            nova = float(np.max(np.abs(tentativa[0] / escala)))
+            novo_v = tuple(a + fator * d for a, d in zip(v, passo))
+            tentativa = _estado(novo_v)
+            nova = _norma(tentativa[0])
             if nova < norma:
                 break
             fator /= 2.0
         else:
             return None
-        v = v + fator * passo
-        residuo, rigidez, s_c = tentativa
-        norma = nova
+        v, norma = novo_v, nova
+        residuo, rigidez, no_concreto = tentativa
     if norma > 1.0e-6:
         return None
-    cantos = [v[0] + sh * v[1] * h / 2.0 + sb * v[2] * b / 2.0
-              for sh in (-1.0, 1.0) for sb in (-1.0, 1.0)]
-    if (max(cantos) > eps_cu(concreto.fck)
-            or float(np.max(np.abs(base_s @ v))) > EPS_S_MAXIMO):
+    maior_no_concreto = v[0] + abs(v[1]) * h / 2.0 + abs(v[2]) * b / 2.0
+    maior_no_aco = max(abs(v[0] + v[1] * x + v[2] * y) for x, y, _ in acos)
+    if maior_no_concreto > e_cu or maior_no_aco > EPS_S_MAXIMO:
         return None
     area = _area_comprimida(v, h, b)
     if area <= 0.0:
         return 0.0
-    return float(np.sum(s_c)) * dA / area / 1000.0
+    return no_concreto / area / 1000.0
 
 
-def _area_comprimida(v: np.ndarray, h: float, b: float) -> float:
+def _resolver_3x3(A: list[list[float]], y: list[float]) -> _Vetor:
+    """Sistema linear 3x3, por eliminação com pivô."""
+    M = [[*linha, termo] for linha, termo in zip(A, y)]
+    for c in range(3):
+        pivo = max(range(c, 3), key=lambda i: abs(M[i][c]))
+        M[c], M[pivo] = M[pivo], M[c]
+        for i in range(c + 1, 3):
+            f = M[i][c] / M[c][c]
+            for j in range(c, 4):
+                M[i][j] -= f * M[c][j]
+    x = [0.0, 0.0, 0.0]
+    for i in (2, 1, 0):
+        x[i] = (M[i][3] - sum(M[i][j] * x[j] for j in range(i + 1, 3))) / M[i][i]
+    return (x[0], x[1], x[2])
+
+
+def _somas_do_concreto(v: _Vetor, *, h: float, b: float, e_c2: float,
+                       n: float) -> tuple[_Vetor, list[float]]:
+    """Somas, na malha, da tensão/P e da rigidez/(P·n/eps_c2) do concreto.
+
+    Devolve ([1, x, y] da tensão, [1, x, y, x², xy, y²] da rigidez). Em cada
+    fileira a deformação varia por igual de célula em célula: o patamar é uma
+    contagem e a parábola (n = 2, até C50) é soma de potências, sem percorrer
+    as células. Acima de C50 a curva não é polinômio e a fileira é percorrida.
+    """
+    N = _CELULAS
+    dx, dy = h / N, b / N
+    # A malha é simétrica: troca-se o sentido de y para eps só diminuir.
+    sentido = 1.0 if v[2] >= 0.0 else -1.0
+    y_0 = (N - 1) / 2.0 * dy
+    B = abs(v[2]) * dy / e_c2
+    S0 = Sx = Sy = K0 = Kx = Ky = Kxx = Kxy = Kyy = 0.0
+    for i in range(N):
+        x = ((N - 1) / 2.0 - i) * dx
+        A = (v[0] + v[1] * x) / e_c2 + B * (N - 1) / 2.0  # t = A − B·j
+        if A <= 0.0:
+            continue
+        if B * N > 1.0e-14:
+            cheias = 0 if A < 1.0 else math.floor((A - 1.0) / B) + 1
+            comprimidas = math.ceil(A / B)
+            if comprimidas > N:
+                comprimidas = N
+                cheias = min(cheias, N)
+        else:
+            cheias, comprimidas = (N if A >= 1.0 else 0), N
+        s = float(cheias)
+        s_y = cheias * (y_0 - dy * (cheias - 1) / 2.0)
+        m = comprimidas - cheias
+        if m > 0:
+            t_a, y_a = A - B * cheias, y_0 - dy * cheias
+            p1 = m * (m - 1) / 2.0
+            p2 = p1 * (2 * m - 1) / 3.0
+            if n == 2.0:
+                p3 = p1 * p1
+                s_0, s_1, s_2 = t_a * (2.0 - t_a), 2.0 * B * (t_a - 1.0), -B * B
+                da_curva = m * s_0 + p1 * s_1 + p2 * s_2
+                da_curva_k = p1 * s_0 + p2 * s_1 + p3 * s_2
+                e_0 = 1.0 - t_a
+                e, e_k, e_kk = (m * e_0 + p1 * B, p1 * e_0 + p2 * B,
+                                p2 * e_0 + p3 * B)
+            elif B * N <= 1.0e-14:
+                u = (1.0 - t_a) ** (n - 1.0)
+                valor = 1.0 - u * (1.0 - t_a)
+                da_curva, da_curva_k = m * valor, p1 * valor
+                e, e_k, e_kk = m * u, p1 * u, p2 * u
+            else:
+                da_curva = da_curva_k = e = e_k = e_kk = 0.0
+                for k in range(m):
+                    falta = max(0.0, 1.0 - t_a + B * k)
+                    u = falta ** (n - 1.0)
+                    valor = 1.0 - u * falta
+                    da_curva += valor
+                    da_curva_k += valor * k
+                    e += u
+                    e_k += u * k
+                    e_kk += u * k * k
+            s += da_curva
+            s_y += y_a * da_curva - dy * da_curva_k
+            e_y = y_a * e - dy * e_k
+            K0 += e
+            Kx += e * x
+            Ky += e_y
+            Kxx += e * x * x
+            Kxy += e_y * x
+            Kyy += y_a * y_a * e - 2.0 * y_a * dy * e_k + dy * dy * e_kk
+        S0 += s
+        Sx += s * x
+        Sy += s_y
+    return ((S0, Sx, sentido * Sy),
+            [K0, Kx, sentido * Ky, Kxx, sentido * Kxy, Kyy])
+
+
+def _area_comprimida(v: _Vetor, h: float, b: float) -> float:
     """Área da seção com deformação de compressão, recortando o retângulo."""
     cantos = [(h / 2, b / 2), (h / 2, -b / 2), (-h / 2, -b / 2), (-h / 2, b / 2)]
     valor = [v[0] + v[1] * x + v[2] * y for x, y in cantos]

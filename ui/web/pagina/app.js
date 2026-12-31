@@ -13,10 +13,11 @@ const ICONES = {
   desenhos: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path class="o" d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   memorial: '<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5"/><path class="o" d="M9 12h7M9 15h7M9 18h4"/>',
   criterios: '<path d="M5 11h14v9.5H5z"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
+  pilarete: '<path d="M8.5 3h7v12h-7z"/><path d="M3 15h18v5.5H3z"/><path class="o" d="M8.5 6h7M8.5 9h7M8.5 12h7"/>',
 };
 const NOMES = {
   geometria: 'Geometria', cargas: 'Cargas', solo: 'Solo', armaduras: 'Armaduras', resultados: 'Resultados',
-  geotecnia: 'Geotecnia', desenhos: 'Desenhos', memorial: 'Memorial', criterios: 'Critérios',
+  geotecnia: 'Geotecnia', desenhos: 'Desenhos', memorial: 'Memorial', criterios: 'Critérios', pilarete: 'Pilarete',
 };
 const PAGINAS = {
   geometria: 'Pilar, medidas da sapata e croqui', cargas: 'Ações por caso de carga',
@@ -25,7 +26,7 @@ const PAGINAS = {
   geotecnia: ['Placa rígida', 'Molas de Winkler', 'Grelha', 'Solo em blocos', 'Elementos finitos', 'Perfil do solo'],
   desenhos: ['Armação 3D', 'Modelo 3D', 'Cortes', 'Momentos'],
   memorial: ['Folhas', 'Identificação', 'Conteúdo'],
-  criterios: [],
+  criterios: [], pilarete: [],
 };
 const DE_RESULTADO = ['resultados', 'geotecnia', 'desenhos', 'memorial'];
 
@@ -90,6 +91,7 @@ const criterios = () => D.grupos.flatMap(g => g[1]);
 const padrao = chave => criterios().find(c => c.chave === chave)?.padrao ?? 0;
 
 function receber(projeto) {
+  if ('pilarete' in projeto) { E.pilarete = projeto.pilarete; delete projeto.pilarete; }
   E.projeto = projeto;
   E.usar = { Q: false, W: false };
   const casos = {};
@@ -145,12 +147,12 @@ async function calcular() {
   if (calculando) { pendente = true; return; }
   calculando = true;
   const texto = JSON.stringify(montar());
-  avisar('Calculando…');
+  avisar('Calculando…', '', false, 'sapata');
   let r;
   try { r = JSON.parse(await chamar('calcular', texto)); } catch (e) { r = { erro: esc(e.message) }; }
   calculando = false;
   if (pendente) { pendente = false; return calcular(); }
-  if (r.erro) { avisar(r.erro, 'erro', true); return; }
+  if (r.erro) { avisar(r.erro, 'erro', true, 'sapata'); return; }
   R = r;
   filme = { ...filme, ...PARADO };
   if (!r.combinacoes) throw new Error('resultado incompleto');
@@ -158,7 +160,7 @@ async function calcular() {
   if (R.automatico) E.automatico = { geometria: r.geometria, armaduras: r.armaduras };
   memorial = null;
   atual = texto === JSON.stringify(montar());
-  avisar('Processado', 'ok');
+  avisar('Processado', 'ok', false, 'sapata');
   situar();
   if (DE_RESULTADO.includes(modulo)) mostrar(true);
   else if (modulo === 'armaduras' || modulo === 'geometria') ligarCopias();
@@ -166,18 +168,26 @@ async function calcular() {
 const DONO = [['casos.', 'cargas'], ['projeto.solo.f', 'criterios'], ['projeto.solo.coef', 'criterios'], ['projeto.solo', 'solo'], ['arranjo', 'armaduras'],
   ['projeto.opcoes.kv', 'armaduras'], ['projeto.pilar', 'geometria'], ['medidas', 'geometria'], ['pe', 'geometria'], ['', 'criterios']];
 const nomesDosModulos = f => [...new Set(f.map(c => NOMES[DONO.find(([k]) => c.startsWith(k))[1]]))].join(', ');
-function avisar(texto, classe = '', html = false) {
-  const e = $('#estado');
+// A sapata e o pilarete têm cada um o seu recado: um não aparece no módulo do outro.
+const recados = { sapata: ['', '', false], pilarete: ['', '', false] };
+const deQuem = () => modulo === 'pilarete' ? 'pilarete' : 'sapata';
+function avisar(texto, classe = '', html = false, dono = deQuem()) {
+  recados[dono] = [texto, classe, html];
+  if (dono === deQuem()) mostrarRecado();
+}
+function mostrarRecado() {
+  const e = $('#estado'), [texto, classe, html] = recados[deQuem()];
   e.className = classe;
   html ? e.innerHTML = texto : e.textContent = texto;
   e.title = e.textContent;
 }
 function situar() {
+  if (!atual && !calculando) avisar(FALTA_PROCESSAR(), 'alerta', false, 'sapata');
+  if (modulo === 'pilarete') return situarPilarete();
   const s = $('#situacao');
   s.innerHTML = !R ? '<b>Sem cálculo</b>' : !atual ? '<b>Desatualizado</b><span>Processe de novo.</span>'
     : `<b style="color:${R.aprovada ? '#9ccc9e' : '#ff9e8f'}">${R.aprovada ? 'Aprovada' : 'Reprovada'}</b><span>${esc(R.medidas)}</span>`;
   marcarVencido();
-  if (!atual && !calculando) avisar(FALTA_PROCESSAR(), 'alerta');
 }
 // Faixa das telas de resultado: nenhuma mensagem passageira a apaga. O memorial não mostra
 // folha vencida, só o pedido de processar.
@@ -190,6 +200,7 @@ function trocarProjeto(projeto) {
   receber(projeto);
   mudou();
   mostrar();
+  return abrirPilarete();
 }
 
 // -------------------------------------------------------------------- campos
@@ -218,7 +229,10 @@ const marca = (rotulo, caminho, op = {}) =>
 
 document.addEventListener('input', ev => {
   const e = ev.target;
-  if (e.dataset.num) {
+  if (e.dataset.busca) busca[e.dataset.busca] = e.value;
+  else if (e.dataset.barra) { const [barra, eixo] = e.dataset.barra.split('.').map(Number); pilar('posicao', { barra, eixo, valor: e.value }); }
+  else if (e.dataset.pil) pilar('mudar', { chave: e.dataset.pil, valor: e.type === 'checkbox' ? (e.checked ? 'sim' : '') : e.value });
+  else if (e.dataset.num) {
     const c = e.dataset.num, op = JSON.parse(e.dataset.op), v = lerNumero(e.value), vazio = !e.value.trim();
     const bom = vazio ? op.vazio : !Number.isNaN(v) && (op.negativo || v >= (op.menor ?? 0)) && !(op.estrito && v <= (op.menor ?? 0));
     e.classList.toggle('ruim', !bom);
@@ -252,7 +266,7 @@ document.addEventListener('change', ev => {
     if (!doMemorial) mostrar(true);
   } else if (e.dataset.vista) mudarVista(e.dataset.vista, e.type === 'checkbox' ? e.checked : e.value, e);
 });
-document.addEventListener('focusin', ev => { if (ev.target.dataset.num) { ev.target.select(); depois(ev.target.dataset.num, true); } });
+document.addEventListener('focusin', ev => { if (ev.target.matches('.num:not([data-num])')) ev.target.select(); if (ev.target.dataset.num) { ev.target.select(); depois(ev.target.dataset.num, true); } });
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-acao]');
   if (b) ACOES[b.dataset.acao](b.dataset.valor, b);
@@ -358,6 +372,7 @@ const TELAS = {
   desenhos() { return DESENHO[pagina.desenhos](); },
   memorial() { return MEMORIAL[pagina.memorial](); },
   criterios() { return `<div class="trava${travado ? '' : ' aberta'}"><b>${travado ? 'Travado: os valores não podem ser editados' : 'Destravado: edição liberada'}</b><button data-acao="padroes"${travado ? ' disabled' : ''}>Voltar aos padrões</button><button data-acao="trava" class="${travado ? '' : 'ouro'}">${travado ? 'Destravar para editar' : 'Travar'}</button></div><div class="grade">${CRITERIO[pagina.criterios]()}</div>`; },
+  pilarete() { return PILARETE[pagina.pilarete](); },
 };
 
 // ---------------------------------------------------------------- resultados
@@ -683,10 +698,142 @@ async function mostrarMateriais() {
   if ($('#materiais')) $('#materiais').innerHTML = [m.concreto, m.aco].filter(Boolean).join('\n');
 }
 
+// ------------------------------------------------------------------ pilarete
+// Módulo à parte: não lê nem altera nada da sapata. O programa guarda o que foi digitado e
+// devolve, a cada ação, tudo o que a página mostra.
+let P = null, busca = {}, travadoPil = true;
+const fechadoPil = k => P.fora.includes(k) || travadoPil && D.pilarete.travados.includes(k);
+async function pilar(acao, dados = {}) {
+  const antes = P;
+  P = await pedir('pilarete', { acao, ...dados });
+  E.pilarete = P.guardar;
+  if (P.aviso) avisar(P.aviso, 'erro', false, 'pilarete');
+  if (modulo !== 'pilarete' || !antes) return;
+  situar();
+  acompanharPilarete();
+}
+const abrirPilarete = () => pilar('abrir', { bloco: E.pilarete ?? null }).then(() => { if (modulo === 'pilarete') mostrar(true); });
+function situarPilarete() {
+  const [selo, titulo, detalhe] = P.situacao;
+  $('#situacao').innerHTML = `<b${selo === 'erro' ? ' style="color:#ff9e8f"' : ''}>${esc(titulo)}</b><span>${esc(detalhe)}</span>`;
+}
+const interrogacao = texto => texto ? `<button class="ajuda" data-acao="ajuda" data-valor="${esc(texto)}" aria-label="Ajuda" aria-expanded="false">?</button>` : '<span></span>';
+function campoPilarete(c) {
+  const v = P.campos[c.chave], fora = fechadoPil(c.chave) ? ' disabled' : '', id = `pil-${c.chave}`, dado = `id="${id}" data-pil="${c.chave}"${fora}`;
+  const nota = c.nota ? `<p class="nota">${c.nota}</p>` : '';
+  if (c.tipo === 'marca') return `<div class="campo pil"><label class="escolha"><input type="checkbox" ${dado}${v ? ' checked' : ''}>${c.nome}</label>${interrogacao(c.ajuda)}</div>${nota}`;
+  if (c.tipo === 'pergunta') return `<div class="campo pil" role="radiogroup" aria-labelledby="${id}-n"><span id="${id}-n">${c.nome}</span><div class="par">${[['sim', 'Sim'], ['nao', 'Não']].map(([x, t]) =>
+    `<label class="escolha"><input type="radio" name="${id}" value="${x}" data-pil="${c.chave}"${fora}${v === x ? ' checked' : ''}>${t}</label>`).join('')}</div>${interrogacao(c.ajuda)}</div>${nota}`;
+  const controle = c.tipo === 'lista'
+    ? `<select ${dado}><option value=""${v ? '' : ' selected'} disabled>${D.pilarete.escolha}</option>${c.opcoes.map(([x, t]) => `<option value="${esc(x)}"${x === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+    : `<input type="text" ${dado} value="${esc(v)}" autocomplete="off"${c.tipo === 'texto' ? '' : ' inputmode="decimal" class="num"'}>`;
+  return `<div class="campo pil t-${c.tipo}"><label for="${id}">${c.nome}</label>${controle}${interrogacao(c.ajuda)}</div>${nota}`;
+}
+const grupoPilarete = (pagina, titulo, antes = '', fim = '') => cartao(titulo, antes + D.pilarete.campos.filter(c => c.pagina === pagina && c.grupo === titulo).map(campoPilarete).join('') + fim);
+const gruposDe = pagina => [...new Set(D.pilarete.campos.filter(c => c.pagina === pagina).map(c => c.grupo))];
+const linhasDeBarras = () => P.barras.map((b, i) => `<tr><td>${i + 1}</td>${b.map((v, eixo) =>
+  `<td><input type="text" inputmode="decimal" class="num" data-barra="${i}.${eixo}" value="${esc(v)}" autocomplete="off" aria-label="Barra ${i + 1}, posição na direção de ${'hb'[eixo]}"></td>`).join('')}<td><button data-acao="tirarBarra" data-valor="${i}" aria-label="Tirar a barra ${i + 1}">Tirar</button></td></tr>`).join('');
+const opcoesPilarete = () => P.opcoes.length ? `<div class="rola"><table class="tabela"><thead><tr>${D.pilarete.colunas_das_opcoes.map(c => `<th>${c}</th>`).join('')}<th></th></tr></thead><tbody>${P.opcoes.map((o, i) =>
+  `<tr>${o.map((v, k) => `<td data-t="${esc(D.pilarete.colunas_das_opcoes[k])}">${esc(v)}${!i && !k ? `<br><small>${D.pilarete.menor_area}</small>` : ''}</td>`).join('')}<td><button data-acao="usarOpcao" data-valor="${i}">Usar esta armadura</button></td></tr>`).join('')}</tbody></table></div><p>${D.pilarete.rodape}</p>`
+  : `<p class="sobra${P.problema ? ' perigo' : ''}">${P.sem_opcoes}</p>`;
+const COR_SITUACAO = { 'Atende': 'ok', 'Não atende': 'nao', 'Falta decidir': 'nao', 'Não verificado': 'talvez' };
+const PILARETE = [
+  () => `<div class="grade">${(g => [0, 1].map(lado => `<div class="coluna">${g.filter(t => lado === +['Esforços de cálculo', 'Ligação com a sapata', D.pilarete.grupo_do_cortante].includes(t)).map(t =>
+    t === D.pilarete.grupo_travado ? grupoPilarete('Dados', t, `<div class="cadeado"><b>${travadoPil ? 'Travado' : 'Destravado: edição liberada'}</b><button data-acao="travaPilarete">${travadoPil ? 'Destravar para editar' : 'Travar'}</button></div>`)
+    : t === D.pilarete.grupo_do_cortante ? grupoPilarete('Dados', t, '<p class="nota aviso" id="pil-cortante"></p>', `<p>${D.pilarete.estribos_a_90}.</p>`) : grupoPilarete('Dados', t)).join('')}</div>`).join(''))(gruposDe('Dados'))}</div>`,
+  () => `<div class="grade">${cartao('Armaduras que atendem', `<div id="pil-opcoes"></div><details class="mais"><summary>${D.pilarete.criterios}</summary>${D.pilarete.busca.map(([k, nome, v]) =>
+    `<label class="campo sem-u">${nome}<input type="text" data-busca="${k}" value="${esc(busca[k] ?? v)}"></label>`).join('')}</details>`, 'larga')}
+    ${grupoPilarete('Armaduras', 'Barras', '', `<table class="entrada"><thead><tr><th>Barra</th><th>Posição na<br>direção de h (m)</th><th>Posição na<br>direção de b (m)</th><th></th></tr></thead><tbody id="pil-barras"></tbody></table>
+      <p id="pil-posicoes"></p><div class="botoes"><button data-acao="porBarra">Acrescentar barra</button></div>`)}${grupoPilarete('Armaduras', 'Estribos')}</div>`,
+  () => '<div id="pil-resultado"></div>',
+  () => P.verificado ? paginaDes(tela('pilarete'), grupoOp('Legenda', '<ul class="legenda" id="pil-legenda"></ul>')) : `<div class="falta"><p>${D.pilarete.sem_desenho}</p></div>`,
+];
+function resultadoPilarete() {
+  const r = P.resultado;
+  if (!P.verificado) return r.titulo ? `<div class="grade">${cartao(r.titulo, `<p class="sobra" style="color:inherit">${r.texto}</p>`, 'larga')}</div>` : `<div class="falta"><p>${r.texto}</p></div>`;
+  const linha = x => `<tr><td>${x.nome}${x.texto ? `<br><small>${x.texto}</small>` : ''}</td><td>${x.valor}</td><td>${x.limite}</td><td class="${COR_SITUACAO[x.situacao] || ''}">${x.situacao}</td></tr>`;
+  const [chave, nome] = D.pilarete.aceite;
+  return `<div class="veredito"><strong${r.atendido ? '' : ' class="nao"'}>${r.veredito}</strong></div>
+    ${r.decidir ? `<div class="bloco pil-aceite"><label for="pil-aceite">${nome}</label><input type="text" id="pil-aceite" data-chave="${chave}"><button data-acao="aceitar">Aceitar e verificar</button></div>` : ''}
+    <div class="bloco"><div class="rola"><table class="tabela" id="pil-tabela"><thead><tr>${D.pilarete.colunas_do_resultado.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${r.linhas.map(linha).join('')}</tbody></table></div>
+    ${r.destaques.map(t => `<p class="nota aviso">${t}</p>`).join('')}${r.notas.map(t => `<p class="nota">${t}</p>`).join('')}</div>
+    <div class="bloco"><h2>Memorial do pilarete</h2><div class="botoes"><button data-acao="copiarMemorial">Copiar</button><button data-acao="salvarMemorial"${baixar ? '' : ' hidden'}>Salvar</button></div><pre id="pil-memorial">${r.memorial}</pre></div>`;
+}
+// Leva à página aberta o que o programa devolveu. O campo em que se está digitando não muda.
+function acompanharPilarete(tudo) {
+  document.querySelectorAll('[data-pil]').forEach(e => {
+    const v = P.campos[e.dataset.pil];
+    e.disabled = fechadoPil(e.dataset.pil);
+    if (e.type === 'radio') e.checked = e.value === v; else if (e.type === 'checkbox') e.checked = !!v;
+    else if (e !== document.activeElement && e.value !== v) e.value = v;
+  });
+  const por_ = (id, html) => { const e = $(id); if (e && (tudo || e.dataset.html !== html)) { e.innerHTML = html; e.dataset.html = html; return e; } };
+  por_('#pil-cortante', P.do_cortante || '&nbsp;');
+  por_('#pil-opcoes', opcoesPilarete());
+  por_('#pil-posicoes', esc(P.das_posicoes));
+  por_('#pil-resultado', resultadoPilarete());
+  if (P.verificado) por_('#pil-legenda', P.resultado.legenda.map(([cor, t]) => `<li><i style="background:${esc(cor)}"></i>${esc(t)}</li>`).join(''));
+  const corpo = $('#pil-barras');
+  if (corpo && !corpo.contains(document.activeElement?.closest?.('input'))) corpo.innerHTML = linhasDeBarras();
+}
+async function agirNoPilarete(acao, dados, pag) {
+  // Com torção a escolha leva alguns segundos no navegador: diz que está trabalhando.
+  const botoes = [$('#b-calcular'), $('#b-escolher')], espera = acao === 'escolher' ? 'Procurando armaduras…' : 'Verificando…';
+  avisar(espera, '', false, 'pilarete');
+  botoes.forEach(b => { b.disabled = true; });
+  try { await pilar(acao, dados); } finally {
+    botoes.forEach(b => { b.disabled = false; });
+    if (recados.pilarete[0] === espera) avisar('', '', false, 'pilarete');
+  }
+  if (modulo !== 'pilarete') return;
+  pagina.pilarete = pag;
+  mostrar();
+}
+const verificarPilarete = () => agirNoPilarete('verificar', {}, pagina.pilarete === 3 && P.verificado ? 3 : 2);
+const escolherArmaduras = () => agirNoPilarete('escolher', { busca: Object.fromEntries(D.pilarete.busca.map(([k, , v]) => [k, busca[k] ?? v])) }, 1);
+function fecharAjuda() {
+  $('#ajuda').hidden = true;
+  document.querySelectorAll('.ajuda[aria-expanded=true]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+document.addEventListener('click', ev => { if (!ev.target.closest('.ajuda, #ajuda')) fecharAjuda(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') fecharAjuda(); });
+document.addEventListener('scroll', fecharAjuda, true);
+
 // --------------------------------------------------------------------- ações
 const ACOES = {
-  modulo(m) { modulo = m; mostrar(); },
-  pagina(i) { pagina[modulo] = +i; mostrar(); },
+  ajuda(html, b) {
+    const era = b.getAttribute('aria-expanded') === 'true', a = $('#ajuda');
+    fecharAjuda();
+    if (era) return;
+    b.setAttribute('aria-expanded', 'true');
+    a.innerHTML = html;
+    a.hidden = false;
+    const r = b.getBoundingClientRect(), w = a.offsetWidth, h = a.offsetHeight;
+    a.style.left = `${Math.max(8, Math.min(r.right + 6, innerWidth - w - 8))}px`;
+    a.style.top = `${Math.max(8, r.right + 6 + w > innerWidth - 8 && r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.min(r.top, innerHeight - h - 8))}px`;
+  },
+  async travaPilarete() {
+    if (travadoPil && !await perguntar(`<h2>Destravar coeficientes</h2>${esc(D.pilarete.destravar)}`, 'Destravar')) return;
+    travadoPil = !travadoPil;
+    mostrar(true);
+  },
+  porBarra() { return pilar('por_barra'); },
+  tirarBarra(i) { return pilar('tirar_barra', { barra: +i }); },
+  usarOpcao(i) { return agirNoPilarete('usar', { indice: +i }, 2); },
+  async aceitar() {
+    const e = $('#pil-aceite');
+    await pedir('pilarete', { acao: 'mudar', chave: e.dataset.chave, valor: e.value });
+    return verificarPilarete();
+  },
+  async copiarMemorial() {
+    try { await navigator.clipboard.writeText(P.resultado.texto_do_memorial); avisar('Memorial copiado', 'ok'); } catch {
+      getSelection().selectAllChildren($('#pil-memorial'));
+      avisar(document.execCommand('copy') ? 'Memorial copiado' : 'O texto está selecionado: use Copiar do navegador.', 'ok');
+    }
+  },
+  salvarMemorial() { return salvar('memorial do pilarete.txt', P.resultado.texto_do_memorial); },
+  modulo(m) { modulo = m; travadoPil = true; mostrar(); situar(); },
+  pagina(i) { pagina[modulo] = +i; travadoPil = true; mostrar(); },
   modo(v) { E.imposta = v === 'sim'; mudou(); mostrar(true); },
   copiarGeometria() {
     const { a, b, h, h0 } = E.automatico.geometria;
@@ -831,7 +978,13 @@ function mostrar(mesma) {
   const c = $('#conteudo'), rolagem = mesma ? c.scrollTop : 0, lado = mesma ? document.querySelector('.opcoes')?.scrollTop : 0;
   const ativo = mesma && document.activeElement?.dataset?.marca;
   document.querySelectorAll('#modulos button').forEach(b => b.dataset.valor === modulo ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  const nele = modulo === 'pilarete';
   $('#titulo').textContent = NOMES[modulo];
+  $('#b-calcular').textContent = nele ? 'Verificar pilarete' : 'Processar';
+  $('#b-escolher').hidden = $('#tarja').hidden = !nele;
+  $('#b-exemplo').disabled = nele;       // o exemplo é da sapata
+  mostrarRecado();
+  fecharAjuda();
   const ps = PAGINAS[modulo];
   $('#paginas').innerHTML = Array.isArray(ps) ? ps.map((p, i) => `<button role="tab" aria-selected="${pagina[modulo] === i}" data-acao="pagina" data-valor="${i}">${esc(p)}</button>`).join('') : `<p>${ps}</p>`;
   if (!mesma) $('#paginas [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -847,6 +1000,7 @@ function mostrar(mesma) {
   c.querySelectorAll('[data-situacao]').forEach(s => situarCriterio(s, s.dataset.situacao));
   ligarCopias();
   mostrarMateriais();
+  if (nele) acompanharPilarete(true);
   if (modulo === 'memorial' && pagina.memorial === 0 && R) mostrarFolhas().catch(e => { $('#n-folhas').textContent = `O memorial falhou: ${e.message}`; });
 }
 function botaoEnviar() {
@@ -858,7 +1012,8 @@ function botaoEnviar() {
 }
 
 $('#b-enviar').onclick = () => { ACOES.enviarModulo(NOMES[modulo], { checked: !E.enviados.includes(NOMES[modulo]) }); botaoEnviar(); };
-$('#b-calcular').onclick = calcular;
+$('#b-calcular').onclick = () => modulo === 'pilarete' ? verificarPilarete() : calcular();
+$('#b-escolher').onclick = escolherArmaduras;
 document.addEventListener('toggle', ev => { if (ev.target.matches?.('.mais')) vista.mais = ev.target.open; }, true);
 $('#b-escopo').onclick = () => perguntar(`<h2>Escopo do programa</h2>${D.aviso_completo}\n\nO cálculo roda em Python dentro do navegador, com o Pyodide (licença MPL 2.0) e a biblioteca padrão do Python (licença PSF). Nada do que você digita sai deste aparelho.`);
 $('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Os dados digitados serão trocados pelos do exemplo.', 'Carregar')) { trocarProjeto(structuredClone(D.exemplo)); } };
@@ -869,12 +1024,12 @@ $('#arquivo').onchange = async ev => {
   if (!f) return;
   const r = JSON.parse(await chamar('abrir', await f.text()));
   if (r.erro) return avisar(r.erro, 'erro');
-  trocarProjeto(r.projeto);
+  await trocarProjeto({ pilarete: null, ...r.projeto });
 };
 $('#b-salvar').onclick = async () => {
   if (faltas().length) return avisar('Corrija os campos em vermelho antes de salvar.', 'erro');
   const obra = E.projeto.documento.identificacao.obra.trim().replace(/[\\/:*?"<>|]/g, '-');
-  await salvar(`${obra || 'projeto'}.s7proj.json`, JSON.stringify(montar(), null, 2));
+  await salvar(`${obra || 'projeto'}.s7proj.json`, JSON.stringify({ ...montar(), ...(E.pilarete && { pilarete: E.pilarete }) }, null, 2));
 };
 
 async function comecar(guardado) {
@@ -882,7 +1037,9 @@ async function comecar(guardado) {
   try { D = await abrirPrograma(); } catch (e) { return falhou(e.message); }
   $('#aviso').textContent = D.aviso;
   PAGINAS.criterios = D.paginas_criterios;
-  pagina = { resultados: 0, geotecnia: 0, desenhos: 0, memorial: 0, criterios: 0 };
+  pagina = { resultados: 0, geotecnia: 0, desenhos: 0, memorial: 0, criterios: 0, pilarete: 0 };
+  PAGINAS.pilarete = D.pilarete.paginas;
+  $('#tarja').innerHTML = `<span>${D.pilarete.faixa}</span>${interrogacao(D.pilarete.sobre)}`;
   for (const [k, v] of Object.entries(D.imagens)) { imagens[k] = new Image(); imagens[k].src = `data:image/png;base64,${v}`; }
   await Promise.all(Object.values(imagens).map(i => i.decode()));
   $('#brasao').src = semFundo(imagens.brasao);
@@ -894,6 +1051,7 @@ async function comecar(guardado) {
     for (const k in vista) if (k in guardado.vista) vista[k] = vista[k]?.constructor === Object ? { ...vista[k], ...guardado.vista[k] } : guardado.vista[k];
     for (const k in pagina) if (guardado.pagina[k] < PAGINAS[k].length) pagina[k] = guardado.pagina[k];
   }
+  await pilar('abrir', { bloco: E.pilarete ?? null });
   $('#carga').hidden = true;
   mostrar();
   situar();

@@ -137,6 +137,10 @@ def tabela_de_utilizacao(sapata: Sapata, res: ResultadoSapata,
                                 f"mín. {n(exigido)}", "–",
                                 SITUACAO[fs >= exigido]))
         linhas[solo:solo] = fatores
+        solo += len(fatores)
+    if (c := res.classificacao) is not None:
+        linhas.insert(solo, ("Rigidez: altura da sapata", n(res.h, 3),
+                             f"mín. {n(c.h_necessario, 3)}", "m", SITUACAO[res.rigida]))
     linhas += [(f"Armadura na direção {a.direcao}: área necessária",
                 n(a.As_adot * 1e4), n(a.As_efetiva * 1e4), "cm²",
                 SITUACAO[a.as_suficiente]) for a in res.armaduras]
@@ -144,13 +148,16 @@ def tabela_de_utilizacao(sapata: Sapata, res: ResultadoSapata,
     # numa sapata reprovada.
     linhas[:0] = [(f"{x.grupo}, {combinacao(x.nome)}: {decimais(x.valor)}", "–", "–", "–",
                    SITUACAO[x.ok]) for x in cargas_sem_calculo(res)]
+    if all(x[-1] == SITUACAO[True] for x in linhas):
+        linhas[:0] = [(decimais(r), "–", "–", "–", SITUACAO[False])
+                      for r in res.reprovacoes]
     return Tabela("Resumo das verificações", (
         "Verificação", "Valor", "Limite", "Unidade", "Situação"), linhas,
         (72, 22, 24, 20, 26))
 
 
 def _minuscula(nome: str) -> str:
-    if nome.startswith(("Direção", "Cisalhamento")):
+    if nome.startswith(("Direção", "Cisalhamento", "Arranques")):
         return nome[0].lower() + nome[1:]
     return combinacao(nome)
 

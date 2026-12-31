@@ -11,13 +11,19 @@ from calc_core.estrutural.dominio import RecusaForaDeDominio
 from calc_core.estrutural.pilarete import escolha as es
 from calc_core.estrutural.pilarete import fendilhamento as fd
 from calc_core.estrutural.pilarete import torcao as tc
-from calc_core.estrutural.pilarete.elemento import verificar_pilarete
+from calc_core.estrutural.pilarete.elemento import DO_PROGRAMA, verificar_pilarete
 from calc_core.estrutural.pilarete.escolha import (
     CriteriosDaBusca,
     escolher_armaduras,
 )
 from calc_core.estrutural.pilarete.ligacao import SEM_EMENDA
-from calc_core.estrutural.pilarete.trechos import BASE, CORRENTE, TOPO
+from calc_core.estrutural.pilarete.trechos import (
+    BASE,
+    CORRENTE,
+    MINIMA_NO_ESTRIBO_EXTERNO,
+    MINIMA_NOS_RAMOS_DO_CORTANTE,
+    TOPO,
+)
 from calc_core.sapata_isolada.materiais import area_barra
 from tests.test_pilarete_torcao_e_estribos import (
     CASO_1,
@@ -54,7 +60,7 @@ def test_caso_8_escolha_com_emenda():
     assert set(dois[5].values()) == {12.5} and dois[6] == 0
     assert tres[5] == {BASE: 10.0, TOPO: 12.5} and tres[6] == 1
     # φ 20 e φ 25 ficam fora pela emenda: 150,7 e 188,3 cm contra 130 cm.
-    assert escolha.principal_motivo == "Emenda maior que a altura do pilarete"
+    assert escolha.principal_motivo == "Emenda na altura do pilarete"
 
 
 def test_caso_9_escolha_sem_emenda():
@@ -65,6 +71,58 @@ def test_caso_9_escolha_sem_emenda():
     assert all(set(resumo(o)[5].values()) == {10.0} for o in escolha.opcoes)
 
 
+SO_SIMPLES = CriteriosDaBusca(estribo_duplo=False)
+
+
+def test_caso_10_so_com_estribo_simples():
+    nenhuma = escolher_armaduras(ENTRADA_2, SO_SIMPLES)
+    assert nenhuma.opcoes == ()
+    assert nenhuma.principal_motivo == "Distância entre os ramos do estribo"
+    escolha = escolher_armaduras({**ENTRADA_2, "H_x": 115.0}, SO_SIMPLES)
+    assert [(*resumo(o)[:5], resumo(o)[5][CORRENTE]) for o in escolha.opcoes] == [
+        (14, 10.0, 2, 7, 6.3, 7.5), (6, 16.0, 2, 3, 10.0, 17.5),
+        (10, 12.5, 2, 5, 8.0, 12.5), (4, 20.0, 2, 2, 10.0, 20.0)]
+
+
+def test_caso_10_com_estribo_duplo_o_caso_2_tem_opcoes():
+    escolha = escolher_armaduras(ENTRADA_2)
+    assert escolha.opcoes
+    for opcao in escolha.opcoes:
+        r = opcao.resultado
+        assert opcao.dados.numero_de_ramos == 4
+        assert all(e.interno is not None for e in r.armadura_posicionada.estribos)
+        assert r.ramos.distancia_mm <= r.exigencias_dos_estribos.s_t_max_mm
+
+
+@pytest.mark.parametrize("entrada", [ENTRADA_1, ENTRADA_3, SEM_TORCAO])
+def test_o_duplo_so_entra_quando_o_simples_nao_passa(entrada):
+    assert all(o.dados.numero_de_ramos == 2
+               for o in escolher_armaduras(entrada).opcoes)
+
+
+def test_o_duplo_nao_resolve_a_minima_do_estribo_externo():
+    assert MINIMA_NOS_RAMOS_DO_CORTANTE in es._O_DUPLO_RESOLVE
+    assert MINIMA_NO_ESTRIBO_EXTERNO not in es._O_DUPLO_RESOLVE
+
+
+def test_memorial_lista_o_descarte_do_interno_na_emenda_como_criterio():
+    frase = ("Com emenda e estribo duplo, descarta-se a opção em que o estribo "
+             "interno encosta na espera da barra vizinha.")
+    criterios = escolher_armaduras(ENTRADA_3).memorial()[0]
+    assert criterios.startswith("Critérios da busca (não são da Norma)")
+    assert frase in criterios
+    assert frase not in escolher_armaduras(ENTRADA_3, SO_SIMPLES).memorial()[0]
+
+
+def test_posicoes_da_proposta_vem_do_cobrimento_com_o_recuo():
+    """φ 10, φt 6,3 e c 45: eixo a 57,60 mm. φ 16 e φt 5: 58,00 mm."""
+    eixo = {(o.dados.phi_longitudinal_mm, o.dados.phi_t_mm):
+            min(b.pos_h for b in o.dados.barras) * 1000.0
+            for e in (ENTRADA_1, ENTRADA_3) for o in escolher_armaduras(e).opcoes}
+    assert eixo[10.0, 6.3] == pytest.approx(57.60, abs=0.01)
+    assert eixo[16.0, 5.0] == pytest.approx(58.00, abs=0.01)
+
+
 @pytest.mark.parametrize("entrada", [ENTRADA_1, ENTRADA_2, ENTRADA_3, SEM_TORCAO])
 def test_toda_proposta_passa_e_da_os_mesmos_numeros(entrada):
     escolha = escolher_armaduras(entrada)
@@ -73,18 +131,20 @@ def test_toda_proposta_passa_e_da_os_mesmos_numeros(entrada):
         de_novo = verificar_pilarete(opcao.dados)
         assert de_novo.atendido is True
         assert de_novo == opcao.resultado
+        assert opcao.dados.origem_das_posicoes == DO_PROGRAMA
+        assert not any("dobra" in aviso for aviso in de_novo.avisos)
     bitolas = [o.dados.phi_longitudinal_mm for o in escolha.opcoes]
     assert len(set(bitolas)) == len(bitolas)
     ordem = [o.ordem for o in escolha.opcoes]
     assert ordem == sorted(ordem)
 
 
-def _passa(entrada, em_h, em_b, phi, phi_t, s_corrente):
-    """Verifica com a base e o topo no menor espaçamento da busca."""
+def _passa(entrada, em_h, em_b, phi, phi_t, ramos):
+    """Verifica com o menor espaçamento da busca em toda a altura."""
     try:
         resultado = verificar_pilarete(dados(
-            entrada, em_h=em_h, em_b=em_b, phi=phi, phi_t=phi_t, s=s_corrente,
-            s_estribo_base_mm=75.0, s_estribo_topo_mm=75.0))
+            entrada, em_h=em_h, em_b=em_b, phi=phi, phi_t=phi_t, s=75.0,
+            recuo=True, numero_de_ramos=ramos))
     except RecusaForaDeDominio:
         return False
     return resultado.atendido
@@ -108,8 +168,8 @@ def test_nenhuma_armadura_com_menos_aco_passa(entrada):
                 for phi_t in criterios.bitolas_dos_estribos_mm:
                     experimentadas += 1
                     assert not any(
-                        _passa(entrada, em_h, em_b, phi, phi_t, s)
-                        for s in (75.0, 125.0)), (phi, em_h, em_b, phi_t)
+                        _passa(entrada, em_h, em_b, phi, phi_t, ramos)
+                        for ramos in (2, 4)), (phi, em_h, em_b, phi_t)
     assert experimentadas > 0
 
 
@@ -147,6 +207,15 @@ def test_a_faixa_do_meio_da_compressao_nao_entra_na_lista():
     for opcao in escolha.opcoes:
         assert (opcao.resultado.torcao.situacao_da_compressao
                 == tc.COMPRESSAO_ATENDE)
+
+
+@pytest.mark.parametrize("esforcos, s", [({}, 175.0), ({"T_d": 1.0}, 125.0)])
+def test_a_escolha_usa_o_espacamento_maximo_de_18_4_3_sem_cortante(esforcos, s):
+    """30x30, φ 16: 192 mm sem cortante nem torção; com torção, 0,6·d = 144 mm."""
+    entrada = {**ENTRADA_3, "T_d": None, "H_x": 0.0, "ell": 1.00, **esforcos}
+    opcao, = escolher_armaduras(entrada, CriteriosDaBusca(
+        bitolas_das_barras_mm=(16.0,), bitolas_dos_estribos_mm=(8.0,))).opcoes
+    assert opcao.resultado.trecho(CORRENTE).s_mm == s
 
 
 def test_soma_acima_de_0_67_usa_o_espacamento_severo():
@@ -212,6 +281,10 @@ def test_criterios_sao_editaveis_e_vao_ao_memorial():
 def test_a_escolha_nao_tem_formula_de_verificacao():
     """Nenhum importe de 17.x: quem confere é ``verificar_pilarete``."""
     fonte = inspect.getsource(es)
-    for modulo in ("cortante", "torcao", "secao_equivalente", "detalhamento"):
-        assert f"pilarete.{modulo} import" not in fonte
+    for modulo in ("cortante", "torcao", "ligacao", "detalhamento"):
         assert f"import {modulo}" not in fonte
+    # O recuo da dobra é posição da barra; o resto de 18.4 fica na verificação.
+    assert fonte.count("pilarete.detalhamento import") == 1
+    assert "detalhamento import recuo_pela_dobra_mm\n" in fonte
+    assert "pilarete.cortante import" not in fonte
+    assert "pilarete.torcao import" not in fonte

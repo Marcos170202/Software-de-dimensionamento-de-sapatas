@@ -931,6 +931,13 @@ caso(
     _F / _fywd + 2 * _A90 * _hf,
     "cm**2",
 )
+_D, _phi = Q(3 * 6.3, "mm"), Q(10.0, "mm")
+caso(
+    "ESTRIBO-recuo-pela-dobra",
+    "(D/2 - phi/2)*(1 - 1/raiz(2)), phi 10 e phi_t 6,3: 1,30 mm",
+    (_D / 2 - _phi / 2) * (1 - math.sqrt(0.5)),
+    "mm",
+)
 caso("MUTANTE-TORCAO-TRd2-sem-he", "0,50*alpha_v2*fcd*Ae -- DEVE FALHAR", 0.45 * _fcd * _Ae, "kN*m")
 caso("MUTANTE-TORCAO-Asl-sem-ue", "T/(fywd*2*Ae) -- DEVE FALHAR", _A90, "cm**2")
 caso("MUTANTE-TORCAO-tau-sem-he", "T/(2*Ae) -- DEVE FALHAR", _T / (2 * _Ae), "MPa")

@@ -92,6 +92,10 @@ def _utilizacao(res: ResultadoSapata, todas: bool) -> list[
     linhas += [("Ancoragem das barras", f"Direção {a.direcao}",
                 a.lb_necessario, a.lb_disponivel, "m", a.ancoragem_ok)
                for a in res.armaduras]
+    if res.ancoragem_arranque:
+        a = res.ancoragem_arranque
+        linhas.append(("Ancoragem das barras", "Arranques do pilar",
+                       a["lb_necessario"], a["disponivel"], "m", a["ok"]))
     if res.recalques is not None:
         r = res.recalques
         linhas.append(("Recalque", "Total estimado", r.recalque_total_mm,
@@ -140,9 +144,13 @@ def linhas_do_resumo(res: ResultadoSapata, todas: bool) -> list[Linha]:
     recalque = uso.get("Recalque") or [Linha(
         "Recalque", "Total estimado", "não avaliado: sem perfil de camadas ou "
         "verificação desligada")]
-    return [*cargas_sem_calculo(res), *uso.get("Tensão no solo", []), *estabilidade,
-            *rigidez, *uso.get("Punção e cisalhamento", []), *flexao,
-            *uso.get("Ancoragem das barras", []), *recalque]
+    linhas = [*cargas_sem_calculo(res), *uso.get("Tensão no solo", []), *estabilidade,
+              *rigidez, *uso.get("Punção e cisalhamento", []), *flexao,
+              *uso.get("Ancoragem das barras", []), *recalque]
+    if all(x.ok is not False for x in linhas):
+        linhas[:0] = [Linha("Dimensionamento", "Reprovado", r, ok=False)
+                      for r in res.reprovacoes]
+    return linhas
 
 
 def cargas_sem_calculo(res: ResultadoSapata) -> list[Linha]:

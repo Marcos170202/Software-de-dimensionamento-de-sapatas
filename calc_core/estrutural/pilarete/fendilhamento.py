@@ -187,8 +187,8 @@ def preparar(
     [rule: NBR6118-21.2.1-armadura-sob-area-reduzida]
     [req: REQ-PILARETE-27-fendilhamento-no-topo]  (1), (2) e (4)
 
-    Falta número: sem veredito. Tem os números e falta a fonte, ou a altura
-    passa da do pilarete: RECUSA com o campo.
+    Falta número ou fonte: NÃO VERIFICADO, e o que foi informado não entra em
+    conta nenhuma. Força negativa, ou altura maior que a do pilarete: RECUSA.
     """
     exigir_um_de("tipo_de_topo", tipo_de_topo, TIPOS_DE_TOPO,
                  fonte="ABNT NBR 6118:2023, 21.2.1, p. 177",
@@ -202,22 +202,22 @@ def preparar(
             "Não foi informado o que chega no topo do pilarete.")
     numeros = {"F_fend_x_d": F_fend_x_d, "F_fend_y_d": F_fend_y_d,
                "h_fend": h_fend}
+    fonte = (fonte_fend or "").strip()
     for nome, valor in numeros.items():
         if valor is not None and valor < 0.0:
             _recusar(nome, valor, ">= 0")
     if h_fend is not None and not 0.0 < h_fend <= ell:
         _recusar("h_fend", h_fend, f"maior que 0 e até {ell:.3f} m, a altura "
                                    "do pilarete")
-    faltam = [nome for nome, valor in numeros.items() if valor is None]
+    faltam = [nome for nome, falta in (
+        ("a força na direção de h", F_fend_x_d is None),
+        ("a força na direção de b", F_fend_y_d is None),
+        ("a altura do trecho", h_fend is None),
+        ("a fonte desses valores", not fonte)) if falta]
     if faltam:
         return None, FENDILHAMENTO_NAO_VERIFICADO, (
             "Falta informar: " + ", ".join(faltam) + ". A NBR 6118 não traz "
             "esses valores e o programa não calcula nem sugere.")
-    fonte = (fonte_fend or "").strip()
-    if not fonte:
-        _recusar("fonte_fend", fonte_fend,
-                 "texto com o livro e a página, ou o modelo do engenheiro",
-                 "Sem a origem dos valores o memorial não pode ser conferido.")
     return DadosDeFendilhamento(
         F_x_d=float(F_fend_x_d) * gamma_n,  # type: ignore[arg-type]
         F_y_d=float(F_fend_y_d) * gamma_n,  # type: ignore[arg-type]

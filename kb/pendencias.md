@@ -2834,3 +2834,18 @@ sugestões de prática, sem item normativo.
 
 Nenhum exemplo de torção, cortante com torção ou fendilhamento no acervo. **Recomendação:** pedir ao usuário um
 exercício resolvido de viga à torção pela NBR 6118 e um de bloco parcialmente carregado.
+
+## V68 — A barra e a espera encostada nela contam como uma ou duas em 18.2.4 — decisão humana
+
+18.2.4 (NBR 6118:2023, p. 147) protege da flambagem as barras a até 20 φt do canto do estribo, "se nesse trecho
+de comprimento 20 φt não houver mais de duas barras, não contando a de canto". Na emenda, cada barra tem uma
+espera encostada, e a Norma não diz se o par conta como uma ou duas.
+**Hoje:** conta como uma, com a hipótese escrita no memorial sempre que há emenda.
+**Se for duas:** faltam grampos na emenda da maioria dos pilaretes com barras intermediárias.
+
+## Situação das V11, V57 a V68 em 2026-12-31 (regras v27.3)
+
+- **Decididas pelo a2 e aplicadas:** V11, V58, V60, V61 e V65. V59 e V63 viraram escolha ou hipótese declarada.
+- **Abertas, para o usuário:** V57 (pilarete baixo: hoje o cortante e a torção não são verificados, e o programa
+  recusa quando há força horizontal na escolha), V62, V66, V68.
+- **Faltam livros:** V56 (fendilhamento) e V67 (exemplo resolvido).
