@@ -4736,3 +4736,398 @@ formulas:
       seja qual for a0/a. Não está claro se esse limite se aplica aqui.'
     status: PENDENTE_BIBLIOGRAFIA_NAO_USAR
     rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: CINTRA-2.5.1-propagacao-1-2
+    norma: 'CINTRA, J.C.A.; AOKI, N.; ALBIERO, J.H. - Fundacoes Diretas: projeto geotecnico, Oficina de
+      Textos, 2011'
+    item: 2.5.1, Figs. 2.12 e 2.13
+    pagina: 37 (PDF 37)
+    clausula_ref: CINTRA-2.5.1-propagacao-1-2
+    titulo: Tensão propagada a 1:2
+    formas:
+      delta_sigma:
+        latex: \Delta\sigma\cong\frac{\sigma BL}{(B+z)(L+z)}
+        sympy: sigma*B*L/((B+z)*(L+z))
+    variaveis:
+      sigma:
+        descricao: tensão aplicada pela base
+        unidade: kN/m2
+        valor: null
+      B:
+        descricao: lado da sapata em x
+        unidade: m
+        valor: null
+      L:
+        descricao: lado da sapata em y
+        unidade: m
+        valor: null
+      z:
+        descricao: profundidade abaixo da base da sapata
+        unidade: m
+        valor: null
+    dominio_validade: Solo natural de duas camadas, carga centrada, tensão uniforme. Não inclui solo melhorado,
+      carga excêntrica nem ângulo por camada.
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - livro tecnico. NAO e texto normativo ABNT.
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte a 130 dpi
+      divergencia: false
+    conferencia: Equilíbrio vertical exato. É a mesma expressão de PC-ESPRAIAMENTO-2V1H.
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: CINTRA-2.5.2-duas-camadas
+    norma: 'CINTRA, J.C.A.; AOKI, N.; ALBIERO, J.H. - Fundacoes Diretas: projeto geotecnico, Oficina de
+      Textos, 2011'
+    item: 2.5.2
+    pagina: 39-40 (PDF 39-40)
+    clausula_ref: CINTRA-2.5.2-duas-camadas
+    titulo: Capacidade de carga com camada mais fraca embaixo
+    formas:
+      sigma_r12:
+        latex: \sigma_{r1,2}=\frac{a\sigma_{r1}+b\sigma_{r2}}{a+b}
+        sympy: (a*sigma_r1 + b*sigma_r2)/(a + b)
+        observacao: Só se σr1 > σr2. Se σr1 ≤ σr2, σr = σr1.
+      delta_sigma:
+        latex: \Delta\sigma\cong\frac{\sigma_{r1,2}BL}{(B+z)(L+z)}
+        sympy: sigma_r12*B*L/((B+z)*(L+z))
+      sigma_r_reduzida:
+        latex: \sigma_r=\sigma_{r1,2}\frac{\sigma_{r2}}{\Delta\sigma}
+        sympy: sigma_r12*sigma_r2/delta_sigma
+        observacao: Só se Δσ > σr2. Caso contrário, σr = σr1,2.
+    variaveis:
+      B:
+        descricao: lado da sapata em x
+        unidade: m
+        valor: null
+      L:
+        descricao: lado da sapata em y
+        unidade: m
+        valor: null
+      z:
+        descricao: profundidade abaixo da base da sapata
+        unidade: m
+        valor: null
+      a:
+        descricao: trecho do bulbo na primeira camada (Fig. 2.14)
+        unidade: m
+        valor: null
+      b:
+        descricao: trecho do bulbo na segunda camada (Fig. 2.14)
+        unidade: m
+        valor: null
+      sigma_r1:
+        descricao: capacidade de carga só com a primeira camada
+        unidade: kN/m2
+        valor: null
+      sigma_r2:
+        descricao: capacidade de carga da sapata fictícia (B+z)(L+z) no topo da segunda
+        unidade: kN/m2
+        valor: null
+      sigma_r12:
+        descricao: média ponderada no bulbo
+        unidade: kN/m2
+        valor: null
+      delta_sigma:
+        descricao: parcela propagada
+        unidade: kN/m2
+        valor: null
+    dominio_validade: 'Solo natural de duas camadas, carga centrada, tensão uniforme. Não inclui solo melhorado,
+      carga excêntrica nem ângulo por camada. Valores de RUPTURA: o fator de segurança vem depois.'
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - livro tecnico. NAO e texto normativo ABNT.
+    leitura_visual:
+      passada_1: página inteira a 125 dpi
+      passada_2: recorte a 130 dpi
+      divergencia: false
+    status: NAO_NORMATIVO_AGUARDA_A2
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: DERIVADA-tensao-no-topo-da-camada
+    norma: n/a
+    item: Dedução deste extrator (sem fonte no acervo)
+    pagina: n/a
+    clausula_ref: CINTRA-2.5.1-propagacao-1-2
+    titulo: Tensão no topo de uma camada ou do solo natural, com carga excêntrica, força horizontal e peso
+      das camadas
+    formas:
+      B_z:
+        latex: B_z=B+2\,\Sigma h_i\tan\theta_i
+        sympy: B + 2*S_ht
+        observacao: DERIVADA por este extrator. NÃO está na fonte. S_ht = Σ h_i·tan θ_i das camadas acima.
+          Com ângulo único de 1:2, B_z = B + z.
+      L_z:
+        latex: L_z=L+2\,\Sigma h_i\tan\theta_i
+        sympy: L + 2*S_ht
+        observacao: DERIVADA por este extrator. NÃO está na fonte.
+      M_y_z:
+        latex: M_{y,z}=M_y+H_x z
+        sympy: M_y + H_x*z
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Com o sinal em que Hx no topo aumenta
+          My. Sem este termo o equilíbrio de momentos não fecha.
+      M_x_z:
+        latex: M_{x,z}=M_x+H_y z
+        sympy: M_x + H_y*z
+        observacao: 'DERIVADA por este extrator. NÃO está na fonte. Mesma ressalva de sinal: seguir a convenção
+          de sapata._na_base.'
+      sigma_pico_no_nucleo:
+        latex: \sigma_{max}=\frac{N}{B_zL_z}\left(1+\frac{6|M_{y,z}|}{N B_z}+\frac{6|M_{x,z}|}{N L_z}\right)+\Sigma\gamma_i
+          h_i
+        sympy: N/(B_z*L_z)*(1 + 6*Abs(M_yz)/(N*B_z) + 6*Abs(M_xz)/(N*L_z)) + S_gh
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Só com a resultante no núcleo central
+          da área alargada; fora dele, plano sem tração. Σγh é o peso das camadas acima.
+    variaveis:
+      B:
+        descricao: lado da sapata em x
+        unidade: m
+        valor: null
+      L:
+        descricao: lado da sapata em y
+        unidade: m
+        valor: null
+      B_z:
+        descricao: lado alargado em x na profundidade z
+        unidade: m
+        valor: null
+      L_z:
+        descricao: lado alargado em y na profundidade z
+        unidade: m
+        valor: null
+      N:
+        descricao: carga vertical na base da sapata
+        unidade: kN
+        valor: null
+      M_x:
+        descricao: momento em torno de x na base
+        unidade: kN.m
+        valor: null
+      M_y:
+        descricao: momento em torno de y na base
+        unidade: kN.m
+        valor: null
+      H_x:
+        descricao: força horizontal em x
+        unidade: kN
+        valor: null
+      H_y:
+        descricao: força horizontal em y
+        unidade: kN
+        valor: null
+      z:
+        descricao: profundidade abaixo da base da sapata
+        unidade: m
+        valor: null
+      S_ht:
+        descricao: soma de espessura vezes tangente do ângulo
+        unidade: m
+        valor: null
+      S_gh:
+        descricao: peso das camadas acima, por área
+        unidade: kN/m2
+        valor: null
+      M_yz:
+        descricao: My na profundidade z
+        unidade: kN.m
+        valor: null
+      M_xz:
+        descricao: Mx na profundidade z
+        unidade: kN.m
+        valor: null
+    dominio_validade: 'Material que ocupa TODA a largura alargada; terreno sem divisa, sapata vizinha nem
+      escavação dentro dela; distribuição plana de pressões. O equilíbrio vale para qualquer θ: ele não
+      prova que o ângulo é certo. É tensão MÉDIA linear, não o pico elástico.'
+    alerta: 'Tensão elástica no eixo é maior que a média a 1:2 perto da base: com B = 2 m, L = 3 m e pressão
+      uniforme, a 0,5 m, 0,95 contra 0,69 da tensão aplicada; a 45°, 0,50. Material rígido por cima reduz
+      essa diferença, em medida que nenhuma fonte do acervo dá.'
+    status: DERIVADA_AGUARDA_A2
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: DERIVADA-espessura-minima-centrada
+    norma: n/a
+    item: Dedução deste extrator (sem fonte no acervo)
+    pagina: n/a
+    clausula_ref: CINTRA-2.5.1-propagacao-1-2
+    titulo: Espessura mínima para a tensão no solo natural, carga centrada
+    formas:
+      t_min:
+        latex: t=\frac{-(B+L)+\sqrt{(B-L)^2+4N/\sigma_n}}{4\tan\theta}
+        sympy: (-(B+L) + sqrt((B-L)**2 + 4*N/sigma_n))/(4*tan(theta))
+        observacao: 'DERIVADA por este extrator. NÃO está na fonte. Raiz positiva de (B + 2t·tanθ)(L + 2t·tanθ)
+          = N/σn. Negativa: não precisa de camada.'
+    variaveis:
+      B:
+        descricao: lado da sapata em x
+        unidade: m
+        valor: null
+      L:
+        descricao: lado da sapata em y
+        unidade: m
+        valor: null
+      N:
+        descricao: carga vertical na base da sapata
+        unidade: kN
+        valor: null
+      theta:
+        descricao: ângulo de espalhamento com a VERTICAL; escolha do engenheiro
+        unidade: rad
+        valor: null
+      sigma_n:
+        descricao: tensão admissível do solo natural já descontado o peso das camadas
+        unidade: kN/m2
+        valor: null
+    dominio_validade: Carga centrada, peso das camadas constante. Com momento ou peso variável com t, por
+      iteração. Como o peso cresce com t, pode não haver solução.
+    conferencia: 'B = 2 m, L = 3 m, N = 900 kN, σn = 80 kPa: 0,45 m a 45° e 0,89 m a 1:2. A espessura a
+      45° é SEMPRE a metade da de 1:2.'
+    status: DERIVADA_AGUARDA_A2
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: DERIVADA-cunha-de-solo-por-face
+    norma: n/a
+    item: Dedução deste extrator (sem fonte no acervo)
+    pagina: n/a
+    clausula_ref: ACERVO-BUSCA-NEG-cunha-no-arrancamento
+    titulo: 'Cunha de solo em nenhuma, uma, duas, três ou quatro faces: avanço, volume e momento do peso'
+    formas:
+      p:
+        latex: p=\frac{h_s}{\tan\alpha}
+        sympy: h_s/tan(alpha)
+        observacao: DERIVADA por este extrator. NÃO está na fonte.
+      V_exc:
+        latex: V=h_s\left[\frac p2(s_xL+s_yB)+\frac{p^2}{3}s_xs_y\right]
+        sympy: h_s*(p/2*((c_xp+c_xm)*L + (c_yp+c_ym)*B) + p**2/3*(c_xp+c_xm)*(c_yp+c_ym))
+        observacao: DERIVADA por este extrator. NÃO está na fonte. sx = c_xp + c_xm e sy = c_yp + c_ym.
+          Volume FORA da projeção da sapata; os cantos entram só onde duas faces vizinhas têm cunha.
+      S_x:
+        latex: S_x=\frac{c_{xp}-c_{xm}}{2}h_s\left[\frac{BLp}{2}+(s_xL+s_yB)\frac{p^2}{3}+s_xs_y\frac{p^3}{4}\right]
+        sympy: (c_xp-c_xm)/2*h_s*(B*L*p/2 + ((c_xp+c_xm)*L + (c_yp+c_ym)*B)*p**2/3 + (c_xp+c_xm)*(c_yp+c_ym)*p**3/4)
+        observacao: DERIVADA por este extrator. NÃO está na fonte. Momento estático do volume em relação
+          ao centro da base, em x. S_y sai trocando x por y e B por L.
+      W:
+        latex: W=\gamma_s V
+        sympy: gamma_s*V
+        observacao: DERIVADA por este extrator. NÃO está na fonte.
+      M_y_cunha:
+        latex: '|M_y|=\gamma_s S_x'
+        sympy: gamma_s*S_x
+        observacao: DERIVADA por este extrator. NÃO está na fonte. No sentido que comprime o lado da cunha.
+          O sinal segue a convenção do programa.
+      uma_face_x:
+        latex: V=\tfrac12h_spL,\quad x_c=\frac B2+\frac p3
+        sympy: h_s*p*L/2
+        observacao: 'DERIVADA por este extrator. NÃO está na fonte. Caso particular: só uma face em x.'
+    variaveis:
+      B:
+        descricao: lado da sapata em x
+        unidade: m
+        valor: null
+      L:
+        descricao: lado da sapata em y
+        unidade: m
+        valor: null
+      h_s:
+        descricao: altura de solo acima da aresta superior externa da sapata
+        unidade: m
+        valor: null
+      alpha:
+        descricao: ângulo da cunha com a HORIZONTAL; sem fonte no acervo
+        unidade: rad
+        valor: null
+      p:
+        descricao: avanço da cunha no nível do terreno
+        unidade: m
+        valor: null
+      gamma_s:
+        descricao: peso específico do solo sobre a sapata
+        unidade: kN/m3
+        valor: null
+      c_xp:
+        descricao: 1 se há cunha na face +x, senão 0
+        unidade: '-'
+        valor: null
+      c_xm:
+        descricao: 1 se há cunha na face -x, senão 0
+        unidade: '-'
+        valor: null
+      c_yp:
+        descricao: 1 se há cunha na face +y, senão 0
+        unidade: '-'
+        valor: null
+      c_ym:
+        descricao: 1 se há cunha na face -y, senão 0
+        unidade: '-'
+        valor: null
+      V:
+        descricao: volume da cunha
+        unidade: m3
+        valor: null
+      S_x:
+        descricao: momento estático do volume
+        unidade: m4
+        valor: null
+    dominio_validade: 'Terreno horizontal; base retangular; solo que existe e não será retirado; sem água;
+      peso inteiro, sem coesão nem atrito na superfície inclinada. NÃO declara que o peso pode ser contado:
+      isso não tem fonte.'
+    relacao_com_o_marcador: Não preenche CUNHA-SOLO-LATERAL-SEM-FONTE. Aqui só há geometria, com o ângulo
+      dado pelo usuário. O ângulo e a permissão continuam sem fonte (V71 e V72).
+    conferencia: 'Integração numérica em 16 combinações de faces. B = 2 m, L = 3 m, hs = 1 m, α = 60°: uma
+      face +x dá 0,866 m3 a 1,192 m do centro; quatro faces, 3,331 m3.'
+    status: DERIVADA_AGUARDA_A2
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: DERIVADA-pressao-uniforme-pela-razao-de-areas
+    norma: n/a
+    item: Dedução deste extrator (sem fonte no acervo)
+    pagina: n/a
+    clausula_ref: CINTRA-2.5.1-propagacao-1-2
+    titulo: Quando a "máxima uniforme" do aplicativo fica abaixo da conta linear
+    formas:
+      sigma_max_uniforme:
+        latex: \sigma=\sigma_{max,0}\frac{BL}{B_zL_z}
+        sympy: sigma_max0*B*L/(B_z*L_z)
+        observacao: Forma usada no aplicativo de referência. Sem fonte.
+      condicao_insegura:
+        latex: '|H_x|\,B>2|M_y|\tan\theta'
+        sympy: Gt(Abs(H_x)*B, 2*Abs(M_y)*tan(theta))
+        observacao: 'DERIVADA por este extrator. NÃO está na fonte. Um eixo, no núcleo central e com Hx
+          somando a My: aqui o método dá MENOS que a conta linear com H·z.'
+    variaveis:
+      B:
+        descricao: lado da sapata em x
+        unidade: m
+        valor: null
+      L:
+        descricao: lado da sapata em y
+        unidade: m
+        valor: null
+      B_z:
+        descricao: lado alargado em x na profundidade z
+        unidade: m
+        valor: null
+      L_z:
+        descricao: lado alargado em y na profundidade z
+        unidade: m
+        valor: null
+      H_x:
+        descricao: força horizontal em x
+        unidade: kN
+        valor: null
+      M_y:
+        descricao: momento em torno de y na base
+        unidade: kN.m
+        valor: null
+      theta:
+        descricao: ângulo de espalhamento com a VERTICAL; escolha do engenheiro
+        unidade: rad
+        valor: null
+      sigma_max0:
+        descricao: pressão máxima na base da sapata
+        unidade: kN/m2
+        valor: null
+    dominio_validade: Comparação de métodos. Não usar como verificação.
+    conferencia: 'A resultante do método é σmáx·B·L, maior que N: não há equilíbrio. Sem força horizontal
+      erra para mais. B = 2 m, L = 3 m, N = 600 kN, My = 150 kN.m, Hx = 60 kN, z = 1 m, 1:2: 87,5 contra
+      85,0 kPa.'
+    status: DERIVADA_AGUARDA_A2
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata

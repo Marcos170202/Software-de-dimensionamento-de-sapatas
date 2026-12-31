@@ -1758,3 +1758,346 @@ exemplos:
     limite: Isso prova conta certa, não prova modelo certo. Não substitui exemplo de terceiros.
     status: LACUNA_DE_VALIDACAO
     rodada: '2026-12-30 pilarete: torção, cortante com torção, fendilhamento e estribos concentrados'
+
+  - id: CINTRA-cap2-ex5-camada-de-baixo-mais-resistente
+    norma: 'CINTRA, J.C.A.; AOKI, N.; ALBIERO, J.H. - Fundacoes Diretas: projeto geotecnico, Oficina de
+      Textos, 2011'
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - livro tecnico. NAO e texto normativo ABNT.
+    item: Capítulo II, exercício 5
+    pagina: 57-58 (PDF 57-58)
+    clausula_ref: CINTRA-2.5.2-duas-camadas
+    formulas_exercitadas:
+    - CINTRA-2.5.1-propagacao-1-2
+    - CINTRA-2.5.2-duas-camadas
+    titulo: 'Camada de baixo mais resistente: vale a de cima'
+    enunciado_transcrito: 5) Estimar a capacidade de carga de um elemento de fundação por sapata indicado
+      na figura à direita. B = L = 3 m [...] Sapata fictícia no topo da segunda camada, com B = 3 + 4 =
+      7 m. [...] σr1 = 0,94 MPa < σr2 = 1,04 MPa → ok! [...] σr = σr1 = 0,94 MPa
+    entradas:
+      B:
+        valor: 3
+        unidade: m
+      L:
+        valor: 3
+        unidade: m
+      z:
+        valor: 4
+        unidade: m
+      a:
+        valor: 4
+        unidade: m
+      b:
+        valor: 2
+        unidade: m
+      sigma_r1:
+        valor: 0.94
+        unidade: MPa
+        conferencia_python: 0.9442
+      sigma_r2:
+        valor: 1.04
+        unidade: MPa
+        conferencia_python: 1.0441
+        nota: sapata fictícia de 7 m
+    saidas_esperadas:
+      sigma_r:
+        valor: 0.94
+        unidade: MPa
+        conferencia_python: 0.9442
+    hipoteses_do_autor:
+    - Propagação a 1:2 (Δσ = σ·B·L/[(B+z)(L+z)]).
+    - 'Bulbo até 2B: a = z e b = 2B − z.'
+    - σr em MPa com duas casas; o autor segue a conta com o valor arredondado.
+    - Tensões de ruptura, sem fator de segurança.
+    - Carga centrada.
+    o_que_este_caso_NAO_cobre:
+    - Solo melhorado, carga excêntrica, momento, força horizontal, ângulo diferente de 1:2 e peso da camada.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:c4da085fb3242cc1367fcb0db9e1f64a62aaad7b0914486e3957469c84fceaea
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: CINTRA-cap2-ex6a-duas-camadas
+    norma: 'CINTRA, J.C.A.; AOKI, N.; ALBIERO, J.H. - Fundacoes Diretas: projeto geotecnico, Oficina de
+      Textos, 2011'
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - livro tecnico. NAO e texto normativo ABNT.
+    item: Capítulo II, exercício 6, caso a)
+    pagina: 58-59 (PDF 58-59)
+    clausula_ref: CINTRA-2.5.2-duas-camadas
+    formulas_exercitadas:
+    - CINTRA-2.5.1-propagacao-1-2
+    - CINTRA-2.5.2-duas-camadas
+    titulo: Duas camadas, argila rija embaixo
+    enunciado_transcrito: '6) Estimar a capacidade de carga de um elemento de fundação por sapata indicado
+      na figura à esquerda [...] B = L = 3 m; a) argila rija com Nspt = 15 [...] Δσ = 0,41 MPa < σr2 = 1,01
+      MPa → ok! Então, a capacidade de carga do sistema (σr) é a própria capacidade de carga média no bulbo
+      de tensões (σr1,2): σr = σr1,2 = 2,22 MPa'
+    entradas:
+      B:
+        valor: 3
+        unidade: m
+      L:
+        valor: 3
+        unidade: m
+      z:
+        valor: 4
+        unidade: m
+      a:
+        valor: 4
+        unidade: m
+      b:
+        valor: 2
+        unidade: m
+      sigma_r1:
+        valor: 2.83
+        unidade: MPa
+        conferencia_python: 2.8318
+      sigma_r2:
+        valor: 1.01
+        unidade: MPa
+        conferencia_python: 1.0152
+    saidas_esperadas:
+      sigma_r12:
+        valor: 2.22
+        unidade: MPa
+        conferencia_python: 2.2233
+      delta_sigma:
+        valor: 0.41
+        unidade: MPa
+        conferencia_python: 0.4084
+      sigma_r:
+        valor: 2.22
+        unidade: MPa
+        conferencia_python: 2.2233
+    hipoteses_do_autor:
+    - Propagação a 1:2 (Δσ = σ·B·L/[(B+z)(L+z)]).
+    - 'Bulbo até 2B: a = z e b = 2B − z.'
+    - σr em MPa com duas casas; o autor segue a conta com o valor arredondado.
+    - Tensões de ruptura, sem fator de segurança.
+    - Carga centrada.
+    o_que_este_caso_NAO_cobre:
+    - Solo melhorado, carga excêntrica, momento, força horizontal, ângulo diferente de 1:2 e peso da camada.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:e9fa3519a3247ec17701699a69a7c4f31448ac3f275f5aeb32f7a4882d422d8d
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: CINTRA-cap2-ex6b-duas-camadas
+    norma: 'CINTRA, J.C.A.; AOKI, N.; ALBIERO, J.H. - Fundacoes Diretas: projeto geotecnico, Oficina de
+      Textos, 2011'
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - livro tecnico. NAO e texto normativo ABNT.
+    item: Capítulo II, exercício 6, caso b)
+    pagina: 58-60 (PDF 58-60)
+    clausula_ref: CINTRA-2.5.2-duas-camadas
+    formulas_exercitadas:
+    - CINTRA-2.5.1-propagacao-1-2
+    - CINTRA-2.5.2-duas-camadas
+    titulo: 'Duas camadas, argila mole: a camada fraca reduz a capacidade embaixo'
+    enunciado_transcrito: 6) Estimar a capacidade de carga de um elemento de fundação por sapata indicado
+      na figura à esquerda [...] B = L = 3 m; b) argila mole com Nspt = 4 [...] Δσ = 0,36 MPa > σr2 = 0,26
+      MPa. O que exige a redução da capacidade de carga média, de modo que o valor propagado Δσ não ultrapasse
+      σr2. Logo, σr = 1,97 · 0,26/0,36 = 1,42 MPa
+    entradas:
+      B:
+        valor: 3
+        unidade: m
+      L:
+        valor: 3
+        unidade: m
+      z:
+        valor: 4
+        unidade: m
+      a:
+        valor: 4
+        unidade: m
+      b:
+        valor: 2
+        unidade: m
+      sigma_r1:
+        valor: 2.83
+        unidade: MPa
+        conferencia_python: 2.8318
+      sigma_r2:
+        valor: 0.26
+        unidade: MPa
+        conferencia_python: 0.2565
+    saidas_esperadas:
+      sigma_r12:
+        valor: 1.97
+        unidade: MPa
+        conferencia_python: 1.9733
+      delta_sigma:
+        valor: 0.36
+        unidade: MPa
+        conferencia_python: 0.3624
+      sigma_r:
+        valor: 1.42
+        unidade: MPa
+        conferencia_python: 1.4156
+        nota: sem arredondar os passos dá 1,416; o autor usa 1,97 e 0,36
+    hipoteses_do_autor:
+    - Propagação a 1:2 (Δσ = σ·B·L/[(B+z)(L+z)]).
+    - 'Bulbo até 2B: a = z e b = 2B − z.'
+    - σr em MPa com duas casas; o autor segue a conta com o valor arredondado.
+    - Tensões de ruptura, sem fator de segurança.
+    - Carga centrada.
+    o_que_este_caso_NAO_cobre:
+    - Solo melhorado, carga excêntrica, momento, força horizontal, ângulo diferente de 1:2 e peso da camada.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:a6f2aceb5823f61f93d2ddedeeae92d1ff651ca5ae07974210bd65440f660bb2
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: CINTRA-cap4-duas-camadas-B2
+    norma: 'CINTRA, J.C.A.; AOKI, N.; ALBIERO, J.H. - Fundacoes Diretas: projeto geotecnico, Oficina de
+      Textos, 2011'
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - livro tecnico. NAO e texto normativo ABNT.
+    item: Capítulo IV, exercício resolvido, método teórico, B = 2 m
+    pagina: 124-125 (PDF 125)
+    clausula_ref: CINTRA-2.5.2-duas-camadas
+    formulas_exercitadas:
+    - CINTRA-2.5.1-propagacao-1-2
+    - CINTRA-2.5.2-duas-camadas
+    titulo: Areia sobre argila, B = 2 m
+    enunciado_transcrito: 'B = 2 m [...] σr1 = 1,48 MPa > σr2 = 0,45 MPa. Então, calculamos a média ponderada:
+      σr1,2 = (1,48 + 0,45)/2 = 0,96 MPa [...] Δσ ≅ 0,96 · 2²/4² = 0,24 MPa. Finalmente, comparando Δσ com
+      σr2, temos: Δσ = 0,24 MPa < σr2 = 0,45 MPa → ok! Então, a capacidade de carga do sistema (σr) é a
+      própria capacidade de carga média no bulbo de tensões (σr1,2): σr = σr1,2 = 0,96 MPa. FS = 3 → σa
+      = 0,32 MPa'
+    entradas:
+      B:
+        valor: 2
+        unidade: m
+      L:
+        valor: 2
+        unidade: m
+      z:
+        valor: 2
+        unidade: m
+      a:
+        valor: 2
+        unidade: m
+      b:
+        valor: 2
+        unidade: m
+      sigma_r1:
+        valor: 1.48
+        unidade: MPa
+        conferencia_python: 1.4819
+      sigma_r2:
+        valor: 0.45
+        unidade: MPa
+        conferencia_python: 0.4461
+    saidas_esperadas:
+      sigma_r12:
+        valor: 0.96
+        unidade: MPa
+        conferencia_python: 0.965
+      delta_sigma:
+        valor: 0.24
+        unidade: MPa
+        conferencia_python: 0.2412
+      sigma_r:
+        valor: 0.96
+        unidade: MPa
+        conferencia_python: 0.965
+      sigma_a:
+        valor: 0.32
+        unidade: MPa
+        conferencia_python: 0.3217
+        nota: FS = 3
+    hipoteses_do_autor:
+    - Propagação a 1:2 (Δσ = σ·B·L/[(B+z)(L+z)]).
+    - 'Bulbo até 2B: a = z e b = 2B − z.'
+    - σr em MPa com duas casas; o autor segue a conta com o valor arredondado.
+    - Tensões de ruptura, sem fator de segurança.
+    - Carga centrada.
+    - O autor escreve 0,96 onde a conta dá 0,965.
+    o_que_este_caso_NAO_cobre:
+    - Solo melhorado, carga excêntrica, momento, força horizontal, ângulo diferente de 1:2 e peso da camada.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:43cace8312fa6b1dadd91493a247e90f72de3f9f9c1f377aa4049b3ed559bc2c
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: CINTRA-cap4-duas-camadas-B3
+    norma: 'CINTRA, J.C.A.; AOKI, N.; ALBIERO, J.H. - Fundacoes Diretas: projeto geotecnico, Oficina de
+      Textos, 2011'
+    fonte_tipo: SECUNDARIA_NAO_NORMATIVA
+    aviso_fonte: FONTE BIBLIOGRAFICA SECUNDARIA - livro tecnico. NAO e texto normativo ABNT.
+    item: Capítulo IV, exercício resolvido, método teórico, B = 3 m
+    pagina: 125 (PDF 125) e seguinte
+    clausula_ref: CINTRA-2.5.2-duas-camadas
+    formulas_exercitadas:
+    - CINTRA-2.5.1-propagacao-1-2
+    - CINTRA-2.5.2-duas-camadas
+    titulo: Areia sobre argila, B = 3 m
+    enunciado_transcrito: 'B = 3 m [...] σr1 = 1,67 MPa > σr2 = 0,55 MPa. Então, calculamos a média ponderada:
+      σr1,2 = (2 · 1,67 + 4 · 0,55)/(2 + 4) = 0,92 MPa [...] Δσ ≅ 0,92 · 3²/5² = 0,33 MPa. Finalmente, comparando
+      Δσ com σr2, temos: Δσ = 0,33 MPa < σr2 = 0,55 MPa → ok!'
+    entradas:
+      B:
+        valor: 3
+        unidade: m
+      L:
+        valor: 3
+        unidade: m
+      z:
+        valor: 2
+        unidade: m
+      a:
+        valor: 2
+        unidade: m
+      b:
+        valor: 4
+        unidade: m
+      sigma_r1:
+        valor: 1.67
+        unidade: MPa
+        conferencia_python: 1.6677
+      sigma_r2:
+        valor: 0.55
+        unidade: MPa
+        conferencia_python: 0.5509
+    saidas_esperadas:
+      sigma_r12:
+        valor: 0.92
+        unidade: MPa
+        conferencia_python: 0.9233
+      delta_sigma:
+        valor: 0.33
+        unidade: MPa
+        conferencia_python: 0.3324
+    hipoteses_do_autor:
+    - Propagação a 1:2 (Δσ = σ·B·L/[(B+z)(L+z)]).
+    - 'Bulbo até 2B: a = z e b = 2B − z.'
+    - σr em MPa com duas casas; o autor segue a conta com o valor arredondado.
+    - Tensões de ruptura, sem fator de segurança.
+    - Carga centrada.
+    o_que_este_caso_NAO_cobre:
+    - Solo melhorado, carga excêntrica, momento, força horizontal, ângulo diferente de 1:2 e peso da camada.
+    status: AGUARDA_A2
+    hash_de: sha256(enunciado_transcrito, utf-8)
+    hash: sha256:3fded7e7fb1163020008f36b8bc7938f135e9591ecd5c39e8bd26677e2399367
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
+
+  - id: BUSCA-NEG-exemplo-melhoramento-e-cunha
+    norma: Acervo inteiro do repositório (9 PDFs na raiz)
+    tipo: BUSCA_NEGATIVA
+    clausula_ref: ACERVO-BUSCA-NEG-melhoramento-sob-sapata
+    titulo: NÃO HÁ no acervo exemplo resolvido de camada de melhoramento, de carga excêntrica propagada
+      em profundidade nem de cunha de solo
+    consequencia: Os casos do Cintra validam só a propagação centrada a 1:2 e a comparação com a camada
+      de baixo.
+    conferencias_possiveis_sem_exemplo:
+    - Equilíbrio de N, Mx e My na área alargada, com H·z.
+    - Camada de espessura zero devolve a tensão da base.
+    - Duas subcamadas do mesmo material dão o mesmo que uma só.
+    - 'Cunha: volume e centro por integração numérica; quatro faces dão momento zero; trocar +x por −x inverte
+      só o sinal.'
+    limite: Isso prova conta certa, não prova modelo certo. Não usar o aplicativo de referência como gabarito.
+    status: LACUNA_DE_VALIDACAO
+    rodada: 2026-12-31 melhoramento do solo sob a sapata e cunha de solo sobre a sapata
