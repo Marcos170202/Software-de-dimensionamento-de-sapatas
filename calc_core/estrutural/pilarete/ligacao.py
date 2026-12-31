@@ -53,8 +53,9 @@ from calc_core.estrutural.dominio import (
     ESCOPO_DESTA_VERSAO,
     NAO_DECLARADO_NA_FONTE,
     RecusaForaDeDominio,
-    exigir_um_de,
     exigir_positivo,
+    exigir_um_de,
+    numero,
 )
 from calc_core.sapata_isolada.materiais import (
     Aco,
@@ -64,26 +65,26 @@ from calc_core.sapata_isolada.materiais import (
 )
 
 __all__ = [
-    "MONOLITICO",
+    "ALPHA_0T_TODAS_EMENDADAS",
+    "ALPHA_ANCORAGEM_BARRA_COMPRIMIDA",
+    "COM_EMENDA",
     "JUNTA_COM_ADERENCIA_DECLARADA",
     "JUNTA_SEM_ADERENCIA_ASSEGURADA",
-    "TIPOS_DE_JUNTA",
-    "ALPHA_ANCORAGEM_BARRA_COMPRIMIDA",
-    "ALPHA_0T_TODAS_EMENDADAS",
-    "COM_EMENDA",
+    "MONOLITICO",
     "PHI_MAXIMO_PARA_TRASPASSE_MM",
     "SEM_EMENDA",
     "SITUACOES_DA_BASE",
-    "ell_b_nec_na_ancoragem",
-    "f_bd",
-    "ell_b_basico",
-    "ResultadoTraspasse",
-    "comprimento_de_traspasse",
-    "exigencias_de_armadura_transversal_da_emenda",
-    "numero_de_estribos_no_trecho",
-    "area_transversal_por_terco_da_emenda",
-    "area_transversal_da_ancoragem",
+    "TIPOS_DE_JUNTA",
     "ResultadoJunta",
+    "ResultadoTraspasse",
+    "area_transversal_da_ancoragem",
+    "area_transversal_por_terco_da_emenda",
+    "comprimento_de_traspasse",
+    "ell_b_basico",
+    "ell_b_nec_na_ancoragem",
+    "exigencias_de_armadura_transversal_da_emenda",
+    "f_bd",
+    "numero_de_estribos_no_trecho",
     "verificar_junta",
 ]
 
@@ -226,7 +227,9 @@ class ResultadoTraspasse:
         [rule: NBR6118-9.5.2.2-traspasse-de-barras-tracionadas]
         [rule: NBR6118-9.5.2.3-traspasse-comprimidas]
         """
-        return float(self.ell_0t if self.tracionada else self.ell_0c)
+        adotado = self.ell_0t if self.tracionada else self.ell_0c
+        assert adotado is not None
+        return adotado
 
 
 DECLARACAO_ETA_2_DECLARADO = (
@@ -304,13 +307,13 @@ def comprimento_de_traspasse(
         raise RecusaForaDeDominio(
             parametro="phi_mm",
             valor=phi_mm,
-            intervalo=f"<= {PHI_MAXIMO_PARA_TRASPASSE_MM} mm",
+            intervalo=f"<= {numero(PHI_MAXIMO_PARA_TRASPASSE_MM)} mm",
             fonte="ABNT NBR 6118:2023/Em1:2026, 9.5.2, 1º parágrafo, p. 44 — "
                   "emenda por traspasse não é permitida para barras de bitola "
                   "superior a 32 mm",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-9.5.2.3-traspasse-comprimidas",
-            sugestao=f"Bitola declarada {phi_mm:.1f} mm. As alternativas "
+            sugestao=f"Bitola declarada {numero(phi_mm, '.1f')} mm. As alternativas "
                      "(emenda por solda, por luva) não foram extraídas para "
                      "este software: verifique fora dele.",
         )
@@ -453,20 +456,20 @@ def exigencias_de_armadura_transversal_da_emenda(
     quatro_phi_mm = 4.0 * phi_mm
     dez_phi_mm = 10.0 * phi_mm
     dos_4_phi = () if tracionada else (
-        f"NBR 6118:2023, 9.5.2.4.2 (p. 44): pelo menos UMA barra de armadura "
-        f"transversal posicionada {quatro_phi_mm:.0f} mm (4·phi) ALÉM de cada "
-        f"extremidade da emenda, que tem {ell_0c * 1000.0:.0f} mm. A de baixo "
-        "fica DENTRO da sapata.",)
+        (f"NBR 6118:2023, 9.5.2.4.2 (p. 44): pelo menos UMA barra de armadura "
+        f"transversal posicionada {numero(quatro_phi_mm, '.0f')} mm (4·phi) ALÉM de cada "
+        f"extremidade da emenda, que tem {numero(ell_0c * 1000.0, '.0f')} mm. A de baixo "
+        "fica DENTRO da sapata."),)
     return dos_4_phi + (
-        "NBR 6118:2023, 9.5.2.4.1 e Figura 9.5 (p. 44): a armadura transversal "
+        ("NBR 6118:2023, 9.5.2.4.1 e Figura 9.5 (p. 44): a armadura transversal "
         "resiste à força de UMA barra emendada, metade em cada um dos terços "
         "extremos, com espaçamento de no máximo 150 mm. Cada estribo conta um "
         "ramo por barra. Por critério do programa, o espaçamento da emenda "
-        "vale no comprimento todo.",
-        f"NBR 6118:2023, 9.5.2.4.1 (p. 44): estribos FECHADOS quando a "
+        "vale no comprimento todo."),
+        (f"NBR 6118:2023, 9.5.2.4.1 (p. 44): estribos FECHADOS quando a "
         f"distância entre as duas barras mais próximas de duas emendas for "
-        f"menor que {dez_phi_mm:.0f} mm (10·phi) — no pilarete o estribo já é "
-        "fechado por 18.4.3, e o critério fica atendido por construção.",
+        f"menor que {numero(dez_phi_mm, '.0f')} mm (10·phi) — no pilarete o estribo já é "
+        "fechado por 18.4.3, e o critério fica atendido por construção."),
     )
 
 
@@ -496,7 +499,7 @@ EXIGENCIA_1O_PARAGRAFO_21_6 = (
 DECLARACAO_JUNTA_ADERENTE = (
     "A aderência e a rugosidade da junta entre pilarete e sapata foram "
     "DECLARADAS ASSEGURADAS pela especificação de execução "
-    "(DECLARADO_PELO_USUARIO). Nesse caso a NBR 6118:2023, 21.6 (p. 181), não "
+    "(declaração do projetista). Nesse caso a NBR 6118:2023, 21.6 (p. 181), não "
     "exige armadura de costura além da espera já dimensionada por 9.5.2.3, e "
     "é a espera que atravessa a junta."
 )
@@ -537,17 +540,15 @@ def verificar_junta(*, tipo_de_junta: str | None, H_x: float,
     exigir_um_de("tipo_de_junta", tipo_de_junta, TIPOS_DE_JUNTA,
                  fonte="ABNT NBR 6118:2023, 21.6, p. 181",
                  apoio_no_ruleset="NBR6118-21.6-junta-de-concretagem-pilarete-sapata",
-                 sugestao="Enumeração fechada e sem default: declare "
-                          "MONOLITICO, JUNTA_COM_ADERENCIA_DECLARADA ou "
-                          "JUNTA_SEM_ADERENCIA_ASSEGURADA.")
+                 sugestao="Declare a ligação: o programa não escolhe por você.")
     H_nao_nulo = (H_x != 0.0) or (H_y != 0.0)
 
     if tipo_de_junta == JUNTA_SEM_ADERENCIA_ASSEGURADA:
         raise RecusaForaDeDominio(
             parametro="tipo_de_junta",
             valor=tipo_de_junta,
-            intervalo="MONOLITICO ou JUNTA_COM_ADERENCIA_DECLARADA (esta "
-                      "última só com H = 0)",
+            intervalo="ligação monolítica ou junta com aderência "
+                      "declarada (esta só com H = 0)",
             fonte="ABNT NBR 6118:2023, 21.6, p. 181 — a junta exige armadura "
                   "de costura e a Norma NÃO fornece modelo de cisalhamento na "
                   "interface (sem coeficiente de atrito, sem coesão, sem "
@@ -572,8 +573,8 @@ def verificar_junta(*, tipo_de_junta: str | None, H_x: float,
                   "taxa mínima",
             forca=NAO_DECLARADO_NA_FONTE,
             apoio_no_ruleset="NBR6118-21.6-junta-de-concretagem-pilarete-sapata",
-            sugestao=(f"(i) Força horizontal declarada: H_x = {H_x} kN, "
-                      f"H_y = {H_y} kN. (ii) A junta foi DECLARADA ADERENTE. "
+            sugestao=(f"(i) Força horizontal declarada: H_x = {numero(H_x)} kN, "
+                      f"H_y = {numero(H_y)} kN. (ii) A junta foi DECLARADA ADERENTE. "
                       "(iii) A NBR 6118:2023, 21.6 (p. 181), não fornece "
                       "modelo de transferência de cortante na interface. "
                       "(iv) A ABNT NBR 9062, que forneceria o modelo de "
@@ -588,10 +589,10 @@ def verificar_junta(*, tipo_de_junta: str | None, H_x: float,
     declaracoes: tuple[str, ...]
     if tipo_de_junta == MONOLITICO:
         declaracoes = (
-            "Ligação pilarete-sapata declarada MONOLÍTICA: não há junta de "
+            ("Ligação pilarete-sapata declarada MONOLÍTICA: não há junta de "
             "concretagem e a NBR 6118:2023, 21.6 (p. 181), não se aplica. A "
             "espera continua sendo dimensionada por 9.5.2.3 (emenda por "
-            "traspasse).",
+            "traspasse)."),
         )
     else:
         declaracoes = (DECLARACAO_JUNTA_ADERENTE, EXIGENCIA_1O_PARAGRAFO_21_6)

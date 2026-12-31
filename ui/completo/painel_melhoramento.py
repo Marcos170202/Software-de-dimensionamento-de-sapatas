@@ -212,7 +212,7 @@ class PainelMelhoramento(PainelDeModulo):
             ttk.Label(f, text="Cunha de solo", style="Secao.TLabel").pack(anchor="w")
             for texto in q.da_cunha:
                 self._texto(f, texto, tema.TEXTO)
-            self._tabela(f, m.COLUNAS_DA_CUNHA, q.cunha, CORES, (4, 3, 3, 3, 3, 4, 4))
+            self._tabela(f, m.COLUNAS_DA_CUNHA, q.cunha, CORES, (4, 3, 3, 3, 2, 3, 6))
         self._texto(f, q.nao_verificado, tema.AMARELO)
         self._memorial(f, "Memorial do melhoramento", q.memorial)
 

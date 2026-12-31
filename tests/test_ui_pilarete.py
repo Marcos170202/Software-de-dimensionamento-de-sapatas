@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tkinter as tk
@@ -268,7 +269,7 @@ def test_recusa_mostra_tudo_com_o_nome_da_tela():
     m = verificado()
     m.mudar("H_y", "10")
     m.verificar()
-    assert "(H_x, H_y) = (15; 10)" in m.recusa and "Fonte do limite: " in m.recusa
+    assert "Cortantes H_x e H_y = (15; 10)" in m.recusa and "Fonte do limite: " in m.recusa
     m = verificado()
     m.mudar("secao_constante", p.NAO)
     m.verificar()
@@ -287,6 +288,77 @@ def test_gamma_n_mostra_os_dois_numeros():
     assert m.resultado.gamma_n_aplicado
     textos = " ".join(p.quadro(m.entrada, m.resultado).notas)
     assert "γ_n = 1,95 − 0,05·b = 1,05" in textos and "N_d 200,0 → 210,0 kN" in textos
+    assert "H_x 5,0 → 5,2 kN" in textos or "H_x 5,0 → 5,3 kN" in textos
+
+
+def test_usar_apaga_a_area_calculada_e_diz():
+    """GATE 2, D3: a área digitada valia para as barras de antes e fazia a opção
+    anunciada como "atende" reprovar."""
+    m = preenchido(h_secao="0,40", b_secao="0,40", ell="1,30", N_d="500", M_Sd_x="60",
+                   H_x="40", A_s_calculada="0,0005")
+    m.escolher()
+    for i in range(len(m.escolha.opcoes)):
+        m.mudar("A_s_calculada", "0,0005")
+        m.escolher()
+        m.usar(i)
+        assert m.resultado.atendido, i
+        assert m.estado["A_s_calculada"] == "" and p.AREA_APAGADA in m.nota_das_posicoes
+    m.mudar("s_estribo_mm", "100")
+    assert p.AREA_APAGADA not in m.nota_das_posicoes
+
+
+def test_linha_da_torcao_reprova_com_o_estribo_dela():
+    """GATE 2, D4."""
+    m = verificado(h_secao="0,40", b_secao="0,40", ell="1,30", N_d="500", M_Sd_x="120",
+                   H_x="115", T_d="20", emenda_na_base=ligacao.SEM_EMENDA)
+    assert linhas(m)["Torção"].situacao == p.ATENDE
+    for chave, valor in (("s_estribo_mm", "150"), ("s_estribo_base_mm", ""),
+                         ("s_estribo_topo_mm", "")):
+        m.mudar(chave, valor)
+    m.verificar()
+    r = linhas(m)
+    assert any(x.situacao == p.NAO_ATENDE for nome, x in r.items()
+               if nome.startswith("Ramo do estribo"))
+    assert r["Torção"].situacao == p.NAO_ATENDE
+
+
+@pytest.mark.parametrize("campo, valor", [
+    ("f_yk_longitudinal_MPa", "50"), ("f_yk_longitudinal_MPa", "400"),
+    ("gamma_c_base", "0"), ("gamma_s", "0"), ("f_ck_MPa", "-25"), ("cobrimento_declarado_mm", "900"),
+    ("h_secao", "0"), ("N_d", "1e300")])
+def test_dado_absurdo_sempre_da_resposta(campo, valor):
+    """GATE 2, D2: a exceção subia e, na web, o botão não fazia nada."""
+    m = verificado()
+    m.mudar(campo, valor)
+    m.verificar()
+    assert m.falta or m.recusa or not m.resultado.atendido
+    m.escolher()
+    assert m.falta or m.recusa or not m.escolha.opcoes
+
+
+def test_excecao_nao_prevista_vira_recusa():
+    m = preenchido()
+    with mock.patch.object(p, "escolher_armaduras", side_effect=ValueError("math")):
+        m.escolher()
+    assert m.no_lugar_das_opcoes == (p.FALHOU, True)
+    with mock.patch.object(p, "escolher_armaduras", side_effect=ZeroDivisionError):
+        m.escolher()
+    assert m.recusa == p.FALHOU
+
+
+def test_falta_decidir_nao_vira_atende():
+    """GATE 2, D12: um erro plantado aqui passava."""
+    v = p.Verificacao("Compressão com torção", "17.7.1.4", 14.0, 13.0, "MPa", True, True)
+    assert p._linha([v], True).situacao == p.FALTA_DECIDIR
+    assert p._linha([v], False).situacao == p.ATENDE
+
+
+def test_avisos_do_nucleo_ficam_a_vista():
+    m = verificado()
+    r = replace(m.resultado, avisos=("Um aviso.",))
+    lista = "Não foi verificado: " + "; ".join(r.nao_verificados) + "."
+    assert r.nao_verificados
+    assert tuple(p.quadro(m.entrada, r).destaques[-2:]) == (lista, "Um aviso.")
 
 
 # ----------------------------------------------------------------- gravação
@@ -639,3 +711,24 @@ def test_web_da_o_mesmo_que_a_mesa():
     assert s["aberto"] == s["usou"]["guardar"] == p.para_projeto(m.estado)
     assert s["sem"] is False and s["ilegivel"] == p.BLOCO_ILEGIVEL
     assert s["fora"] == [], "o navegador só tem a biblioteca padrão"
+
+
+@pytest.mark.parametrize("mudar", [
+    {"f_ck_MPa": "1"}, {"h_secao": "0,01"}, {"ell": "99"}, {"numero_de_ramos": "4"},
+    {"cobrimento_declarado_mm": "0"}, {"f_yk_longitudinal_MPa": "50"},
+    {"N_d": "-1"}, {"H_x": "99999"}, {"gamma_s": "0,15"}])
+def test_recusa_nao_mostra_nome_de_codigo(mudar):
+    m = preenchido()
+    m.escolher()
+    m.usar(0)
+    for chave, valor in mudar.items():
+        m.mudar(chave, valor)
+    m.verificar()
+    assert m.resultado is not None or m.recusa or m.falta
+    assert not re.search(r"[a-z]{3,}_\w|len\(|\w_[a-z]{4,}", m.recusa.replace(
+        "s_mín", "").replace("s_máx", "")), m.recusa
+
+
+@pytest.mark.parametrize("composto", p._COMPOSTOS)
+def test_recusa_composta_tem_nome_legivel(composto):
+    assert not re.search(r"[a-z]{3,}_\w|len\(|_MPa|_mm", p._COMPOSTOS[composto])

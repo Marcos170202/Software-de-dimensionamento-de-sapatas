@@ -16,7 +16,7 @@ from calc_core.sapata_isolada.acoes import CasoCarga
 from calc_core.sapata_isolada.sapata import ResultadoSapata, Sapata
 
 from .documento import SITUACAO, Capitulo, Lista, Paragrafo, Tabela
-from .leitura import _utilizacao, cargas_sem_calculo
+from .leitura import _utilizacao, cargas_sem_calculo, outros_motivos
 from .texto_numeros import combinacao, decimais, n, u
 
 MODULOS = ("Geometria", "Cargas", "Solo", "Armaduras", "Resultados")
@@ -144,6 +144,10 @@ def tabela_de_utilizacao(sapata: Sapata, res: ResultadoSapata,
     linhas += [(f"Armadura na direção {a.direcao}: área necessária",
                 n(a.As_adot * 1e4), n(a.As_efetiva * 1e4), "cm²",
                 SITUACAO[a.as_suficiente]) for a in res.armaduras]
+    linhas += [(f"{x.nome}: {x.valor}" if not x.limite else x.nome,
+                *((decimais(x.valor.split()[0]), decimais(x.limite.split()[0]),
+                   x.valor.split()[1]) if x.limite else ("–", "–", "–")), SITUACAO[x.ok])
+               for x in outros_motivos(res)]
     # O que o núcleo não calcula vem primeiro: sem isto a tabela sairia toda "Atende"
     # numa sapata reprovada.
     linhas[:0] = [(f"{x.grupo}, {combinacao(x.nome)}: {decimais(x.valor)}", "–", "–", "–",

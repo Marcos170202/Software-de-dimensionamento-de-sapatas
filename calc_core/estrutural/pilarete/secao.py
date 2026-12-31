@@ -45,6 +45,7 @@ from calc_core.estrutural.dominio import (
     ESCOPO_DESTA_VERSAO,
     RecusaForaDeDominio,
     exigir_positivo,
+    numero,
 )
 from calc_core.estrutural.materiais_6118 import (
     EPS_S_MAXIMO,
@@ -59,24 +60,24 @@ from calc_core.estrutural.materiais_6118 import (
 from calc_core.sapata_isolada.materiais import Aco, Concreto
 
 __all__ = [
-    "ALPHA_INTERACAO_VEREDITO",
     "ALPHA_INTERACAO_INFORMATIVO",
-    "TOLERANCIA_RELATIVA_DE_N",
+    "ALPHA_INTERACAO_VEREDITO",
     "MAX_ITERACOES_BISSECAO",
+    "TOLERANCIA_RELATIVA_DE_N",
     "BarraLongitudinal",
-    "SecaoRetangular",
-    "PerfilDeDeformacao",
-    "perfil_de_deformacao",
-    "esforcos_resistentes_em_x",
     "N_Rd0",
+    "PerfilDeDeformacao",
+    "ResultadoELUNormal",
     "ResultadoMRd",
-    "momento_resistente_normal",
-    "momento_resistente_por_faixas",
+    "SecaoRetangular",
     "envoltoria_minima_1a_ordem",
-    "interacao_flexao_obliqua",
+    "esforcos_resistentes_em_x",
     "indice_de_inclusao_da_envoltoria_minima",
     "indice_do_canto",
-    "ResultadoELUNormal",
+    "interacao_flexao_obliqua",
+    "momento_resistente_normal",
+    "momento_resistente_por_faixas",
+    "perfil_de_deformacao",
     "verificar_elu_solicitacoes_normais",
 ]
 
@@ -144,8 +145,8 @@ MAX_ITERACOES_BISSECAO = 400
 
 _ROTULOS_DE_DOMINIO = {
     2: "domínio 2 (polo A, 10 ‰ na armadura mais tracionada)",
-    3: "domínio 3 (polo B, eps_cu na borda comprimida, armadura escoada)",
-    4: "domínio 4 (polo B, eps_cu na borda comprimida, armadura NÃO escoada)",
+    3: "domínio 3 (polo B, ε_cu na borda comprimida, armadura escoada)",
+    4: "domínio 4 (polo B, ε_cu na borda comprimida, armadura NÃO escoada)",
     "4a": "domínio 4a (polo B, linha neutra na região das armaduras)",
     5: "domínio 5 (polo C, seção inteiramente comprimida)",
 }
@@ -357,12 +358,12 @@ def perfil_de_deformacao(x: float, *, altura: float, d_max: float,
 
 def _G(u: float, n: float) -> float:
     """Primitiva de (1 − u^n): G(u) = u − u^(n+1)/(n+1)."""
-    return u - u ** (n + 1.0) / (n + 1.0)
+    return float(u - u ** (n + 1.0) / (n + 1.0))
 
 
 def _H(u: float, n: float) -> float:
     """Primitiva de u·(1 − u^n): H(u) = u²/2 − u^(n+2)/(n+2)."""
-    return u * u / 2.0 - u ** (n + 2.0) / (n + 2.0)
+    return float(u * u / 2.0 - u ** (n + 2.0) / (n + 2.0))
 
 
 def esforcos_resistentes_em_x(
@@ -618,14 +619,14 @@ def momento_resistente_normal(secao: SecaoRetangular, N_Sd: float, *,
         raise RecusaForaDeDominio(
             parametro="N_Sd",
             valor=round(N_Sd, 4),
-            intervalo=f"<= N_Rd0 = {limite:.4f} kN",
+            intervalo=f"<= N_Rd0 = {numero(limite, '.4f')} kN",
             fonte="ABNT NBR 6118:2023, 17.2.1 e 17.2.2-g), p. 120-122 — acima "
                   "de N_Rd0 (compressão centrada, reta b da Figura 17.1) não "
                   "existe equilíbrio de seção a procurar",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="DER-NBR6118-NRd0-compressao-centrada",
-            sugestao=(f"N_Sd = {N_Sd:.2f} kN contra N_Rd0 = {limite:.2f} kN "
-                      "(nu = " + (f"{N_Sd / limite:.3f}" if limite else "inf")
+            sugestao=(f"N_Sd = {numero(N_Sd, '.2f')} kN contra N_Rd0 = {numero(limite, '.2f')} kN "
+                      "(nu = " + (f"{numero(N_Sd / limite, '.3f')}" if limite else "inf")
                       + "). N_Rd0 é condição NECESSÁRIA e NÃO suficiente: "
                       "ultrapassá-lo REPROVA, mas atendê-lo NÃO aprova."),
         )
@@ -649,7 +650,7 @@ def momento_resistente_normal(secao: SecaoRetangular, N_Sd: float, *,
         raise RecusaForaDeDominio(
             parametro="N_Sd",
             valor=round(N_Sd, 6),
-            intervalo=f"[{N_lo:.6f} ; {N_hi:.6f}] kN (raiz colchetada)",
+            intervalo=f"[{numero(N_lo, '.6f')} ; {numero(N_hi, '.6f')}] kN (raiz colchetada)",
             fonte="ABNT NBR 6118:2023, 17.2.2, p. 120-122 — o equilíbrio "
                   "N_Rd(x) = N_Sd não tem raiz no domínio da Figura 17.1",
             forca=DECLARADO_EM_TEXTO,
@@ -687,7 +688,7 @@ def momento_resistente_normal(secao: SecaoRetangular, N_Sd: float, *,
         raise RecusaForaDeDominio(
             parametro="convergencia_da_bissecao",
             valor=MAX_ITERACOES_BISSECAO,
-            intervalo=f"resíduo <= {TOLERANCIA_RELATIVA_DE_N} · max(1, |N_Sd|)",
+            intervalo=f"resíduo <= {numero(TOLERANCIA_RELATIVA_DE_N)} · max(1, |N_Sd|)",
             fonte="ABNT NBR 6118:2023, 17.2.2, p. 120-122 — a Norma não "
                   "prescreve método numérico; o critério de convergência é "
                   "declarado por este software",
@@ -782,7 +783,7 @@ def momento_resistente_por_faixas(
     raise RecusaForaDeDominio(  # pragma: no cover - refinamento não converge
         parametro="faixas",
         valor=faixas_maximas,
-        intervalo=f"variação relativa de M_Rd <= {tolerancia_relativa}",
+        intervalo=f"variação relativa de M_Rd <= {numero(tolerancia_relativa)}",
         fonte="ABNT NBR 6118:2023, 17.2.2, p. 120-122",
         forca=ESCOPO_DESTA_VERSAO,
         apoio_no_ruleset="DER-NBR6118-17.2.2-MRd-varredura",
@@ -848,8 +849,8 @@ def interacao_flexao_obliqua(M_Sd_x: float, M_Sd_y: float,
     exigir_positivo("M_Rd_normal_yy", M_Rd_normal_yy,
                     fonte="ABNT NBR 6118:2023, 17.2.5, p. 125",
                     apoio_no_ruleset="NBR6118-17.2.5-flexao-composta-obliqua")
-    return ((abs(M_Sd_x) / M_Rd_normal_xx) ** alpha_interacao
-            + (abs(M_Sd_y) / M_Rd_normal_yy) ** alpha_interacao)
+    return float((abs(M_Sd_x) / M_Rd_normal_xx) ** alpha_interacao
+                 + (abs(M_Sd_y) / M_Rd_normal_yy) ** alpha_interacao)
 
 
 def indice_de_inclusao_da_envoltoria_minima(

@@ -31,6 +31,7 @@ cruzamento explícito. Todos são chamados no passo (6-bis) de
 """
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ from calc_core.estrutural.dominio import (
     RecusaForaDeDominio,
     exigir_positivo,
     exigir_um_de,
+    numero,
 )
 from calc_core.sapata_isolada.materiais import area_barra
 
@@ -54,23 +56,23 @@ __all__ = [
     "COBRIMENTO_TAB7_2_VIGA_PILAR_MM",
     "PISO_NOTA_D_MM",
     "TOLERANCIA_DE_COBRIMENTO_MM",
-    "TOLERANCIA_RELATIVA_DE_AREA_DA_BARRA",
     "TOLERANCIA_DE_ESPACAMENTO_MM",
     "TOLERANCIA_DE_POSICAO_M",
-    "ResultadoDimensoesLimites",
-    "ConsistenciaDeCobrimento",
+    "TOLERANCIA_RELATIVA_DE_AREA_DA_BARRA",
     "ConsistenciaDaArmaduraDeclarada",
-    "verificar_dimensoes_limites",
-    "verificar_campo_18_4",
-    "raio_de_giracao",
-    "cobrimento_nominal_minimo",
-    "cobrimento_implicito_pelas_barras",
-    "exigir_cobrimento_consistente_com_as_barras",
+    "ConsistenciaDeCobrimento",
+    "ResultadoDimensoesLimites",
     "bitola_implicita_pela_area",
-    "indices_das_barras_interiores",
-    "exigir_arranjo_em_anel",
+    "cobrimento_implicito_pelas_barras",
+    "cobrimento_nominal_minimo",
     "espacamentos_entre_eixos_pelas_barras",
     "exigir_armadura_consistente_com_as_barras",
+    "exigir_arranjo_em_anel",
+    "exigir_cobrimento_consistente_com_as_barras",
+    "indices_das_barras_interiores",
+    "raio_de_giracao",
+    "verificar_campo_18_4",
+    "verificar_dimensoes_limites",
 ]
 
 CLASSES_DE_AGRESSIVIDADE: tuple[str, ...] = ("I", "II", "III", "IV")
@@ -190,7 +192,7 @@ def verificar_dimensoes_limites(h_secao: float,
                   "com gamma_n; abaixo de 14 cm não há gamma_n que autorize",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-13.2.3-dimensoes-limites-pilarete",
-            sugestao=f"Obtido {b_min_cm:.2f} cm contra o limite de 14,00 cm.",
+            sugestao=f"Obtido {numero(b_min_cm, '.2f')} cm contra o limite de 14,00 cm.",
         )
 
     # (2) piso de área, INDEPENDENTE de b — a fronteira que passa batido.
@@ -203,8 +205,8 @@ def verificar_dimensoes_limites(h_secao: float,
                   "'em qualquer caso', independente de b_min",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-13.2.3-dimensoes-limites-pilarete",
-            sugestao=(f"Obtido {area_cm2:.2f} cm² ({b_min_cm:.2f} × "
-                      f"{h_max_cm:.2f} cm) contra o limite de 360,00 cm². "
+            sugestao=(f"Obtido {numero(area_cm2, '.2f')} cm² ({numero(b_min_cm, '.2f')} × "
+                      f"{numero(h_max_cm, '.2f')} cm) contra o limite de 360,00 cm². "
                       "Atender b_min >= 14 cm NÃO dispensa este piso."),
         )
 
@@ -257,7 +259,7 @@ def verificar_campo_18_4(*, h_max_cm: float, b_min_cm: float) -> float:
                   "de 2ª ordem",
             forca=ESCOPO_DESTA_VERSAO,
             apoio_no_ruleset="NBR6118-18.4.1-campo-de-aplicacao-detalhamento",
-            sugestao=(f"Obtido {razao:.4f} ({h_max_cm:.2f} / {b_min_cm:.2f} cm) "
+            sugestao=(f"Obtido {numero(razao, '.4f')} ({numero(h_max_cm, '.2f')} / {numero(b_min_cm, '.2f')} cm) "
                       "contra o limite de 5,0. Pilar-parede está fora do "
                       "escopo desta versão."),
         )
@@ -402,9 +404,9 @@ class ConsistenciaDeCobrimento:
         return (
             "NBR 6118:2023, 7.4.7.5 (p. 20): CRUZAMENTO cobrimento × posições "
             "das barras — c implícito pelas posições declaradas = "
-            f"{self.cobrimento_implicito_no_plano_de_h_mm:.2f} mm (plano de h) "
-            f"e {self.cobrimento_implicito_no_plano_de_b_mm:.2f} mm (plano de "
-            f"b), contra c declarado = {self.cobrimento_declarado_mm:.1f} mm. "
+            f"{numero(self.cobrimento_implicito_no_plano_de_h_mm, '.2f')} mm (plano de h) "
+            f"e {numero(self.cobrimento_implicito_no_plano_de_b_mm, '.2f')} mm (plano de "
+            f"b), contra c declarado = {numero(self.cobrimento_declarado_mm, '.1f')} mm. "
             "As posições das barras e o cobrimento declarado são DUAS fontes "
             "da MESMA grandeza (a distância da borda à armadura) e o software "
             "RECUSA quando as barras implicam cobrimento MENOR que o "
@@ -532,20 +534,20 @@ def exigir_cobrimento_consistente_com_as_barras(
                        "cobrimento declarado"),
             fonte="ABNT NBR 6118:2023, 7.4.7.5 e Tabela 7.2, nota (d), p. 20 — "
                   "o cobrimento é referido à face externa do ESTRIBO, de modo "
-                  "que a posição do eixo da barra é c_nom + phi_t + phi/2 e as "
+                  "que a posição do eixo da barra é cobrimento + phi_t + phi/2 e as "
                   "duas declarações descrevem a MESMA distância",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-Tab7.2-nota-d-cobrimento-pilarete",
             sugestao=(
-                f"Declarado c = {cobrimento_declarado_mm:.2f} mm, mas a barra "
-                f"mais próxima da borda está a d' = {d_linha * 1000.0:.2f} mm "
-                f"do eixo, o que com phi_t = {phi_t_mm:.2f} mm e phi = "
-                f"{phi_longitudinal_mm:.2f} mm implica c = {implicito:.2f} mm "
-                f"(mínimo exigido: {cobrimento_minimo_mm:.2f} mm). Um c "
+                f"Declarado c = {numero(cobrimento_declarado_mm, '.2f')} mm, mas a barra "
+                f"mais próxima da borda está a d' = {numero(d_linha * 1000.0, '.2f')} mm "
+                f"do eixo, o que com phi_t = {numero(phi_t_mm, '.2f')} mm e phi = "
+                f"{numero(phi_longitudinal_mm, '.2f')} mm implica c = {numero(implicito, '.2f')} mm "
+                f"(mínimo exigido: {numero(cobrimento_minimo_mm, '.2f')} mm). Um c "
                 "implícito MENOR que o declarado aumenta d, aumenta V_Rd2 e "
                 "aumenta M_Rd: é erro do lado INSEGURO, e o software não "
                 "escolhe entre as duas declarações. Para o c declarado, as "
-                f"barras teriam de estar a d' >= {d_linha_coerente * 1000.0:.2f}"
+                f"barras teriam de estar a d' >= {numero(d_linha_coerente * 1000.0, '.2f')}"
                 " mm da borda."),
         )
     return consistencia
@@ -620,7 +622,7 @@ def bitola_implicita_pela_area(area: float) -> float:
 
 
 def indices_das_barras_interiores(
-    barras: Sequence["BarraLongitudinal"],
+    barras: Sequence[BarraLongitudinal],
 ) -> tuple[int, ...]:
     """Índices das barras ESTRITAMENTE interiores ao arranjo declarado.
 
@@ -642,7 +644,7 @@ def indices_das_barras_interiores(
     caracterização do DOMÍNIO em que o helper de medição deste módulo é exato.
     Quem recusa é :func:`exigir_arranjo_em_anel`.
     """
-    casas = max(0, -int(round(math.log10(TOLERANCIA_DE_POSICAO_M))))
+    casas = max(0, -round(math.log10(TOLERANCIA_DE_POSICAO_M)))
     posicoes_h = [round(barra.pos_h, casas) for barra in barras]
     posicoes_b = [round(barra.pos_b, casas) for barra in barras]
     if not posicoes_h:
@@ -656,7 +658,7 @@ def indices_das_barras_interiores(
     )
 
 
-def exigir_arranjo_em_anel(barras: Sequence["BarraLongitudinal"]) -> None:
+def exigir_arranjo_em_anel(barras: Sequence[BarraLongitudinal]) -> None:
     """RECUSA arranjo com barra INTERIOR — o software não sabe medi-lo.
 
     Ref.: ABNT NBR 6118:2023, item 18.4.2.2, p. 153
@@ -726,7 +728,7 @@ def exigir_arranjo_em_anel(barras: Sequence["BarraLongitudinal"]) -> None:
 
 
 def espacamentos_entre_eixos_pelas_barras(
-    barras: Sequence["BarraLongitudinal"],
+    barras: Sequence[BarraLongitudinal],
 ) -> tuple[float, ...]:
     """Espaçamentos entre eixos [mm] que as POSIÇÕES declaradas implicam.
 
@@ -758,13 +760,13 @@ def espacamentos_entre_eixos_pelas_barras(
     (os limites de 18.4.2.2).
     """
     exigir_arranjo_em_anel(barras)
-    casas = max(0, -int(round(math.log10(TOLERANCIA_DE_POSICAO_M))))
+    casas = max(0, -round(math.log10(TOLERANCIA_DE_POSICAO_M)))
     espacamentos: list[float] = []
     for coordenada in ("pos_h", "pos_b"):
         camadas = sorted({round(getattr(barra, coordenada), casas)
                           for barra in barras})
         espacamentos.extend(
-            (b - a) * 1000.0 for a, b in zip(camadas, camadas[1:]))
+            (b - a) * 1000.0 for a, b in itertools.pairwise(camadas))
     return tuple(espacamentos)
 
 
@@ -882,51 +884,51 @@ class ConsistenciaDaArmaduraDeclarada:
         uma menor.
         """
         espacamentos = ", ".join(
-            f"{s:.2f}"
+            f"{numero(s, '.2f')}"
             for s in self.espacamentos_entre_eixos_pelas_posicoes_mm)
         return (
-            "NBR 6118:2023, 18.4.2.1 (p. 153): CRUZAMENTO bitola × áreas das "
+            ("NBR 6118:2023, 18.4.2.1 (p. 153): CRUZAMENTO bitola × áreas das "
             f"barras — phi declarado = "
-            f"{self.phi_longitudinal_declarado_mm:.2f} mm (área "
-            f"{self.area_da_bitola_declarada * 1e4:.4f} cm² por barra) contra "
-            f"a MAIOR área declarada na tupla de barras, "
-            f"{max(self.areas_declaradas_nas_barras) * 1e4:.4f} cm² "
-            f"(bitola implícita {self.bitola_implicita_maxima_mm:.2f} mm). O "
+            f"{numero(self.phi_longitudinal_declarado_mm, '.2f')} mm (área "
+            f"{numero(self.area_da_bitola_declarada * 1e4, '.4f')} cm² por barra) contra "
+            f"a MAIOR área declarada na lista de barras, "
+            f"{numero(max(self.areas_declaradas_nas_barras) * 1e4, '.4f')} cm² "
+            f"(bitola implícita {numero(self.bitola_implicita_maxima_mm, '.2f')} mm). O "
             "software RECUSA área de barra MAIOR que a da bitola declarada: "
             "ela infla A_s, M_Rd e N_Rd0 sem tocar em nenhuma verificação de "
-            "detalhamento, que lê o phi declarado.",
-            "NBR 6118:2023, 18.4.2.1 (p. 153): CANAL DE CADA LIMITE DE phi — o "
+            "detalhamento, que lê o phi declarado."),
+            ("NBR 6118:2023, 18.4.2.1 (p. 153): CANAL DE CADA LIMITE DE phi — o "
             "PISO (phi >= 10 mm) é verificado com o MENOR dos dois canais, "
-            f"min(declarado {self.phi_longitudinal_declarado_mm:.2f} mm ; "
+            f"min(declarado {numero(self.phi_longitudinal_declarado_mm, '.2f')} mm ; "
             f"bitola implícita pela MENOR área declarada "
-            f"{self.bitola_implicita_minima_mm:.2f} mm) = "
-            f"{min(self.phi_longitudinal_declarado_mm, self.bitola_implicita_minima_mm):.2f}"
+            f"{numero(self.bitola_implicita_minima_mm, '.2f')} mm) = "
+            f"{numero(min(self.phi_longitudinal_declarado_mm, self.bitola_implicita_minima_mm), '.2f')}"
             " mm, e o TETO (phi <= b_mín/8) com o DECLARADO, que a guarda de "
             "área obriga a ser o maior dos dois. Sem isso, uma sub-declaração "
             "uniforme (phi 16 declarado com todas as barras de área de phi 8) "
-            "aprovaria barras reais de 8 mm contra um piso normativo de 10 mm.",
-            "NBR 6118:2023, 18.4.2.2 (p. 153): CRUZAMENTO contagem — "
-            f"numero_de_barras declarado = {self.numero_de_barras_declarado} "
-            f"contra len(barras) = {self.numero_de_barras_nas_posicoes}. São a "
+            "aprovaria barras reais de 8 mm contra um piso normativo de 10 mm."),
+            ("NBR 6118:2023, 18.4.2.2 (p. 153): CRUZAMENTO contagem — "
+            f"número de barras declarado = {self.numero_de_barras_declarado} "
+            f"contra barras posicionadas = {self.numero_de_barras_nas_posicoes}. São a "
             "contagem da MESMA coisa e a guarda é a IGUALDADE: o inteiro "
-            "declarado alimenta o mínimo de uma barra por vértice e a tupla "
-            "alimenta A_s e toda a geometria.",
-            "NBR 6118:2023, 18.4.2.2 (p. 153): CRUZAMENTO espaçamento × "
+            "declarado alimenta o mínimo de uma barra por vértice e a lista "
+            "alimenta A_s e toda a geometria."),
+            ("NBR 6118:2023, 18.4.2.2 (p. 153): CRUZAMENTO espaçamento × "
             "posições das barras — espaçamento entre eixos declarado = "
-            f"{self.espacamento_entre_eixos_declarado_mm:.2f} mm contra os "
+            f"{numero(self.espacamento_entre_eixos_declarado_mm, '.2f')} mm contra os "
             f"espaçamentos que as posições declaradas implicam ({espacamentos})"
-            f" mm, mínimo {self.espacamento_real_minimo_mm:.2f} mm e máximo "
-            f"{self.espacamento_real_maximo_mm:.2f} mm. O PISO de 18.4.2.2 é "
+            f" mm, mínimo {numero(self.espacamento_real_minimo_mm, '.2f')} mm e máximo "
+            f"{numero(self.espacamento_real_maximo_mm, '.2f')} mm. O PISO de 18.4.2.2 é "
             "verificado com o DECLARADO (que a guarda obriga a ser <= o mínimo "
             "real) e o TETO com o MÁXIMO REAL — o mesmo número servia aos dois "
             "limites, de sinais contrários, e nenhum deles olhava para as "
-            "barras.",
+            "barras."),
         )
 
 
 def exigir_armadura_consistente_com_as_barras(
     *,
-    barras: Sequence["BarraLongitudinal"],
+    barras: Sequence[BarraLongitudinal],
     phi_longitudinal_mm: float,
     numero_de_barras: int,
     espacamento_entre_eixos_mm: float,
@@ -1052,25 +1054,25 @@ def exigir_armadura_consistente_com_as_barras(
             forca=DECLARADO_PELO_USUARIO,
             apoio_no_ruleset="NBR6118-18.4.2-armaduras-longitudinais-pilarete",
             sugestao="Sem barras declaradas não há o que cruzar com "
-                     f"numero_de_barras = {numero_de_barras}, com phi = "
-                     f"{phi_longitudinal_mm:.2f} mm nem com o espaçamento "
-                     f"declarado de {espacamento_entre_eixos_mm:.2f} mm.")
+                     f"o número de barras = {numero_de_barras}, com phi = "
+                     f"{numero(phi_longitudinal_mm, '.2f')} mm nem com o espaçamento "
+                     f"declarado de {numero(espacamento_entre_eixos_mm, '.2f')} mm.")
 
     # (b) CONTAGEM — igualdade, e é a mais barata das três.
     if numero_de_barras != len(barras):
         raise RecusaForaDeDominio(
             parametro="(numero_de_barras, len(barras))",
             valor=(numero_de_barras, len(barras)),
-            intervalo="numero_de_barras == len(barras)",
+            intervalo="número de barras declarado igual ao de barras posicionadas",
             fonte="ABNT NBR 6118:2023, 18.4.2.2, p. 153 — o mínimo de uma "
                   "barra por vértice é verificado sobre o INTEIRO declarado, "
                   "enquanto A_s (17.3.5.3.1), a varredura de M_Rd (17.2.2) e "
-                  "o d' de §17.4 saem da TUPLA de barras",
+                  "o d' de §17.4 saem da LISTA de barras",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-18.4.2-armaduras-longitudinais-pilarete",
             sugestao=(
-                f"Declarado numero_de_barras = {numero_de_barras} e montadas "
-                f"{len(barras)} barras na tupla. São a contagem da MESMA "
+                f"Número de barras declarado: {numero_de_barras}; posicionadas: "
+                f"{len(barras)}. São a contagem da MESMA "
                 "coisa e não há lado conservador: declarar mais do que se "
                 "monta satisfaz 18.4.2.2 com armadura que não existe, e "
                 "declarar menos reprova uma seção que a tem. O software não "
@@ -1104,12 +1106,12 @@ def exigir_armadura_consistente_com_as_barras(
             apoio_no_ruleset="NBR6118-18.4.2-armaduras-longitudinais-pilarete",
             sugestao=(
                 f"As barras declaram áreas diferentes entre si — de "
-                f"{area_minima * 1e4:.4f} cm² (bitola implícita "
-                f"{bitola_implicita_pela_area(area_minima):.2f} mm) a "
-                f"{area_maxima * 1e4:.4f} cm² (bitola implícita "
-                f"{bitola_implicita_pela_area(area_maxima):.2f} mm) — e o "
+                f"{numero(area_minima * 1e4, '.4f')} cm² (bitola implícita "
+                f"{numero(bitola_implicita_pela_area(area_minima), '.2f')} mm) a "
+                f"{numero(area_maxima * 1e4, '.4f')} cm² (bitola implícita "
+                f"{numero(bitola_implicita_pela_area(area_maxima), '.2f')} mm) — e o "
                 "pacote verifica TODO o detalhamento contra um phi único "
-                f"({phi_longitudinal_mm:.2f} mm declarado). Não existe leitura "
+                f"({numero(phi_longitudinal_mm, '.2f')} mm declarado). Não existe leitura "
                 "conservadora de um phi só para bitolas diferentes: a maior é "
                 "conservadora no espaçamento livre e no ell_b, a menor no piso "
                 "de 18.4.2.1. Declare uma seção com bitola ÚNICA. É limite "
@@ -1133,10 +1135,10 @@ def exigir_armadura_consistente_com_as_barras(
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-18.4.2-armaduras-longitudinais-pilarete",
             sugestao=(
-                f"Declarado phi = {phi_longitudinal_mm:.2f} mm, cuja área é "
-                f"{area_da_bitola * 1e4:.4f} cm² por barra, mas a tupla de "
-                f"barras traz até {area_maxima * 1e4:.4f} cm² por barra — área "
-                f"de uma bitola de {bitola_implicita_pela_area(area_maxima):.2f}"
+                f"Declarado phi = {numero(phi_longitudinal_mm, '.2f')} mm, cuja área é "
+                f"{numero(area_da_bitola * 1e4, '.4f')} cm² por barra, mas a lista de "
+                f"barras traz até {numero(area_maxima * 1e4, '.4f')} cm² por barra — área "
+                f"de uma bitola de {numero(bitola_implicita_pela_area(area_maxima), '.2f')}"
                 " mm. Área MAIOR que a da bitola declarada aumenta A_s, "
                 "aumenta M_Rd e aumenta N_Rd0 enquanto TODO o detalhamento "
                 "continua sendo verificado contra o phi declarado: é erro do "
@@ -1162,7 +1164,7 @@ def exigir_armadura_consistente_com_as_barras(
             sugestao=(
                 "Todas as barras declaradas ocupam a MESMA posição nas duas "
                 "direções, de modo que não há espaçamento real com que cruzar "
-                f"o declarado ({espacamento_entre_eixos_mm:.2f} mm). O arranjo "
+                f"o declarado ({numero(espacamento_entre_eixos_mm, '.2f')} mm). O arranjo "
                 "mínimo de 18.4.2.2 é uma barra por vértice."),
         )
     consistencia = ConsistenciaDaArmaduraDeclarada(
@@ -1190,10 +1192,10 @@ def exigir_armadura_consistente_com_as_barras(
             apoio_no_ruleset="NBR6118-18.4.2-armaduras-longitudinais-pilarete",
             sugestao=(
                 f"Declarado espaçamento entre eixos = "
-                f"{espacamento_entre_eixos_mm:.2f} mm, mas as posições "
+                f"{numero(espacamento_entre_eixos_mm, '.2f')} mm, mas as posições "
                 f"declaradas implicam espaçamentos de "
-                + ", ".join(f"{s:.2f}" for s in espacamentos)
-                + f" mm — o MENOR é {minimo_real:.2f} mm. Declarar mais do que "
+                + ", ".join(f"{numero(s, '.2f')}" for s in espacamentos)
+                + f" mm — o MENOR é {numero(minimo_real, '.2f')} mm. Declarar mais do que "
                 "existe faz o piso de 18.4.2.2 (espaçamento livre >= max(20 "
                 "mm; phi; 1,2·d_agr), inclusive na emenda com as barras "
                 "duplicadas) ser verificado sobre um vão livre que a peça não "

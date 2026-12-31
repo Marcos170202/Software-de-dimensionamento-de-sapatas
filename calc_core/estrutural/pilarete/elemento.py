@@ -62,6 +62,8 @@ from calc_core.estrutural.dominio import (
     exigir_declarado,
     exigir_positivo,
     exigir_um_de,
+    numero,
+    por_extenso,
 )
 from calc_core.estrutural.materiais_6118 import (
     exigir_classe_normalizada,
@@ -75,6 +77,12 @@ from calc_core.estrutural.pilarete import fendilhamento as fendilhamento_21_2
 from calc_core.estrutural.pilarete import ligacao as ligacao_9_5_21_6
 from calc_core.estrutural.pilarete import torcao as torcao_17_5
 from calc_core.estrutural.pilarete import trechos as trechos_do_estribo
+from calc_core.estrutural.pilarete.entradas import (
+    NormalComGamaF1,
+    conferir_normal_com_gama_f_1,
+    exigir_barras_possiveis,
+    exigir_entradas_possiveis,
+)
 from calc_core.estrutural.pilarete.esbeltez import (
     FRASE_16_3,
     ResultadoEsbeltez,
@@ -116,11 +124,11 @@ from calc_core.sapata_isolada.materiais import Aco, Concreto, area_barra
 __all__ = [
     "DIGITADAS",
     "DO_PROGRAMA",
-    "ORIGENS_DAS_POSICOES",
     "METODO_DE_SEGURANCA_DO_PILARETE",
-    "exigir_valores_de_calculo",
+    "ORIGENS_DAS_POSICOES",
     "DadosDoPilarete",
     "ResultadoPilarete",
+    "exigir_valores_de_calculo",
     "verificar_pilarete",
 ]
 
@@ -165,7 +173,7 @@ def exigir_valores_de_calculo(metodo_de_seguranca: str) -> str:
         raise RecusaForaDeDominio(
             parametro="metodo_de_seguranca",
             valor=metodo_de_seguranca,
-            intervalo=f"= {METODO_DE_SEGURANCA_DO_PILARETE!r}",
+            intervalo=f"= {por_extenso(METODO_DE_SEGURANCA_DO_PILARETE)}",
             fonte="ABNT NBR 6118:2023, 12.3.3, p. 70 — a verificação de ELU do "
                   "pilarete é feita com valores DE CÁLCULO (ações majoradas por "
                   "gamma_f, resistências divididas por gamma_m)",
@@ -374,6 +382,10 @@ class ResultadoPilarete:
     N_d_majorado: float
     M_Sd_x_majorado: float
     M_Sd_y_majorado: float
+    H_x_majorado: float
+    """Força horizontal no plano de h, já com gamma_n [kN]."""
+    H_y_majorado: float
+    """Força horizontal no plano de b, já com gamma_n [kN]."""
     M_1d_min_xx: float
     M_1d_min_yy: float
     M_Sd_max_x: float
@@ -402,6 +414,7 @@ class ResultadoPilarete:
     armadura_posicionada: ArmaduraPosicionada
     ramos: RamosDoEstribo
     origem_das_posicoes: str
+    normal_com_gama_f_1: NormalComGamaF1
     avisos: tuple[str, ...]
     """O que não reprova e o engenheiro precisa ler."""
     hipoteses_declaradas: tuple[str, ...] = field(default_factory=tuple)
@@ -556,8 +569,8 @@ class ResultadoPilarete:
         # (m) — a razão de 14.4.1 vai ao memorial nas DUAS faixas, com número.
         linhas.append(
             "NBR 6118:2023, 14.4.1 (p. 83): razão comprimento/maior dimensão "
-            f"da seção = {self.classificacao.razao_14_4_1:.4f} contra o limite "
-            f"de {classificacao_14_4_1.LIMITE_14_4_1:.1f} -> {self.faixa}. "
+            f"da seção = {numero(self.classificacao.razao_14_4_1, '.4f')} contra o limite "
+            f"de {numero(classificacao_14_4_1.LIMITE_14_4_1, '.1f')} -> {por_extenso(self.faixa)}. "
             "ATENÇÃO: esta verificação é INDEPENDENTE de lambda < lambda_1 "
             "(15.8.2) — uma decide a CLASSE do elemento, a outra a dispensa "
             "dos efeitos locais de 2ª ordem.")
@@ -565,79 +578,83 @@ class ResultadoPilarete:
         # (b) — M_1d,mín nas duas direções e a proibição de carga centrada.
         linhas.append(
             "NBR 6118:2023, 11.3.3.4.3 (p. 60) e Figura 11.3 (p. 61): "
-            f"M_1d,mín,xx = {self.M_1d_min_xx:.4f} kN·m (usa h) e "
-            f"M_1d,mín,yy = {self.M_1d_min_yy:.4f} kN·m (usa b).")
+            f"M_1d,mín,xx = {numero(self.M_1d_min_xx, '.4f')} kN·m (usa h) e "
+            f"M_1d,mín,yy = {numero(self.M_1d_min_yy, '.4f')} kN·m (usa b).")
         linhas.append(FRASE_16_3)
 
         # (c) — esbeltez por direção, com a vinculação declarada.
         linhas.append(
             f"NBR 6118:2023, 15.8.2 (p. 107-108): vinculação declarada "
-            f"{self.esbeltez.vinculacao}, ell = {self.esbeltez.ell:.4f} m, "
-            f"ell_e = {self.esbeltez.ell_e:.4f} m, "
-            f"alpha_b = {self.esbeltez.alpha_b:.2f}. "
+            f"{por_extenso(self.esbeltez.vinculacao)}, ell = {numero(self.esbeltez.ell, '.4f')} m, "
+            f"ell_e = {numero(self.esbeltez.ell_e, '.4f')} m, "
+            f"alpha_b = {numero(self.esbeltez.alpha_b, '.2f')}. "
             + self.esbeltez.justificativa_elemento_isolado)
         for direcao in self.esbeltez.direcoes:
             linhas.append(
-                f"  direção {direcao.direcao}: i = {direcao.i_raio_de_giracao:.5f} m, "
-                f"lambda = {direcao.lambda_esbeltez:.4f} < "
-                f"lambda_1 = {direcao.lambda_1:.4f} "
-                f"(e_1 = {direcao.e_1:.5f} m) — pilar curto por 15.8.2.")
+                f"  direção {direcao.direcao}: i = {numero(direcao.i_raio_de_giracao, '.5f')} m, "
+                f"lambda = {numero(direcao.lambda_esbeltez, '.4f')} < "
+                f"lambda_1 = {numero(direcao.lambda_1, '.4f')} "
+                f"(e_1 = {numero(direcao.e_1, '.5f')} m) — pilar curto por 15.8.2.")
 
         # (e) — coeficientes de ponderação efetivamente usados.
         linhas.append(
             f"NBR 6118:2023, Tabela 12.1 e 12.4.1 (p. 71): gamma_c = "
-            f"{self.gamma_c_usado:.4f} (correção × 1,1 de 12.4.1 "
+            f"{numero(self.gamma_c_usado, '.4f')} (correção × 1,1 de 12.4.1 "
             f"{'APLICADA' if self.correcao_12_4_1_aplicada else 'não aplicada'}), "
-            f"gamma_s = {self.gamma_s_usado:.4f}.")
+            f"gamma_s = {numero(self.gamma_s_usado, '.4f')}.")
 
         # 13.2.3 — gamma_n, com o valor, quando aplicado.
         if self.gamma_n_aplicado:
             linhas.append(
                 "NBR 6118:2023, 13.2.3 e Tabela 13.1 (p. 73): menor dimensão "
-                f"{self.dimensoes.b_min_cm:.2f} cm na faixa 14 a 19 cm — "
-                f"gamma_n = 1,95 − 0,05·b = {self.gamma_n:.4f} APLICADO aos "
-                f"esforços de cálculo (N_d = {self.N_d_majorado:.2f} kN, "
-                f"M_Sd,x = {self.M_Sd_x_majorado:.2f} kN·m, "
-                f"M_Sd,y = {self.M_Sd_y_majorado:.2f} kN·m).")
+                f"{numero(self.dimensoes.b_min_cm, '.2f')} cm na faixa 14 a 19 cm — "
+                f"gamma_n = 1,95 − 0,05·b = {numero(self.gamma_n, '.4f')} APLICADO aos "
+                f"esforços de cálculo (N_d = {numero(self.N_d_majorado, '.2f')} kN, "
+                f"M_Sd,x = {numero(self.M_Sd_x_majorado, '.2f')} kN·m, "
+                f"M_Sd,y = {numero(self.M_Sd_y_majorado, '.2f')} kN·m, "
+                f"H_x = {numero(self.H_x_majorado, '.2f')} kN, "
+                f"H_y = {numero(self.H_y_majorado, '.2f')} kN"
+                + ("" if self.T_d_majorado is None else
+                   f", T = {numero(self.T_d_majorado, '.2f')} kN·m") + ").")
         else:
             linhas.append(
                 "NBR 6118:2023, 13.2.3 e Tabela 13.1 (p. 73): menor dimensão "
-                f"{self.dimensoes.b_min_cm:.2f} cm >= 19 cm, área "
-                f"{self.dimensoes.area_cm2:.2f} cm² >= 360 cm² — gamma_n = 1,00 "
+                f"{numero(self.dimensoes.b_min_cm, '.2f')} cm >= 19 cm, área "
+                f"{numero(self.dimensoes.area_cm2, '.2f')} cm² >= 360 cm² — gamma_n = 1,00 "
                 "(não há majoração adicional).")
 
         # (d) e (h) a (k) — ELU de solicitações normais.
         linhas.append(
             f"NBR 6118:2023, 17.2.2-g) e Figura 17.1 (p. 122): N_Rd0 = "
-            f"{self.elu_normal.N_Rd0_informativo:.2f} kN e nu = N_d/N_Rd0 = "
-            f"{self.elu_normal.nu_informativo:.4f} — INFORMATIVOS. N_Rd0 é "
+            f"{numero(self.elu_normal.N_Rd0_informativo, '.2f')} kN e nu = N_d/N_Rd0 = "
+            f"{numero(self.elu_normal.nu_informativo, '.4f')} — INFORMATIVOS. N_Rd0 é "
             "condição NECESSÁRIA e NÃO SUFICIENTE: ultrapassá-lo reprova, "
             "atendê-lo NÃO aprova.")
         for resultado in (self.elu_normal.resultado_xx,
                           self.elu_normal.resultado_yy):
             linhas.append(
                 f"NBR 6118:2023, 17.2.2 (p. 120-122): M_Rd,{resultado.plano} = "
-                f"{resultado.M_Rd_normal:.4f} kN·m para N_Sd = "
-                f"{resultado.N_Sd:.2f} kN, com x = "
-                f"{resultado.x_linha_neutra:.5f} m, polo {resultado.polo}, "
+                f"{numero(resultado.M_Rd_normal, '.4f')} kN·m para N_Sd = "
+                f"{numero(resultado.N_Sd, '.2f')} kN, com x = "
+                f"{numero(resultado.x_linha_neutra, '.5f')} m, polo {resultado.polo}, "
                 f"{resultado.dominio}.")
         linhas.append(
             "NBR 6118:2023, 17.2.1 e 17.2.5 (p. 120 e 125): índice do par "
             "solicitante REAL I_A = |M_Sd,x|/M_Rd,xx + |M_Sd,y|/M_Rd,yy = "
-            f"{self.elu_normal.indice_A_par_solicitante:.4f} "
-            f"(alpha_interacao = {self.elu_normal.alpha_interacao_usado:.1f}).")
+            f"{numero(self.elu_normal.indice_A_par_solicitante, '.4f')} "
+            f"(alpha = {numero(self.elu_normal.alpha_interacao_usado, '.1f')}).")
         linhas.append(
             "NBR 6118:2023, 11.3.3.4.3 e Figura 11.3 (p. 61): índice de "
             "inclusão da envoltória mínima I_B = "
             "sqrt((M_1d,mín,xx/M_Rd,xx)² + (M_1d,mín,yy/M_Rd,yy)²) = "
-            f"{self.elu_normal.indice_B_envoltoria_minima:.4f}. As DUAS "
+            f"{numero(self.elu_normal.indice_B_envoltoria_minima, '.4f')}. As DUAS "
             "verificações são necessárias e nenhuma implica a outra.")
         linhas.append(
             "Índice do CANTO (atalho que só pode APROVAR, nunca reprovar) = "
-            f"{self.elu_normal.indice_canto:.4f}"
+            f"{numero(self.elu_normal.indice_canto, '.4f')}"
             + (" — aprovou por atalho." if self.elu_normal.aprovado_por_atalho_do_canto
                else " — não aprovou por atalho; as verificações A e B foram "
-                    "calculadas, como manda REQ-PILARETE-15(7)."))
+                    "calculadas."))
         linhas.append(
             "A NBR 6118:2023, 17.2.5 (p. 125), escreve \"= 1\" e não \"<= 1\": "
             "a expressão descreve a SUPERFÍCIE da envoltória resistente, e ler "
@@ -645,18 +662,18 @@ class ResultadoPilarete:
             "deste software [deriv: DER-NBR6118-17.2.5-criterio-menor-ou-igual"
             "-a-1].")
         linhas.append(
-            f"alpha_interacao adotado = {self.elu_normal.alpha_interacao_usado:.1f}. "
+            f"alpha adotado = {numero(self.elu_normal.alpha_interacao_usado, '.1f')}. "
             f"A NBR 6118:2023, 17.2.5 (p. 125), autorizaria "
-            f"{ALPHA_INTERACAO_INFORMATIVO:.1f} para seção retangular, o que "
+            f"{numero(ALPHA_INTERACAO_INFORMATIVO, '.1f')} para seção retangular, o que "
             f"daria I_A = "
-            f"{self.elu_normal.indice_A_com_alpha_1_2_informativo:.4f} — "
+            f"{numero(self.elu_normal.indice_A_com_alpha_1_2_informativo, '.4f')} — "
             "informativo, NÃO usado no veredito.")
 
         # (f) — junta e H.
         linhas.extend(self.junta.declaracoes)
         linhas.append(
-            f"Junta declarada: {self.junta.tipo_de_junta}; H_x = "
-            f"{self.junta.H_x:.4f} kN e H_y = {self.junta.H_y:.4f} kN.")
+            f"Junta declarada: {por_extenso(self.junta.tipo_de_junta)}; H_x = "
+            f"{numero(self.junta.H_x, '.4f')} kN e H_y = {numero(self.junta.H_y, '.4f')} kN.")
 
         linhas.extend(self._linhas_da_base())
 
@@ -664,10 +681,10 @@ class ResultadoPilarete:
         longitudinal = self.armadura_longitudinal
         linhas.append(
             "NBR 6118:2023, 17.3.5.3 (p. 133): A_s = "
-            f"{longitudinal.A_s_adotada * 1e4:.2f} cm², A_s,mín = "
-            f"{longitudinal.A_s_minima_valor * 1e4:.2f} cm², A_s,máx = "
-            f"{longitudinal.A_s_maxima_valor * 1e4:.2f} cm²; na seção de EMENDA "
-            f"a armadura duplicada dá {longitudinal.A_s_na_emenda * 1e4:.2f} "
+            f"{numero(longitudinal.A_s_adotada * 1e4, '.2f')} cm², A_s,mín = "
+            f"{numero(longitudinal.A_s_minima_valor * 1e4, '.2f')} cm², A_s,máx = "
+            f"{numero(longitudinal.A_s_maxima_valor * 1e4, '.2f')} cm²; na seção de EMENDA "
+            f"a armadura duplicada dá {numero(longitudinal.A_s_na_emenda * 1e4, '.2f')} "
             "cm², que também tem de caber nos 8 % de A_c.")
         linhas.extend(longitudinal.declaracoes)
 
@@ -688,8 +705,8 @@ class ResultadoPilarete:
         # Cobrimento próprio do pilarete.
         linhas.append(
             "NBR 6118:2023, Tabela 7.2, nota (d) (p. 20): cobrimento nominal "
-            f"mínimo do PILARETE = {self.cobrimento_minimo_mm:.1f} mm; "
-            f"declarado {self.cobrimento_declarado_mm:.1f} mm — "
+            f"mínimo do PILARETE = {numero(self.cobrimento_minimo_mm, '.1f')} mm; "
+            f"declarado {numero(self.cobrimento_declarado_mm, '.1f')} mm — "
             + ("atende." if self.atende_cobrimento else "NÃO ATENDE.")
             + " Campo PRÓPRIO do pilarete, distinto do cobrimento da sapata, "
             "medido à face externa do ESTRIBO (7.4.7.5).")
@@ -709,8 +726,8 @@ class ResultadoPilarete:
             linhas.append(segunda)
             if self.junta.H_resultante_declarada_nao_nula:
                 linhas.append(
-                    f"H declarado NÃO NULO (H_x = {self.junta.H_x:.4f} kN, "
-                    f"H_y = {self.junta.H_y:.4f} kN) e, ainda assim, o ELU de "
+                    f"H declarado NÃO NULO (H_x = {numero(self.junta.H_x, '.4f')} kN, "
+                    f"H_y = {numero(self.junta.H_y, '.4f')} kN) e, ainda assim, o ELU de "
                     "força cortante NÃO FOI VERIFICADO: " + primeira + " "
                     + segunda)
             linhas.append(
@@ -748,37 +765,37 @@ class ResultadoPilarete:
         """
         t = self.traspasse
         na_sapata = (
-            f"ell_b,nec = {self.ell_b_nec_na_sapata * 1000.0:.1f} mm dentro da "
+            f"ell_b,nec = {numero(self.ell_b_nec_na_sapata * 1000.0, '.1f')} mm dentro da "
             "sapata (NBR 6118:2023, 9.4.2.5, p. 38); quem confere se cabe é o "
             "módulo da sapata.")
         if t is None:
             return ("Barras SEM emenda: descem inteiras até a sapata. "
                     + na_sapata,)
-        comum = (f"ell_b = {t.ell_b * 1000.0:.1f} mm, ell_b,nec = "
-                 f"{t.ell_b_nec * 1000.0:.1f} mm, ")
-        aderencia = (f"(f_bd = {t.f_bd_MPa:.4f} MPa, alpha_ancoragem = "
-                     f"{t.alpha_ancoragem:.1f}).")
+        comum = (f"ell_b = {numero(t.ell_b * 1000.0, '.1f')} mm, ell_b,nec = "
+                 f"{numero(t.ell_b_nec * 1000.0, '.1f')} mm, ")
+        aderencia = (f"(f_bd = {numero(t.f_bd_MPa, '.4f')} MPa, alpha = "
+                     f"{numero(t.alpha_ancoragem, '.1f')}).")
         if t.tracionada:
             motivo = ("há torção" if self.torcao is not None or
                       self.situacao_da_torcao == torcao_17_5.TORCAO_RECUSADA
                       else "conforme declarado")
             linha = (
                 f"NBR 6118:2023, 9.5.2.2 (p. 44), barras TRACIONADAS ({motivo}): "
-                + comum + f"alpha_0t = {t.alpha_0t:.1f}, mínimo "
+                + comum + f"alpha_0t = {numero(t.alpha_0t, '.1f')}, mínimo "
                 f"max(0,3·alpha_0t·ell_b; 15·phi; 200 mm) = "
-                f"{t.ell_0t_minimo * 1000.0:.1f} mm -> ell_0t = "
-                f"{t.ell_0t * 1000.0:.1f} mm " + aderencia)
+                f"{_mm(t.ell_0t_minimo)} mm -> ell_0t = "
+                f"{_mm(t.ell_0t)} mm " + aderencia)
         else:
             linha = (
                 "NBR 6118:2023, 9.5.2.3 (p. 44): " + comum + "mínimo de emenda "
                 f"max(0,6·ell_b; 15·phi; 200 mm) = "
-                f"{t.ell_0c_minimo * 1000.0:.1f} mm -> ell_0c = "
-                f"{t.ell_0c * 1000.0:.1f} mm " + aderencia)
+                f"{_mm(t.ell_0c_minimo)} mm -> ell_0c = "
+                f"{_mm(t.ell_0c)} mm " + aderencia)
         linhas = [linha]
         if not self.cabe_a_emenda:
             linhas.append(
-                f"A EMENDA NÃO CABE: pede {t.ell_0 * 100.0:.1f} cm e o "
-                f"pilarete tem {self.ell * 100.0:.1f} cm. Use barras mais "
+                f"A EMENDA NÃO CABE: pede {numero(t.ell_0 * 100.0, '.1f')} cm e o "
+                f"pilarete tem {numero(self.ell * 100.0, '.1f')} cm. Use barras mais "
                 "finas ou barras sem emenda.")
         return (*linhas, "Espera: " + na_sapata, *t.declaracoes,
                 *self.exigencias_da_emenda)
@@ -798,49 +815,49 @@ class ResultadoPilarete:
             return ("Torção informada igual a zero.",)
         if self.torcao is None:
             return (
-                f"Torção informada: T = {self.T_d_majorado:.4f} kN·m. NÃO "
+                (f"Torção informada: T = {numero(self.T_d_majorado, '.4f')} kN·m. NÃO "
                 "VERIFICADA: a altura é menor que 3 vezes o maior lado, e a "
                 "NBR 6118:2023, 17.5 (p. 139), vale para elementos lineares "
                 "(14.4.1, p. 83). A flexocompressão foi verificada SEM a "
-                "armadura que a torção pediria.",)
+                "armadura que a torção pediria."),)
         t = self.torcao
         ramos = self.exigencias_dos_estribos.numero_de_ramos
         cortante = self.exigencias_dos_estribos.A_sw_por_s_do_cortante or 0.0
         linhas = [
-            f"NBR 6118:2023, 17.5.1.4.1 (p. 140-141): T = {t.T_Sd:.4f} kN·m, "
-            f"theta = {t.theta_biela_graus:.1f}°. c1 = {t.secao.c1 * 100.0:.3f} "
+            (f"NBR 6118:2023, 17.5.1.4.1 (p. 140-141): T = {numero(t.T_Sd, '.4f')} kN·m, "
+            f"theta = {numero(t.theta_biela_graus, '.1f')}°. c1 = {numero(t.secao.c1 * 100.0, '.3f')} "
             f"cm (da face ao eixo da barra de canto), A/u = "
-            f"{t.secao.A_sobre_u * 100.0:.2f} cm; he = {t.secao.he * 100.0:.2f} "
-            f"cm, por {t.secao.origem_de_he}; Ae = {t.secao.Ae * 1e4:.2f} cm²; "
-            f"ue = {t.secao.ue * 100.0:.2f} cm.",
+            f"{numero(t.secao.A_sobre_u * 100.0, '.2f')} cm; he = {numero(t.secao.he * 100.0, '.2f')} "
+            f"cm, por {t.secao.origem_de_he}; Ae = {numero(t.secao.Ae * 1e4, '.2f')} cm²; "
+            f"ue = {numero(t.secao.ue * 100.0, '.2f')} cm."),
             f"NBR 6118:2023, 17.5.1.5 e 17.7.2.2 (p. 141 e 145): T_Rd2 = "
-            f"{t.T_Rd2_valor:.3f} kN·m, V_Rd2 = {t.V_Rd2_valor:.3f} kN; "
-            f"V_Sd/V_Rd2 + T_Sd/T_Rd2 = {t.parcela_do_cortante:.4f} + "
-            f"{t.parcela_da_torcao:.4f} = {t.soma:.4f} (limite 1,00): "
+            f"{numero(t.T_Rd2_valor, '.3f')} kN·m, V_Rd2 = {numero(t.V_Rd2_valor, '.3f')} kN; "
+            f"V_Sd/V_Rd2 + T_Sd/T_Rd2 = {numero(t.parcela_do_cortante, '.4f')} + "
+            f"{numero(t.parcela_da_torcao, '.4f')} = {numero(t.soma, '.4f')} (limite 1,00): "
             + ("atende." if t.atende_biela else "NÃO ATENDE."),
-            f"NBR 6118:2023, 17.5.1.6 (p. 142): A90/s = {t.A90_por_s * 1e4:.4f} "
-            f"cm²/m, de UM ramo. (A_sw/s)_V = {cortante * 1e4:.4f} cm²/m, nos "
-            f"{ramos} ramos. Por ramo: {cortante * 1e4:.4f}/{ramos} + "
-            f"{t.A90_por_s * 1e4:.4f} = "
-            f"{self.exigencias_dos_estribos.por_ramo * 1e4:.4f} cm²/m. O ramo "
-            f"do estribo do meio tem {self.A_sw_por_s / self.numero_de_ramos * 1e4:.4f} cm²/m; "
+            (f"NBR 6118:2023, 17.5.1.6 (p. 142): A90/s = {numero(t.A90_por_s * 1e4, '.4f')} "
+            f"cm²/m, de UM ramo. (A_sw/s)_V = {numero(cortante * 1e4, '.4f')} cm²/m, nos "
+            f"{ramos} ramos. Por ramo: {numero(cortante * 1e4, '.4f')}/{ramos} + "
+            f"{numero(t.A90_por_s * 1e4, '.4f')} = "
+            f"{numero(self.exigencias_dos_estribos.por_ramo * 1e4, '.4f')} cm²/m. O ramo "
+            f"do estribo do meio tem {numero(self.A_sw_por_s / self.numero_de_ramos * 1e4, '.4f')} cm²/m; "
             "os 2 ramos do estribo externo, os únicos que contam na mínima da "
-            f"torção, {self.A_sw_por_s / self.numero_de_ramos * 2.0 * 1e4:.4f} cm²/m, "
+            f"torção, {numero(self.A_sw_por_s / self.numero_de_ramos * 2.0 * 1e4, '.4f')} cm²/m, "
             "contra o mínimo de "
-            f"{(self.exigencias_dos_estribos.A_sw_por_s_minima or 0.0) * 1e4:.4f} "
+            f"{numero((self.exigencias_dos_estribos.A_sw_por_s_minima or 0.0) * 1e4, '.4f')} "
             "cm²/m (17.5.1.2, p. 140). Com torção, a dispensa de "
-            "17.4.1.1.2-c) não se aplica.",
+            "17.4.1.1.2-c) não se aplica."),
             f"NBR 6118:2023, 17.5.1.6 e 17.5.1.2 (p. 140 e 142): A_sl = "
-            f"{t.A_sl_calculada * 1e4:.4f} cm² calculada e "
-            f"{t.A_sl_minima * 1e4:.4f} cm² mínima; adotada "
-            f"{t.A_sl * 1e4:.4f} cm², repartida pelo contorno. Sobra nas "
+            f"{numero(t.A_sl_calculada * 1e4, '.4f')} cm² calculada e "
+            f"{numero(t.A_sl_minima * 1e4, '.4f')} cm² mínima; adotada "
+            f"{numero(t.A_sl * 1e4, '.4f')} cm², repartida pelo contorno. Sobra nas "
             "barras para a flexocompressão e para a mínima de 17.3.5.3: "
-            + ", ".join(f"{barra.area * 1e4:.4f}"
+            + ", ".join(f"{numero(barra.area * 1e4, '.4f')}"
                         for barra in t.barras_que_sobram) + " cm². "
             + ("Todas as barras cobrem a sua parte." if t.todas_as_barras_cobrem
                else "HÁ BARRA QUE NÃO COBRE a sua parte: não atende."),
             f"NBR 6118:2023, 18.3.4 (p. 151): maior distância entre barras no "
-            f"contorno = {t.maior_distancia_no_contorno * 1000.0:.0f} mm, "
+            f"contorno = {numero(t.maior_distancia_no_contorno * 1000.0, '.0f')} mm, "
             "contra 350 mm: "
             + ("atende." if t.atende_distancia_no_contorno else "NÃO ATENDE.")
             + " Estribo fechado com ganchos a 135°.",
@@ -860,9 +877,9 @@ class ResultadoPilarete:
         elif not r.tem_as_barras:
             texto += (f". Quatro ramos pedem quatro barras na face, e há "
                       f"{r.barras_na_face}: NÃO ATENDE")
-        texto += f". Maior distância entre ramos vizinhos: {r.distancia_mm:.1f} mm"
+        texto += f". Maior distância entre ramos vizinhos: {numero(r.distancia_mm, '.1f')} mm"
         if r.interno is not None and self.traspasse is not None:
-            texto += (f"; na emenda, {r.distancia_na_emenda_mm:.1f} mm, porque o "
+            texto += (f"; na emenda, {numero(r.distancia_na_emenda_mm, '.1f')} mm, porque o "
                       "interno abre para abraçar as esperas")
         if limite is None:
             return (texto + ". Sem cortante verificado, 18.3.3.2 não dá limite "
@@ -870,7 +887,7 @@ class ResultadoPilarete:
         maior = (max(r.distancia_mm, r.distancia_na_emenda_mm)
                  if self.traspasse is not None else r.distancia_mm)
         return (texto + f". NBR 6118:2023, 18.3.3.2 (p. 151): no máximo "
-                f"{limite:.1f} mm: "
+                f"{numero(limite, '.1f')} mm: "
                 + ("atende." if maior <= limite * (1.0 + 1.0e-9)
                    else "NÃO ATENDE."))
 
@@ -882,14 +899,14 @@ class ResultadoPilarete:
         [req: REQ-PILARETE-24-compressao-com-torcao]
         """
         inicio = ("NBR 6118:2023, 17.7.1.4 e 22.3.2 (p. 144 e 184), compressão "
-                  f"com torção: tau_Td = {t.tau_Td_MPa:.3f} MPa; ")
-        limites = (f"f_cd2 = {t.f_cd2_MPa:.3f} MPa e f_cd1 = "
-                   f"{t.f_cd1_MPa:.3f} MPa")
+                  f"com torção: tau_Td = {numero(t.tau_Td_MPa, '.3f')} MPa; ")
+        limites = (f"f_cd2 = {numero(t.f_cd2_MPa, '.3f')} MPa e f_cd1 = "
+                   f"{numero(t.f_cd1_MPa, '.3f')} MPa")
         if t.sigma_1_MPa is None:
             return (inicio + "sigma_1 não calculada: não se achou o equilíbrio "
                     "da seção. O conjunto não sai como atendido.")
-        inicio += (f"sigma_cmd = {t.sigma_cmd_MPa:.3f} MPa; sigma_1 = "
-                   f"{t.sigma_1_MPa:.3f} MPa, contra {limites}. ")
+        inicio += (f"sigma_cmd = {numero(t.sigma_cmd_MPa, '.3f')} MPa; sigma_1 = "
+                   f"{numero(t.sigma_1_MPa, '.3f')} MPa, contra {limites}. ")
         return inicio + {
             torcao_17_5.COMPRESSAO_ATENDE:
                 "Atende ao menor dos dois.",
@@ -917,9 +934,9 @@ class ResultadoPilarete:
                               "os outros trechos cobrem o pilarete todo.")
                 continue
             linhas.append(
-                f"Estribos, trecho {t.nome} ({t.z_inicio * 100.0:.1f} a "
-                f"{t.z_fim * 100.0:.1f} cm acima da sapata): "
-                f"{t.phi_t_mm:.1f} mm a cada {t.s_mm / 10.0:.1f} cm. "
+                f"Estribos, trecho {t.nome} ({numero(t.z_inicio * 100.0, '.1f')} a "
+                f"{numero(t.z_fim * 100.0, '.1f')} cm acima da sapata): "
+                f"{numero(t.phi_t_mm, '.1f')} mm a cada {numero(t.s_mm / 10.0, '.1f')} cm. "
                 + "; ".join(exigencia.linha for exigencia in t.exigencias)
                 + f". Manda: {t.governante.nome}.")
         if self.cantos_sem_barra:
@@ -961,51 +978,50 @@ class ResultadoPilarete:
             raise RecusaForaDeDominio(
                 parametro="elu_cortante",
                 valor=None,
-                intervalo="ResultadoCortante (só existe na FAIXA A de 14.4.1)",
+                intervalo="cortante verificado: só existe na FAIXA A de 14.4.1",
                 fonte="ABNT NBR 6118:2023, 14.4.1, p. 83 — fora da FAIXA A o "
                       "elemento não é linear e §17.4 NÃO se aplica: não há "
                       "cortante verificado para relatar",
                 forca=DECLARADO_EM_TEXTO,
                 apoio_no_ruleset="NBR6118-14.4.1-elemento-linear-classificacao",
                 sugestao="Na FAIXA B o memorial traz as DUAS frases "
-                         "obrigatórias de `frases_obrigatorias_da_faixa_B` em "
-                         "vez destas linhas. É PROIBIDO redigir linhas de "
+                         "obrigatórias em vez destas linhas. É PROIBIDO redigir linhas de "
                          "cortante para um elemento cujo cortante NÃO FOI "
                          "VERIFICADO.")
         linhas = [
-            f"NBR 6118:2023, 17.4.2 (p. 136-139): MODELO declarado "
-            f"{v.modelo_de_calculo}"
-            + (f", theta_biela = {v.theta_biela_graus:.2f}°"
+            f"NBR 6118:2023, 17.4.2 (p. 136-139): modelo declarado: "
+            f"{por_extenso(v.modelo_de_calculo)}"
+            + (f", theta = {numero(v.theta_biela_graus, '.2f')}°"
                if v.theta_biela_graus is not None else "")
-            + f", alpha_estribo = {v.alpha_estribo_graus:.1f}°. A escolha do "
+            + f"; estribo a {numero(v.alpha_estribo_graus, '.1f')}°. A escolha do "
               "modelo e de theta é do PROJETISTA: este software não a faz, não "
               "a otimiza e não varre theta.",
-            f"Plano de verificação: {v.plano.plano}, V_Sd = {v.plano.V_Sd:.4f} "
-            f"kN, b_w = {v.plano.b_w_no_plano_do_cortante:.4f} m, d = "
-            f"{v.plano.d_util_no_plano_do_cortante:.4f} m "
-            f"(alpha_v2 = {v.alpha_v2_valor:.4f}, f_ywd = {v.f_ywd_MPa:.1f} MPa "
-            "com o teto de 435 MPa de 17.4.2.2-b).",
-            f"V_Rd2 = {v.V_Rd2_valor:.4f} kN; V_c0 = {v.V_c0_valor:.4f} kN"
-            + (f"; V_c1 = {v.V_c1_valor:.4f} kN" if v.V_c1_valor is not None
+            (f"Plano de verificação: {por_extenso(v.plano.plano)}, V_Sd = {numero(v.plano.V_Sd, '.4f')} "
+            f"kN, b_w = {numero(v.plano.b_w_no_plano_do_cortante, '.4f')} m, d = "
+            f"{numero(v.plano.d_util_no_plano_do_cortante, '.4f')} m "
+            f"(alpha_v2 = {numero(v.alpha_v2_valor, '.4f')}, f_ywd = {numero(v.f_ywd_MPa, '.1f')} MPa "
+            "com o teto de 435 MPa de 17.4.2.2-b)."),
+            f"V_Rd2 = {numero(v.V_Rd2_valor, '.4f')} kN; V_c0 = {numero(v.V_c0_valor, '.4f')} kN"
+            + (f"; V_c1 = {numero(v.V_c1_valor, '.4f')} kN" if v.V_c1_valor is not None
                else ("; V_c1 NÃO DEFINIDO (V_Sd > V_Rd2: a interpolação de "
                      "17.4.2.3-b) só existe entre V_c0 e V_Rd2)"
                      if v.V_c1_indefinido_por_V_Sd_acima_de_V_Rd2 else ""))
-            + f"; V_c = {v.V_c_valor:.4f} kN; V_sw = {v.V_sw_valor:.4f} kN; "
-              f"V_Rd3 = V_c + V_sw = {v.V_Rd3_valor:.4f} kN.",
-            f"Estado da seção (17.4.2.2-b): {v.estado_da_secao}. "
+            + f"; V_c = {numero(v.V_c_valor, '.4f')} kN; V_sw = {numero(v.V_sw_valor, '.4f')} kN; "
+              f"V_Rd3 = V_c + V_sw = {numero(v.V_Rd3_valor, '.4f')} kN.",
+            f"Estado da seção (17.4.2.2-b): {por_extenso(v.estado_da_secao)}. "
             + ("Majoração de V_c pela compressão APLICADA"
                if v.majoracao_aplicada else
                "Majoração de V_c NÃO aplicada")
             + (f", com o teto de 2·V_c {'GOVERNANDO' if v.teto_2Vc_governou else 'não governando'}."
                if v.majoracao_aplicada else "."),
-            f"VEREDITO DE CORTANTE (17.4.2.1): V_Sd <= V_Rd2 "
+            (f"VEREDITO DE CORTANTE (17.4.2.1): V_Sd <= V_Rd2 "
             f"{'ATENDIDA' if v.condicao_biela_atendida else 'NÃO ATENDIDA'} e "
             f"V_Sd <= V_Rd3 "
             f"{'ATENDIDA' if v.condicao_trelica_atendida else 'NÃO ATENDIDA'} "
-            "— as DUAS condições são necessárias.",
+            "— as DUAS condições são necessárias."),
             f"NBR 6118:2023, 17.4.1.1.1 (p. 134): rho_sw adotada = "
-            f"{v.rho_sw_adotada:.6f} contra rho_sw,mín = 0,2·f_ct,m/f_ywk = "
-            f"{v.rho_sw_minima:.6f} — "
+            f"{numero(v.rho_sw_adotada, '.6f')} contra rho_sw,mín = 0,2·f_ct,m/f_ywk = "
+            f"{numero(v.rho_sw_minima, '.6f')} — "
             + ("no mínimo só contam os 2 ramos do estribo externo: ver os "
                "trechos do estribo."
                if self.exigencias_dos_estribos.ramos_da_minima
@@ -1015,33 +1031,35 @@ class ResultadoPilarete:
             + f" Dispensa de 17.4.1.1.2-c): "
               f"{'APLICÁVEL' if v.dispensa.dispensada else 'NÃO aplicável'} "
               f"(condição (i) tensão de tração em estádio I = "
-              f"{v.dispensa.tensao_de_tracao_estadio_I:.4f} MPa contra "
-              f"f_ctk,inf = {v.dispensa.f_ctk_inf:.4f} MPa: "
+              f"{numero(v.dispensa.tensao_de_tracao_estadio_I, '.4f')} MPa contra "
+              f"f_ctk,inf = {numero(v.dispensa.f_ctk_inf, '.4f')} MPa: "
               f"{'ok' if v.dispensa.condicao_i_atendida else 'não'}; "
               f"condição (ii) V_Sd <= V_c: "
               f"{'ok' if v.dispensa.condicao_ii_atendida else 'não'}).",
         ]
-        if v.fibra_governante is not None:
+        if (v.fibra_governante is not None and v.fibra_x is not None
+                and v.fibra_y is not None):
             linhas.append(
                 "NBR 6118:2023, 17.4.2.2-b) (p. 138) com "
                 "[deriv: DER-NBR6118-17.4.2.2-W1-fibra-mais-tracionada]: "
-                f"r_x = {v.fibra_x.razao:.4f} (W_1x = {v.fibra_x.W_1:.6f} m³, "
-                f"M_0 = {v.fibra_x.M_0:.4f} kN·m, M_Sd,máx = "
-                f"{v.fibra_x.M_Sd_max:.4f} kN·m) e r_y = {v.fibra_y.razao:.4f} "
-                f"(W_1y = {v.fibra_y.W_1:.6f} m³, M_0 = {v.fibra_y.M_0:.4f} "
-                f"kN·m, M_Sd,máx = {v.fibra_y.M_Sd_max:.4f} kN·m); GOVERNOU a "
+                f"r_x = {numero(v.fibra_x.razao, '.4f')} (W_1x = {numero(v.fibra_x.W_1, '.6f')} m³, "
+                f"M_0 = {numero(v.fibra_x.M_0, '.4f')} kN·m, M_Sd,máx = "
+                f"{numero(v.fibra_x.M_Sd_max, '.4f')} kN·m) e r_y = {numero(v.fibra_y.razao, '.4f')} "
+                f"(W_1y = {numero(v.fibra_y.W_1, '.6f')} m³, M_0 = {numero(v.fibra_y.M_0, '.4f')} "
+                f"kN·m, M_Sd,máx = {numero(v.fibra_y.M_Sd_max, '.4f')} kN·m); GOVERNOU a "
                 f"fibra {v.fibra_governante.plano} (a MENOR razão, lado "
                 "conservador). A Norma não declara qual fibra usar sob flexão "
                 "oblíqua.")
         linhas.append(
             "NBR 6118:2023, 17.4.2.2-b) (p. 138) com "
             "[deriv: DER-NBR6118-17.4.2.2-M0-nivel-de-carregamento]: "
-            + (f"N_(gamma_f=1,0) = {v.N_gamma_f_1:.2f} kN e N_d = "
-               f"{self.N_d_majorado:.2f} kN, lado a lado. A Norma manda "
+            + (f"N_(gamma_f=1,0) = {numero(v.N_gamma_f_1, '.2f')} kN e N_d = "
+               f"{numero(self.N_d_majorado, '.2f')} kN, lado a lado. A Norma manda "
                "calcular a tensão que M_0 anula com gamma_f = 1,0, enquanto "
                "M_Sd,máx é de CÁLCULO — a fração mistura dois níveis de "
                "ponderação DE PROPÓSITO."
                if v.N_gamma_f_1 is not None else
+               self.normal_com_gama_f_1.frase_do_memorial or
                "N_(gamma_f=1,0) NÃO foi declarado, portanto a majoração de V_c "
                "pela compressão NÃO foi aplicada. É PROIBIDO obtê-lo dividindo "
                "N_d por um gamma_f suposto."))
@@ -1083,9 +1101,9 @@ def _hipoteses(dados: DadosDoPilarete, *, gamma_n_aplicado: bool) -> tuple[str, 
     [req: REQ-PILARETE-12-memorial-e-o-que-ele-e-obrigado-a-dizer]  (g)
     """
     hipoteses = [
-        "HIPÓTESE DECLARADA: verificação em idade j >= 28 dias (NBR 6118:2023, "
+        ("HIPÓTESE DECLARADA: verificação em idade j >= 28 dias (NBR 6118:2023, "
         "12.3.3-a, p. 70). A verificação em j < 28 dias exigiria beta_1 de "
-        "12.3.3-b) e dupla verificação, fora do escopo desta versão.",
+        "12.3.3-b) e dupla verificação, fora do escopo desta versão."),
         "HIPÓTESE DECLARADA: situação de aderência "
         + ("BOA (eta_2 = 1,0)" if dados.boa_aderencia else "MÁ (eta_2 = 0,7)")
         + " na espera, conforme 9.3.2.1 (p. 33) — DECLARADA pelo usuário, "
@@ -1153,6 +1171,14 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
     envoltória mínima de 11.3.3.4.3, porque 16.3 (p. 116) diz literalmente que
     "não se aceita o dimensionamento de pilares para carga centrada".
     """
+    # (0) o que foi digitado: número, sinal e ordem de grandeza.
+    exigir_entradas_possiveis(vars(dados))
+    exigir_barras_possiveis(dados.barras)
+    normal_1 = conferir_normal_com_gama_f_1(
+        N_gamma_f_1=dados.N_gamma_f_1, N_d=dados.N_d,
+        normal_de_compressao_em_todas_as_combinacoes=(
+            dados.normal_de_compressao_em_todas_as_combinacoes))
+
     # (1) método de segurança e idade.
     exigir_valores_de_calculo(dados.metodo_de_seguranca)
     exigir_idade_28_dias(dados.idade_maior_ou_igual_28_dias)
@@ -1309,7 +1335,8 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
 
     # (7) 17.2 — o veredito de solicitações normais, nas duas faixas. Com
     # torção na conta ele fica para depois de (8), com o aço que sobra.
-    elu_normal = None if torcao_na_conta else _flexocompressao(dados.barras)
+    if not torcao_na_conta:
+        elu_normal = _flexocompressao(dados.barras)
 
     # (8) 17.4 — SÓ na FAIXA A. Na FAIXA B nem se chama: §17.4 foi RECUSADO,
     # e um V_Rd2 calculado "só para o relatório" é defeito com veto do a6.
@@ -1330,7 +1357,7 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
             modelo_de_calculo=dados.modelo_de_calculo,
             theta_biela_graus=dados.theta_biela_graus,
             alpha_estribo_graus=dados.alpha_estribo_graus,
-            A_sw_por_s=A_sw_por_s, N_gamma_f_1=dados.N_gamma_f_1,
+            A_sw_por_s=A_sw_por_s, N_gamma_f_1=normal_1.valor_usado,
             normal_de_compressao_em_todas_as_combinacoes=(
                 dados.normal_de_compressao_em_todas_as_combinacoes))
         # Sem cortante e sem torção vale só 18.4.3: 18.3.3.2 não entra
@@ -1345,7 +1372,7 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
             # usa a menor altura útil das duas direções.
             d_util_para_detalhamento = min(dados.h_secao - d_linha_h,
                                            dados.b_secao - d_linha_b)
-    if torcao_na_conta:
+    if elu_cortante is not None and T_d is not None and torcao_na_conta:
         torcao = torcao_17_5.verificar(
             classificacao=classificacao, concreto=concreto,
             aco_longitudinal=aco_longitudinal, aco_do_estribo=aco_do_estribo,
@@ -1423,7 +1450,7 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
     recuo_mm = detalhamento_18.recuo_pela_dobra_mm(
         dados.phi_longitudinal_mm, dados.phi_t_mm, str(aco_do_estribo.categoria))
     ha_cortante = bool(V_Sd_para_detalhamento)
-    if ha_cortante:
+    if elu_cortante is not None and ha_cortante:
         direcao = ("h" if elu_cortante.plano.plano == cortante_17_4.PLANO_DE_H
                    else "b")
     else:
@@ -1438,7 +1465,8 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
     f_ywd = cortante_17_4.f_ywd(aco_do_estribo)
     exigencias_dos_estribos = _exigencias_da_secao(
         estribos=estribos, ramos=ramos_do_estribo,
-        elu_cortante=elu_cortante, torcao=torcao)
+        elu_cortante=elu_cortante, torcao=torcao,
+        d_util=d_util_para_detalhamento)
     dados_fend, situacao_fend, motivo_fend = fendilhamento_21_2.preparar(
         tipo_de_topo=dados.tipo_de_topo, F_fend_x_d=dados.F_fend_x_d,
         F_fend_y_d=dados.F_fend_y_d, h_fend=dados.h_fend,
@@ -1447,9 +1475,21 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
             H_x != 0.0 or H_y != 0.0 or ha_torcao):
         dados_fend, situacao_fend, motivo_fend = (
             None, fendilhamento_21_2.FENDILHAMENTO_NAO_VERIFICADO,
-            "O estribo do topo também resiste à força horizontal e à torção, "
+            ("O estribo do topo também resiste à força horizontal e à torção, "
             "que não têm conta em pilarete com altura menor que 3 vezes o "
-            "maior lado.")
+            "maior lado."))
+    ell_0 = traspasse.ell_0 if traspasse else None
+    emenda_comprimida = traspasse is not None and not traspasse.tracionada
+    # O último estribo, com o interno em cima, não passa da ponta da barra.
+    disposicao = trechos_do_estribo.dispor_estribos(
+        ell=dados.ell, ell_0=ell_0, ell_b_nec=ell_b_nec,
+        h_fend=dados_fend.h_fend if dados_fend else 0.0,
+        phi_t_mm=dados.phi_t_mm, s_base_mm=s_base, s_corrente_mm=s_corrente,
+        s_topo_mm=s_topo,
+        z_topo=dados.ell - (dados.cobrimento_declarado_mm + dados.phi_t_mm * (
+            1.5 if ramos_do_estribo.interno else 0.5)) / 1000.0,
+        acima_da_emenda=(ell_0 + 4.0 * dados.phi_longitudinal_mm / 1000.0
+                         if ell_0 is not None and emenda_comprimida else None))
     if dados_fend is None:
         fendilhamento = fendilhamento_21_2.ResultadoFendilhamento(
             situacao=situacao_fend, tipo_de_topo=dados.tipo_de_topo,
@@ -1460,7 +1500,9 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         plano_de_h = (elu_cortante is None
                       or elu_cortante.plano.plano == cortante_17_4.PLANO_DE_H)
         fendilhamento = fendilhamento_21_2.verificar(
-            dados=dados_fend, tipo_de_topo=dados.tipo_de_topo, s_mm=s_topo,
+            dados=dados_fend, tipo_de_topo=dados.tipo_de_topo,
+            estribos_no_trecho=disposicao.quantos(
+                dados.ell - dados_fend.h_fend, dados.ell, s_topo),
             area_do_ramo=area_do_ramo, f_ywd_MPa=f_ywd,
             exigencia_no_ramo_h=(no_plano_do_cortante if plano_de_h
                                  else no_outro_plano),
@@ -1470,7 +1512,7 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
     d_linha = min(d_linha_h, d_linha_b)
     meia_barra = dados.phi_longitudinal_mm / 2.0
     trechos = trechos_do_estribo.montar(
-        ell=dados.ell, ell_0=traspasse.ell_0 if traspasse else None,
+        ell=dados.ell, ell_0=ell_0, disposicao=disposicao,
         ell_b_nec=ell_b_nec, phi_t_mm=dados.phi_t_mm, area_do_ramo=area_do_ramo,
         s_base_mm=s_base, s_corrente_mm=s_corrente, s_topo_mm=s_topo,
         secao=exigencias_dos_estribos,
@@ -1495,9 +1537,8 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         diametro_do_pino_mm=detalhamento_18.diametro_do_pino_mm(
             dados.phi_t_mm, str(aco_do_estribo.categoria)),
         cobrimento_do_topo_mm=dados.cobrimento_declarado_mm,
-        ell_b_nec=ell_b_nec, ell_0=traspasse.ell_0 if traspasse else None,
-        emenda_comprimida=traspasse is not None and not traspasse.tracionada,
-        trechos=trechos, grampos=grampos, ramos=ramos_do_estribo,
+        ell_b_nec=ell_b_nec, ell_0=ell_0, emenda_comprimida=emenda_comprimida,
+        trechos=trechos, cotas=disposicao.cotas, grampos=grampos, ramos=ramos_do_estribo,
         recuo_mm=recuo_mm)
 
     if not ha_torcao:
@@ -1535,6 +1576,8 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         N_d_majorado=N_d,
         M_Sd_x_majorado=M_Sd_x,
         M_Sd_y_majorado=M_Sd_y,
+        H_x_majorado=H_x,
+        H_y_majorado=H_y,
         M_1d_min_xx=M_1d_min_xx,
         M_1d_min_yy=M_1d_min_yy,
         M_Sd_max_x=M_Sd_max_x,
@@ -1555,8 +1598,11 @@ def verificar_pilarete(dados: DadosDoPilarete) -> ResultadoPilarete:
         armadura_posicionada=posicionada,
         ramos=ramos_do_estribo,
         origem_das_posicoes=dados.origem_das_posicoes,
+        normal_com_gama_f_1=normal_1,
         avisos=_avisos(
             torcao=torcao, junta=junta, ha_torcao=ha_torcao,
+            aviso_da_normal=(normal_1.aviso if elu_cortante is not None
+                             and elu_cortante.plano.V_Sd != 0.0 else ""),
             ramos=ramos_do_estribo, d_util=d_util_para_detalhamento,
             com_emenda=com_emenda,
             falta_de_cobrimento_mm=(
@@ -1592,7 +1638,7 @@ def _c1_da_torcao(d_linha_h: float, d_linha_b: float) -> float:
 def _exigencias_da_secao(
     *, estribos: detalhamento_18.ResultadoEstribos, ramos: RamosDoEstribo,
     elu_cortante: cortante_17_4.ResultadoCortante | None,
-    torcao: torcao_17_5.ResultadoTorcao | None,
+    torcao: torcao_17_5.ResultadoTorcao | None, d_util: float | None,
 ) -> trechos_do_estribo.ExigenciasDaSecao:
     """O que o estribo tem de atender em toda a altura.
 
@@ -1627,7 +1673,7 @@ def _exigencias_da_secao(
                          else ESTRIBO_SIMPLES),
         s_t_max_mm=(teto.valor_adotado if ha_cortante and teto is not None
                     else None),
-        distancia_entre_ramos_mm=ramos.distancia_mm,
+        d_util=d_util, distancia_entre_ramos_mm=ramos.distancia_mm,
         distancia_entre_ramos_na_emenda_mm=ramos.distancia_na_emenda_mm,
         A_sw_por_s_do_cortante=trechos_do_estribo.armadura_do_cortante_por_metro(
             V_Sd=plano.V_Sd, V_c=elu_cortante.V_c_valor,
@@ -1638,11 +1684,15 @@ def _exigencias_da_secao(
         minima_so_no_externo=torcao is not None or not ha_cortante)
 
 
+def _mm(comprimento_m: float | None) -> str:
+    return numero(None if comprimento_m is None else comprimento_m * 1000.0, ".1f")
+
+
 def _avisos(
     *, torcao: torcao_17_5.ResultadoTorcao | None,
     junta: ligacao_9_5_21_6.ResultadoJunta, ha_torcao: bool,
     ramos: RamosDoEstribo, d_util: float | None, com_emenda: bool,
-    falta_de_cobrimento_mm: float,
+    falta_de_cobrimento_mm: float, aviso_da_normal: str,
 ) -> tuple[str, ...]:
     """O que não reprova e o engenheiro precisa ler.
 
@@ -1650,22 +1700,22 @@ def _avisos(
     [rule: NBR6118-18.3.3.2-detalhamento-do-estribo-por-cortante]
     [req: REQ-PILARETE-23-cortante-com-torcao-e-a-area-do-estribo]  (5)
     """
-    avisos = []
-    if (torcao is not None and torcao.soma > 0.67
+    avisos = [aviso_da_normal] if aviso_da_normal else []
+    if (torcao is not None and d_util is not None and torcao.soma > 0.67
             and torcao.parcela_do_cortante <= 0.67):
         avisos.append(
-            f"A soma V_Sd/V_Rd2 + T_Sd/T_Rd2 = {torcao.soma:.3f} passa de 0,67, "
+            f"A soma V_Sd/V_Rd2 + T_Sd/T_Rd2 = {numero(torcao.soma, '.3f')} passa de 0,67, "
             "e o cortante sozinho não. A NBR 6118:2023, 18.3.3.2 (p. 151), "
             "manda olhar o cortante, e foi o que se conferiu. Com a soma, o "
             "espaçamento máximo do estribo seria "
-            f"{min(0.3 * float(d_util) * 1000.0, 200.0):.0f} mm.")
+            f"{numero(min(0.3 * d_util * 1000.0, 200.0), '.0f')} mm.")
     if falta_de_cobrimento_mm > 0.05:
-        falta = f"{falta_de_cobrimento_mm:.1f}".replace(".", ",")
-        avisos.append(f"Com a dobra do estribo, o cobrimento fica {falta} mm "
+        avisos.append("Com a dobra do estribo, o cobrimento fica "
+                      f"{numero(falta_de_cobrimento_mm, '.1f')} mm "
                       "menor que o declarado.")
     if com_emenda and ramos.interno and ramos.interno.folga_na_emenda_mm < 0.0:
         avisos.append(AVISO_INTERNO_NA_EMENDA.format(
-            x=f"{-ramos.interno.folga_na_emenda_mm:.1f}".replace(".", ",")))
+            x=numero(-ramos.interno.folga_na_emenda_mm, ".1f")))
     if ha_torcao and junta.tipo_de_junta != ligacao_9_5_21_6.MONOLITICO:
         avisos.append(
             "Há junta de concretagem e há torção. A NBR 6118:2023, 21.6 "

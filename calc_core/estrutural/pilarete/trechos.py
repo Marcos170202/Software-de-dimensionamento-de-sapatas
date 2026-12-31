@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from calc_core.estrutural.dominio import numero
 from calc_core.estrutural.pilarete.cortante import TETO_F_YWD_MPA
 from calc_core.estrutural.pilarete.fendilhamento import ResultadoFendilhamento
 from calc_core.estrutural.pilarete.ligacao import (
@@ -40,11 +41,14 @@ __all__ = [
     "MINIMA_NOS_RAMOS_DO_CORTANTE",
     "MINIMA_NO_ESTRIBO_EXTERNO",
     "TOPO",
+    "DisposicaoDosEstribos",
     "ExigenciaDoTrecho",
     "ExigenciasDaSecao",
     "TrechoDeEstribos",
     "ancoragem_dispensa_estribo",
     "armadura_do_cortante_por_metro",
+    "cotas_dos_estribos",
+    "dispor_estribos",
     "limites_dos_trechos",
     "montar",
 ]
@@ -57,6 +61,13 @@ DISTANCIA_ENTRE_RAMOS = "Distância entre os ramos do estribo"
 
 MINIMA_NOS_RAMOS_DO_CORTANTE = "Armadura transversal mínima, todos os ramos"
 MINIMA_NO_ESTRIBO_EXTERNO = "Armadura transversal mínima, estribo externo"
+
+PRIMEIRO_ESTRIBO_M = 0.05
+"""Altura do primeiro estribo sobre a sapata [m]. Critério de desenho."""
+
+FOLGA_MINIMA_M = 0.04
+"""Entre dois estribos seguidos cabem os dois do duplo e os grampos das duas
+direções: 4·phi_t, e no mínimo isto. Critério de desenho."""
 
 ESPACAMENTO_MAXIMO_NA_EMENDA_MM = 150.0
 """Figura 9.5 da NBR 6118:2023, p. 44."""
@@ -143,8 +154,8 @@ class ExigenciaDoTrecho:
         [req: REQ-PILARETE-25-estribos-por-trecho]
         """
         sinal = "no máximo" if self.e_maximo else "no mínimo"
-        return (f"{self.nome} ({self.item}): {sinal} {self.exigido:.4g} "
-                f"{self.unidade}, adotado {self.adotado:.4g} {self.unidade}: "
+        return (f"{self.nome} ({self.item}): {sinal} {numero(self.exigido, '.4g')} "
+                f"{self.unidade}, adotado {numero(self.adotado, '.4g')} {self.unidade}: "
                 + ("atende" if self.atende else "NÃO ATENDE"))
 
 
@@ -219,6 +230,9 @@ class ExigenciasDaSecao:
     cortante e sem torção: contam todos os ramos."""
     s_t_max_mm: float | None = None
     """Teto de 18.3.3.2 entre ramos; ``None`` sem cortante verificado."""
+    d_util: float | None = None
+    """Altura útil do espaçamento máximo de 18.3.3.2 [m]: a do plano do
+    cortante; só com torção, a menor das duas direções; ``None`` sem os dois."""
     distancia_entre_ramos_mm: float = 0.0
     distancia_entre_ramos_na_emenda_mm: float = 0.0
 
@@ -267,6 +281,110 @@ def limites_dos_trechos(
     return fim_da_base, inicio_do_topo
 
 
+def _repartir(a: float, b: float, s: float, folga: float) -> list[float]:
+    """Cotas em (a, b], de s em s a partir de ``a`` e sempre com ``b``."""
+    cotas = []
+    k = 1
+    while a + k * s < b - 1.0e-9:
+        cotas.append(a + k * s)
+        k += 1
+    if cotas and b - cotas[-1] < folga:
+        cotas[-1] = b - (s + b - cotas[-1]) / 2.0
+    return [*cotas, b]
+
+
+def cotas_dos_estribos(
+    trechos: tuple[TrechoDeEstribos, ...], *, z_topo: float,
+    acima_da_emenda: float | None,
+) -> tuple[float, ...]:
+    """z de todos os estribos acima da sapata [m].
+
+    Ref.: ABNT NBR 6118:2023, itens 9.5.2.4.2 e 18.4.3, p. 44 e 153
+    [rule: NBR6118-9.5.2.4.2-armadura-transversal-na-emenda]
+    [req: REQ-PILARETE-25-estribos-por-trecho]
+
+    Dentro de um trecho, nunca há vão maior que o espaçamento dele. Por isso
+    todo pedaço de comprimento L tem pelo menos a parte inteira de L/s
+    estribos, que é o que a verificação conta. ``z_topo`` é o último estribo;
+    ``acima_da_emenda``, o de 4·phi além da ponta da emenda comprimida.
+    """
+    com_altura = [trecho for trecho in trechos if trecho.comprimento > 1.0e-9]
+    primeiro = min(PRIMEIRO_ESTRIBO_M, com_altura[0].s_mm / 2000.0)
+    folga = max(FOLGA_MINIMA_M, 4.0 * com_altura[0].phi_t_mm / 1000.0)
+    fixas = [z_topo]
+    if acima_da_emenda is not None and (
+            z_topo - acima_da_emenda >= folga):
+        fixas.append(acima_da_emenda)
+    for trecho in com_altura[1:]:
+        if all(abs(trecho.z_inicio - cota) >= folga
+               for cota in [primeiro, *fixas]):
+            fixas.append(trecho.z_inicio)
+    cotas = [primeiro]
+    for fim in sorted(cota for cota in fixas if cota > primeiro):
+        inicio = cotas[-1]
+        s = min(trecho.s_mm for trecho in com_altura
+                if trecho.z_inicio < fim - 1.0e-9
+                and trecho.z_fim > inicio + 1.0e-9) / 1000.0
+        cotas.extend(_repartir(inicio, fim, s, folga))
+    return tuple(cotas)
+
+
+@dataclass(frozen=True)
+class DisposicaoDosEstribos:
+    """Onde cada trecho começa e termina e a cota de cada estribo.
+
+    Ref.: ABNT NBR 6118:2023, itens 9.4.2.6, 9.5.2.4 e 18.4.3
+    [req: REQ-PILARETE-25-estribos-por-trecho]
+    """
+
+    fim_da_base: float
+    inicio_do_topo: float
+    cotas: tuple[float, ...]
+    """z de todos os estribos acima da sapata [m]."""
+
+    def quantos(self, inicio: float, fim: float, s_mm: float) -> int:
+        """Estribos que contam de ``inicio`` a ``fim`` [m].
+
+        Ref.: ABNT NBR 6118:2023, itens 9.4.2.6.1, 9.5.2.4 e 21.2.1
+        [deriv: DER-armadura-transversal-da-emenda-e-da-ancoragem]
+
+        A parte inteira de comprimento/s, e nunca mais do que os que estão
+        posicionados ali.
+        """
+        colocados = sum(inicio - 1.0e-9 <= z <= fim + 1.0e-9 for z in self.cotas)
+        return min(numero_de_estribos_no_trecho(fim - inicio, s_mm), colocados)
+
+
+def dispor_estribos(
+    *, ell: float, ell_0: float | None, ell_b_nec: float, h_fend: float,
+    phi_t_mm: float, s_base_mm: float, s_corrente_mm: float, s_topo_mm: float,
+    z_topo: float, acima_da_emenda: float | None,
+) -> DisposicaoDosEstribos:
+    """Limites dos trechos e cotas, antes de qualquer conferência.
+
+    Ref.: ABNT NBR 6118:2023, itens 9.4.2.6, 9.5.2.4 e 18.4.3
+    [rule: NBR6118-18.4.3-armaduras-transversais-pilarete]
+    [req: REQ-PILARETE-25-estribos-por-trecho]
+
+    O TOPO cobre a ancoragem das barras e o trecho de fendilhamento
+    (``h_fend``, zero quando não há).
+    """
+    fim_da_base, inicio_do_topo = limites_dos_trechos(
+        ell=ell, ell_0=ell_0, ell_topo=min(max(ell_b_nec, h_fend), ell),
+        s_base_mm=s_base_mm, s_topo_mm=s_topo_mm)
+    trechos = tuple(
+        TrechoDeEstribos(nome=nome, z_inicio=inicio, z_fim=fim,
+                         phi_t_mm=phi_t_mm, s_mm=s_mm, exigencias=())
+        for nome, inicio, fim, s_mm in (
+            (BASE, 0.0, fim_da_base, s_base_mm),
+            (CORRENTE, fim_da_base, inicio_do_topo, s_corrente_mm),
+            (TOPO, inicio_do_topo, ell, s_topo_mm)))
+    return DisposicaoDosEstribos(
+        fim_da_base=fim_da_base, inicio_do_topo=inicio_do_topo,
+        cotas=cotas_dos_estribos(trechos, z_topo=z_topo,
+                                 acima_da_emenda=acima_da_emenda))
+
+
 def montar(
     *,
     ell: float,
@@ -277,6 +395,7 @@ def montar(
     s_base_mm: float,
     s_corrente_mm: float,
     s_topo_mm: float,
+    disposicao: DisposicaoDosEstribos,
     secao: ExigenciasDaSecao,
     area_de_uma_barra: float,
     f_yd_MPa: float,
@@ -299,12 +418,8 @@ def montar(
     comprimentos em m, espaçamentos em mm.
     """
     f_ywd = min(f_ywd_MPa, TETO_F_YWD_MPA)
-    altura_de_fendilhamento = (fendilhamento.dados.h_fend
-                               if fendilhamento.dados is not None else 0.0)
-    ell_topo = min(max(ell_b_nec, altura_de_fendilhamento), ell)
-    fim_da_base, inicio_do_topo = limites_dos_trechos(
-        ell=ell, ell_0=ell_0, ell_topo=ell_topo, s_base_mm=s_base_mm,
-        s_topo_mm=s_topo_mm)
+    fim_da_base = disposicao.fim_da_base
+    inicio_do_topo = disposicao.inicio_do_topo
 
     def _comuns(s_mm: float, distancia_mm: float) -> list[ExigenciaDoTrecho]:
         do_ramo = area_do_ramo * 1000.0 / s_mm * 1e4
@@ -347,7 +462,8 @@ def montar(
                 ExigenciaDoTrecho(
                     "Estribos em cada terço da emenda", "9.5.2.4",
                     por_terco * 1e4,
-                    numero_de_estribos_no_trecho(ell_0 / 3.0, s_base_mm)
+                    min(disposicao.quantos(0.0, ell_0 / 3.0, s_base_mm),
+                        disposicao.quantos(2.0 * ell_0 / 3.0, ell_0, s_base_mm))
                     * area_do_ramo * 1e4, "cm²"))))
     trechos.append(TrechoDeEstribos(
         nome=CORRENTE, z_inicio=fim_da_base, z_fim=inicio_do_topo,
@@ -362,7 +478,7 @@ def montar(
             area_transversal_da_ancoragem(
                 area_de_uma_barra=area_de_uma_barra, f_yd_MPa=f_yd_MPa,
                 f_ywd_MPa=f_ywd) * 1e4,
-            numero_de_estribos_no_trecho(ell_b_nec, s_topo_mm)
+            disposicao.quantos(max(ell - ell_b_nec, 0.0), ell, s_topo_mm)
             * area_do_ramo * 1e4, "cm²"))
     for conta in fendilhamento.direcoes:
         do_topo.append(ExigenciaDoTrecho(

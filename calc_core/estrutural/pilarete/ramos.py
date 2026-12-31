@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from calc_core.estrutural.dominio import ESCOPO_DESTA_VERSAO, RecusaForaDeDominio
 from calc_core.estrutural.pilarete.secao import BarraLongitudinal
@@ -65,8 +66,19 @@ def direcao_com_mais_barras(barras: Sequence[BarraLongitudinal]) -> str:
 
     Ref.: ABNT NBR 6118:2023, item 18.4.2.2, p. 153
     [rule: NBR6118-18.4.2-armaduras-longitudinais-pilarete]
+
+    No empate, os ramos cruzam as duas faces mais compridas, onde as barras do
+    meio ficam mais longe do canto; se as faces também empatam, as de maior vão
+    entre barras. Assim a escolha não depende de qual lado se chamou de h.
     """
-    return max(("h", "b"), key=lambda d: len(barras_das_faces(barras, d)[0]))
+    def _peso(direcao: str) -> tuple[int, float, float]:
+        ao_longo = "pos_b" if direcao == "h" else "pos_h"
+        face = barras_das_faces(barras, direcao)[0]
+        cotas = [getattr(barras[i], ao_longo) for i in face]
+        vaos = [b - a for a, b in pairwise(cotas)]
+        return (len(face), round(cotas[-1] - cotas[0], 6),
+                round(max(vaos, default=0.0), 6))
+    return max(("h", "b"), key=_peso)
 
 
 @dataclass(frozen=True)
@@ -142,16 +154,16 @@ def montar_ramos(
                              "estribo")
     face, oposta = barras_das_faces(barras, direcao)
     ao_longo = "pos_b" if direcao == "h" else "pos_h"
-    p = [getattr(barras[i], ao_longo) for i in face]
+    p: list[float] = [getattr(barras[i], ao_longo) for i in face]
     phi, phi_t = phi_longitudinal_mm / 1000.0, phi_t_mm / 1000.0
     fora = (phi + phi_t) / 2.0 + recuo_mm / 1000.0
     m = len(p)
-    todas = [getattr(barra, ao_longo) for barra in barras]
+    todas: list[float] = [getattr(barra, ao_longo) for barra in barras]
     externo = (min(todas) - fora, max(todas) + fora)
 
     def _maior(eixos: tuple[float, float] | tuple[()]) -> float:
         cotas = sorted((*externo, *eixos))
-        return max(b - a for a, b in zip(cotas, cotas[1:])) * 1000.0
+        return max(b - a for a, b in pairwise(cotas)) * 1000.0
 
     interno = None
     if (numero_de_ramos == ESTRIBO_DUPLO and len(oposta) == m

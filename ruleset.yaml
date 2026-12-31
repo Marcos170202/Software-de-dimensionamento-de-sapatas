@@ -10,9 +10,16 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 28.1
+versao: 28.2
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v28.1 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v28.2 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 28.2 (2026-12-31) — junção da v28.1 (melhoramento) com a v27.4 (pilarete:
+#             conferência da normal com γf = 1,0). Nenhum texto de regra mudou na junção.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v27.4 e da v28.1.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 28.1 (2026-12-31) — melhoramento: σ_adm total ou só o acréscimo, tombamento nas
@@ -40,6 +47,15 @@ data_congelamento: "2026-08-28"   # da v8; v9 a v28.1 NÃO congelam — ver rule
 #
 # CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v27.1 e abrem para o
 # módulo novo, a tela e o bloco do projeto.
+# =============================================================================
+
+# =============================================================================
+# VERSÃO 27.4 (2026-12-31) — pilarete: conferência da normal com γf = 1,0, que entra em V_c.
+#
+# MUDA VEREDITO, para mais exigente: valor maior que N_d deixa de aumentar V_c, e valor
+# negativo é recusado. Hoje um erro de digitação dobra V_c e aprova o cortante.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v27.1.
 # =============================================================================
 
 # =============================================================================
@@ -9883,6 +9899,45 @@ requisitos_para_a5:
       PROIBIDO transportar para cá a dispensa de interação da PUNÇÃO
       (19.5.2.7), que diz o oposto e vale para laje.
       NAMESPACE: ver REQ-PILARETE-01, bloco acrescentado na v13.
+    conferencia_da_normal_com_gama_f_1: |
+      v27.4. N1 = N_gamma_f_1 e N_d, os dois como DIGITADOS (antes de γ_n), em kN,
+      compressão positiva. Conferir uma vez, antes de 17.4, também na escolha da armadura.
+        N1 < 0 ................ RECUSA, nas duas faixas e com qualquer declaração.
+        N1 > N_d + 1e-6 ....... NÃO aumenta V_c: igual ao campo vazio, também na dispensa de
+                                17.4.1.1.2-c). Com AVISO 1. Não limitar N1 a N_d.
+        1,4·N1 > 1,01·N_d ..... usa N1, com AVISO 2 (só se N1 <= N_d + 1e-6).
+        demais, com 0 ......... como hoje, sem aviso.
+      Os avisos só saem na FAIXA A com cortante; vão ao resultado e ao memorial.
+      BASE: 17.4.2.2-b), p. 137: M_0 anula a "tensão normal de COMPRESSÃO" das forças normais
+      "concomitantes com V_Sd", com γf = 1,0. N1 e N_d são da MESMA combinação. Se só há ação
+      que comprime, N1 <= N_d, porque γf >= 1,0 (Tabela 11.3, nota a, p. 68: favorável, 1,0).
+      N1 > N_d É POSSÍVEL quando uma ação puxa para cima com γf maior: G 500 com 1,0 e vento
+      −100 com 1,4 dão N_d 360 e N1 400. O programa não distingue isso de erro de digitação,
+      e por isso não recusa nem usa o valor. A favor da segurança; limitar a N_d ainda
+      aceitaria um erro de até 40 %. A carga ser favorável, sozinha, dá N1 = N_d.
+      Negativo não reduz V_c por esta expressão (hoje V_c sai negativo): é tração, fora do
+      ramo de flexo-compressão, e N_d <= 0 já é recusado pelo programa.
+      TEXTOS, com 1 casa e vírgula:
+        RECUSA: "Normal com γf = 1,0 negativa ({N1} kN). Aqui a compressão é positiva. O
+        programa não verifica pilarete tracionado." Com a declaração de compressão marcada,
+        acrescentar: " O valor contraria a declaração de compressão em todas as
+        combinações."
+        AVISO 1: "A normal com γf = 1,0 ({N1} kN) é maior que N_d ({N_d} kN). V_c não foi
+        aumentado pela compressão. Confira se os dois valores são da mesma combinação."
+        AVISO 2: "A normal com γf = 1,0 ({N1} kN) passa de N_d/1,4. Só está certo se alguma
+        ação entrou em N_d com γf menor que 1,4, ou se alguma ação traciona o pilarete."
+        Memorial, no AVISO 1, no lugar da frase "NÃO foi declarado": "N_(gamma_f=1,0) =
+        {N1} kN é maior que N_d = {N_d} kN: a majoração de V_c pela compressão NÃO foi
+        aplicada."
+    aceite_da_normal_com_gama_f_1: |
+      30×30, dados de test_pilarete_elemento_memorial.dados(), com N_d 500, M_Sd,x 60,
+      M_Sd,y 10, H_x 110. V_sw 29,75 kN. V_c em kN:
+        vazio ou 0: 55,86, não atende.      357: 72,48, sem aviso.
+        400: 74,49, AVISO 2.                500: 79,14, AVISO 2.
+        501 e 5000: 55,86, AVISO 1; V_Rd3 85,61 < 110, não atende (hoje, 5000 dá 111,73 e
+        141,48, e atende).                  −357: RECUSA, com e sem a declaração.
+      N_d 360 e N1 400: 55,86, AVISO 1, sem recusa.
+      Com γ_n > 1, N1 entre N_d digitado e N_d·γ_n: AVISO 1.
 
   - id: REQ-PILARETE-19-testes-do-cortante-sem-exemplo-de-terceiros-para-pilar
     criado_na_v13: true

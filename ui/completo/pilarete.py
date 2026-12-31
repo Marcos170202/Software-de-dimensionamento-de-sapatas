@@ -100,6 +100,9 @@ FAIXA_BAIXA = ("A altura é menor que 3 vezes o maior lado: cortante e torção 
 FALTA_GEOMETRIA = "Informe os lados e a altura para liberar o cortante."
 SEM_FORCA_DE_NORMA = ("A NBR 6118 não traz essa força nem essa altura. O programa usa as "
                       "que você informar.")
+AREA_APAGADA = " A área calculada A_s,calc foi apagada: valia para as barras anteriores."
+FALHOU = ("A conta não pôde ser feita com estes dados, e nada foi verificado. Confira os "
+          "valores digitados.")
 POSICOES_DO_PROGRAMA = "Posições escolhidas pelo programa a partir do cobrimento."
 DADOS_MUDARAM = ("Os dados mudaram depois da escolha. Escolha de novo ou confira as "
                  "posições.")
@@ -476,6 +479,9 @@ def usar(estado: dict[str, Any], adotado: DadosDoPilarete) -> dict[str, Any]:
     if "numero_de_ramos" not in apagados(estado)[0]:
         novos["numero_de_ramos"] = str(adotado.numero_de_ramos or "")
     return {**estado, **novos, ACEITE.chave: "", "origem": DO_PROGRAMA,
+            # Valia para as barras de antes; a busca não reduz a emenda.
+            "A_s_calculada": escrever(adotado.A_s_calculada)
+            if adotado.A_s_calculada else "",
             "barras": [[escrever(b.pos_h), escrever(b.pos_b)] for b in adotado.barras]}
 
 
@@ -502,6 +508,7 @@ _INTERNOS = tuple((re.compile(rf"(?<![\w.]){nome}(?!\w)"), simbolo) for nome, si
     ("phi_longitudinal_mm", "φ"), ("phi_longitudinal", "φ"), ("phi_t_mm", "φ_t"),
     ("phi_t", "φ_t"), ("phi_mm", "φ"), ("gamma_c_base", "γ_c"), ("gamma_c", "γ_c"),
     ("gamma_s", "γ_s"), ("gamma_n", "γ_n"), ("gamma_f", "γ_f"),
+    ("eta_c", "η_c"),
     ("numero_de_barras", "número de barras"), ("numero_de_ramos", "número de ramos"),
     ("cobrimento_declarado_mm", "cobrimento"),
     ("espacamento_entre_eixos_mm", "vão entre eixos"), ("s_estribo_mm", "s"),
@@ -513,10 +520,39 @@ _INTERNOS = tuple((re.compile(rf"(?<![\w.]){nome}(?!\w)"), simbolo) for nome, si
 """Os nomes do código não aparecem na tela (REQ-UI-PILARETE-14)."""
 
 
+_COMPOSTOS = {
+    "(H_x, H_y)": "Cortantes H_x e H_y",
+    "(tipo_de_junta, H_x, H_y)": "Junta com a sapata e cortantes H_x e H_y",
+    "(numero_de_barras, len(barras))": "Número de barras e barras na tabela",
+    "(phi_longitudinal_mm, BarraLongitudinal.area)": "Bitola e área das barras",
+    "(espacamento_entre_eixos_mm, posições das barras)":
+        "Vão entre eixos e posição das barras",
+    "posições das barras (pos_h, pos_b)": "Posição das barras",
+    "posições das barras (barra INTERIOR à seção)": "Posição das barras",
+    "áreas das barras (bitolas mistas)": "Áreas das barras",
+    "c1 (posição das barras de canto)": "Posição das barras de canto",
+    "b_min_cm (menor dimensão da seção do pilarete)": "Menor lado do pilarete",
+    "razao_h_max_sobre_b_min": "Relação entre os lados",
+    "razão comprimento/maior dimensão da seção": "Altura sobre o maior lado",
+    "razao_14_4_1 (ell / max(b_secao, h_secao))": "Altura sobre o maior lado",
+    "ell_e_declarado / ell_0 / h_secao": "ℓ_e, ℓ_0 e h",
+    "categoria do aço longitudinal": "Aço das barras",
+    "categoria_do_aco_longitudinal": "Aço das barras",
+    "arranjo_de_armadura": "Arranjo das barras",
+    "metodo_de_seguranca": "Método de segurança",
+    "origem_das_posicoes": "Origem das posições",
+    "bitolas_das_barras_mm": "Bitolas das barras (mm)",
+    "bitolas_dos_estribos_mm": "Bitolas dos estribos (mm)",
+    "espacamentos_mm": "Espaçamentos (mm)",
+    "maximo_de_opcoes": "Número de opções",
+    "N_Sd": "N_Sd", "V_Sd": "V_Sd"}
+"""Recusas que não são de um campo só."""
+
+
 def texto_da_recusa(erro: RecusaForaDeDominio) -> str:
     """A recusa inteira, com os símbolos no lugar dos nomes do código."""
     nome = (POR_CHAVE[erro.parametro].curto if erro.parametro in POR_CHAVE
-            else erro.parametro)
+            else _COMPOSTOS.get(erro.parametro, erro.parametro))
     texto = "\n".join(filter(None, (
         f"{nome} = {_lido(erro.valor)}, fora do que o programa aceita ({erro.intervalo}).",
         f"Fonte do limite: {erro.fonte}.",
@@ -644,11 +680,13 @@ def _linha(grupo: list[Verificacao], decidir: bool) -> LinhaDoResultado:
                             " ".join(x.texto for x in valem if x.texto))
 
 
-def _torcao(r: ResultadoPilarete) -> LinhaDoResultado:
+def _torcao(r: ResultadoPilarete, outras: list[LinhaDoResultado]) -> LinhaDoResultado:
     if r.torcao is not None:
-        atende = r.torcao.atendido
-        return LinhaDoResultado("Torção", f"{n(r.torcao.T_Sd)}\u00a0kN·m", "",
-                                ATENDE if atende else NAO_ATENDE)
+        # O pior dos itens da torção, inclusive os do estribo, que têm linha própria.
+        dela = {x.situacao for x in outras if "torção" in x.nome
+                or x.nome.startswith("Armadura transversal mínima")}
+        return LinhaDoResultado("Torção", f"{n(r.torcao.T_Sd)}\u00a0kN·m", "", next(
+            s for s in (NAO_ATENDE, FALTA_DECIDIR, ATENDE) if s in dela))
     situacao, texto = {
         TORCAO_NAO_INFORMADA: (NAO_VERIFICADO, "Não informada: não verificada."),
         TORCAO_ZERO: (NAO_SE_APLICA, "Informada igual a zero."),
@@ -693,7 +731,7 @@ def linhas_do_resultado(r: ResultadoPilarete) -> tuple[LinhaDoResultado, ...]:
             "Emenda na base", "", "", NAO_SE_APLICA, "As barras descem inteiras até a "
             f"sapata e pedem {n(r.ell_b_nec_na_sapata * 100, 1)} cm de ancoragem reta "
             "dentro dela."))
-    linhas += [_torcao(r), _fendilhamento(r)]
+    linhas += [_torcao(r, linhas), _fendilhamento(r)]
     primeiro = (NAO_ATENDE, FALTA_DECIDIR, NAO_VERIFICADO)
     return tuple(sorted(linhas, key=lambda x: primeiro.index(x.situacao)
                         if x.situacao in primeiro else len(primeiro)))
@@ -711,7 +749,10 @@ def quadro(d: DadosDoPilarete, r: ResultadoPilarete) -> Quadro:
     if r.gamma_n_aplicado:
         pares = (("N_d", d.N_d, r.N_d_majorado, "kN"),
                  ("M_Sd,x", d.M_Sd_x, r.M_Sd_x_majorado, "kN·m"),
-                 ("M_Sd,y", d.M_Sd_y, r.M_Sd_y_majorado, "kN·m"))
+                 ("M_Sd,y", d.M_Sd_y, r.M_Sd_y_majorado, "kN·m"),
+                 ("H_x", d.H_x, r.H_x_majorado, "kN"),
+                 ("H_y", d.H_y, r.H_y_majorado, "kN"),
+                 *((("T", d.T_d, r.T_d_majorado, "kN·m"),) if d.T_d else ()))
         notas.append(
             f"γ_n = 1,95 − 0,05·b = {n(r.gamma_n)} (NBR 6118, 13.2.3, lado menor que "
             "19 cm). Digitado → usado na conta: " + "; ".join(
@@ -782,6 +823,7 @@ class Pilarete:
     recusa: str = ""
     falta: str = ""
     mudou_depois_da_escolha: bool = False
+    apagou_a_area: bool = False
     pediu_escolha: bool = False
     """A falta ou a recusa é da busca, e aparece em Armaduras, não em Resultado."""
 
@@ -796,10 +838,11 @@ class Pilarete:
         self.mudou_depois_da_escolha = (
             self.estado["origem"] == DO_PROGRAMA
             and (self.mudou_depois_da_escolha or chave != ACEITE.chave))
+        self.apagou_a_area = False
 
     def abrir(self, bloco: Any) -> str:
         self.estado, aviso = do_projeto(bloco)
-        self.mudou_depois_da_escolha = False
+        self.mudou_depois_da_escolha = self.apagou_a_area = False
         self._limpar()
         return aviso
 
@@ -811,6 +854,9 @@ class Pilarete:
             self.falta = str(erro)
         except RecusaForaDeDominio as erro:
             self.recusa = texto_da_recusa(erro)
+        except (ArithmeticError, ValueError):
+            # O núcleo recusa o que não calcula; isto é a rede para o que ele não previu.
+            self.recusa = FALHOU
         return None
 
     def verificar(self) -> None:
@@ -826,6 +872,7 @@ class Pilarete:
 
     def usar(self, indice: int) -> None:
         opcoes = self.escolha
+        self.apagou_a_area = bool(self.estado["A_s_calculada"])
         self.estado = usar(self.estado, opcoes.opcoes[indice].dados)
         self.mudou_depois_da_escolha = False
         self.verificar()
@@ -868,4 +915,6 @@ class Pilarete:
         """O que fica escrito sob a tabela de posições."""
         if self.estado["origem"] != DO_PROGRAMA:
             return ""
-        return DADOS_MUDARAM if self.mudou_depois_da_escolha else POSICOES_DO_PROGRAMA
+        if self.mudou_depois_da_escolha:
+            return DADOS_MUDARAM
+        return POSICOES_DO_PROGRAMA + (AREA_APAGADA if self.apagou_a_area else "")

@@ -38,6 +38,7 @@ from calc_core.estrutural.dominio import (
     DECLARADO_EM_TEXTO,
     DECLARADO_PELO_USUARIO,
     RecusaForaDeDominio,
+    numero,
 )
 from calc_core.sapata_isolada.materiais import Aco, Concreto
 
@@ -135,7 +136,7 @@ def exigir_classe_normalizada(f_ck_MPa: float) -> float:
             intervalo="classe normalizada, uma de "
                       + ", ".join(f"C{int(c)}" for c in CLASSES_NORMALIZADAS),
             fonte="ABNT NBR 6118:2023, 8.2.10.1, p. 26 — eta_c e n são dados "
-                  "por f_ck contínuo, mas eps_c2 e eps_cu por CLASSE; entre "
+                  "por f_ck contínuo, mas ε_c2 e ε_cu por CLASSE; entre "
                   "50 e 55 MPa os dois critérios divergem",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-8.2.10.1-diagrama-idealizado-do-concreto",
@@ -162,7 +163,7 @@ def exigir_idade_28_dias(idade_maior_ou_igual_28_dias: bool | None) -> bool:
         raise RecusaForaDeDominio(
             parametro="idade_maior_ou_igual_28_dias",
             valor=idade_maior_ou_igual_28_dias,
-            intervalo="declaração explícita True (j >= 28 dias)",
+            intervalo="resposta sim (j >= 28 dias)",
             fonte="ABNT NBR 6118:2023, 12.3.3, alíneas a) e b), p. 70",
             forca=DECLARADO_PELO_USUARIO,
             apoio_no_ruleset="NBR6118-12.3.3-12.4.1-valores-de-calculo",
@@ -194,7 +195,7 @@ def gamma_c_com_correcao_12_4_1(
         raise RecusaForaDeDominio(
             parametro="condicoes_desfavoraveis_de_execucao",
             valor=None,
-            intervalo="declaração explícita True/False",
+            intervalo="sim ou não, declarado",
             fonte="ABNT NBR 6118:2023, 12.4.1, p. 71 — 'deve ser multiplicado "
                   "por 1,1' quando previstas condições desfavoráveis",
             forca=DECLARADO_PELO_USUARIO,
@@ -315,9 +316,9 @@ def sigma_c(eps_c: float, concreto: Concreto) -> float:
         raise RecusaForaDeDominio(
             parametro="eps_c",
             valor=eps_c,
-            intervalo=f"0 a eps_cu = {eps_u:.6f}",
+            intervalo=f"0 a ε_cu = {numero(eps_u, '.6f')}",
             fonte="ABNT NBR 6118:2023, 8.2.10.1, p. 26 — o diagrama termina "
-                  "em eps_cu; acima disso a Norma não declara tensão alguma",
+                  "em ε_cu; acima disso a Norma não declara tensão alguma",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="NBR6118-8.2.10.1-diagrama-idealizado-do-concreto",
         )
@@ -359,10 +360,10 @@ def sigma_s(eps_s: float, aco: Aco) -> float:
         raise RecusaForaDeDominio(
             parametro="eps_s",
             valor=eps_s,
-            intervalo=f"|eps_s| <= {EPS_S_MAXIMO} (10 por mil)",
+            intervalo=f"|ε_s| <= {numero(EPS_S_MAXIMO)} (10 por mil)",
             fonte="ABNT NBR 6118:2023, 17.2.2-g) e Figura 17.1, p. 122 — polo "
                   "A fixa o alongamento máximo convencional do ELU em 10 ‰; "
-                  "eps_su não tem valor em item algum da Norma",
+                  "ε_su não tem valor em item algum da Norma",
             forca=DECLARADO_EM_TEXTO,
             apoio_no_ruleset="DER-NBR6118-8.3.6-sigma-s-ate-10-por-mil",
             sugestao="Fora do domínio aprovado do diagrama do aço. O software "

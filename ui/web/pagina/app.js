@@ -800,7 +800,7 @@ async function agirNoPilarete(acao, dados, pag) {
   const botoes = [$('#b-calcular'), $('#b-escolher')], espera = acao === 'escolher' ? 'Procurando armaduras…' : 'Verificando…';
   avisar(espera, '', false, 'pilarete');
   botoes.forEach(b => { b.disabled = true; });
-  try { await pilar(acao, dados); } finally {
+  try { await pilar(acao, dados); } catch (e) { return avisar(`A conta não terminou, e nada foi verificado: ${e.message}`, 'erro', false, 'pilarete'); } finally {
     botoes.forEach(b => { b.disabled = false; });
     if (recados.pilarete[0] === espera) avisar('', '', false, 'pilarete');
   }
