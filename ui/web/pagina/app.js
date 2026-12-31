@@ -1122,7 +1122,7 @@ $('#b-calcular').onclick = () => modulo === 'pilarete' ? verificarPilarete() : m
 $('#b-escolher').onclick = escolherArmaduras;
 document.addEventListener('toggle', ev => { if (ev.target.matches?.('.mais')) vista.mais = ev.target.open; }, true);
 $('#b-escopo').onclick = () => perguntar(`<h2>Escopo do programa</h2>${D.aviso_completo}\n\nO cálculo roda em Python dentro do navegador, com o Pyodide (licença MPL 2.0) e a biblioteca padrão do Python (licença PSF). Nada do que você digita sai deste aparelho.`);
-$('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Os dados digitados serão trocados pelos do exemplo.', 'Carregar')) { trocarProjeto(structuredClone(D.exemplo)); } };
+$('#b-exemplo').onclick = async () => { if (await perguntar('<h2>Carregar o exemplo</h2>Base de um pórtico metálico, com sapata, pilarete e melhoramento do solo preenchidos. Os dados digitados serão trocados.', 'Carregar')) { trocarProjeto(structuredClone(D.exemplo_completo)); } };
 $('#b-abrir').onclick = () => $('#arquivo').click();
 $('#arquivo').onchange = async ev => {
   const f = ev.target.files[0];

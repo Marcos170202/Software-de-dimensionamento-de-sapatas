@@ -18,6 +18,7 @@ import pytest
 
 from calc_core.sapata_isolada import OpcoesProjeto, Sapata, gerar_combinacoes
 from calc_core.sapata_isolada import melhoramento as nucleo
+from tests.apoio_exemplo import carregar_so_a_sapata
 from ui.completo import exemplo
 from ui.completo import melhoramento as m
 from ui.completo.desenho_melhoramento import CORES, desenhar, legenda
@@ -415,7 +416,7 @@ def test_nada_muda_de_lugar_ao_trocar_as_escolhas(app):
 
 
 def test_projeto_leva_o_melhoramento(app, tmp_path):
-    app._carregar_exemplo()
+    carregar_so_a_sapata(app)
 
     def salvar(nome):
         with mock.patch("ui.completo.app.filedialog.asksaveasfilename",

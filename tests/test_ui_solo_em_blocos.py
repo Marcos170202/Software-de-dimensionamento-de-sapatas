@@ -12,6 +12,7 @@ from unittest import mock
 import pytest
 
 from calc_core.sapata_isolada.sapata import Sapata
+from tests.apoio_exemplo import carregar_so_a_sapata
 from ui.completo import exemplo
 from ui.completo.memorial_opcoes import OpcoesMemorial, gerar
 from ui.completo.modelo import construir_modelo_visual
@@ -73,7 +74,7 @@ def app():
     except tk.TclError:
         pytest.skip("sem display")
     janela.geometry("1240x700")
-    janela._carregar_exemplo()
+    carregar_so_a_sapata(janela)
     janela._calcular()
     janela._mostrar_desenho("blocos")
     janela.update()

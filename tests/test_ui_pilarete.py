@@ -23,6 +23,7 @@ from calc_core.estrutural.pilarete import (
     ligacao,
 )
 from calc_core.estrutural.pilarete.elemento import DIGITADAS, DO_PROGRAMA
+from tests.apoio_exemplo import carregar_so_a_sapata
 from ui.completo import pilarete as p
 from ui.completo.desenho_pilarete import desenhar, legenda
 from ui.completo.moldura import ETAPAS, PILARETE, SEPARADA
@@ -596,7 +597,7 @@ def test_acrescentar_e_tirar_barra(app):
 
 
 def test_projeto_leva_o_pilarete(app, tmp_path):
-    app._carregar_exemplo()
+    carregar_so_a_sapata(app)
 
     def salvar(nome):
         with mock.patch("ui.completo.app.filedialog.asksaveasfilename",

@@ -11,6 +11,7 @@ import pytest
 
 pytest.importorskip("tkinter")
 
+from tests.apoio_exemplo import carregar_so_a_sapata
 from ui.completo import app as modulo_app
 from ui.completo import memorial_opcoes, projeto
 from ui.completo.folhas import Texto
@@ -24,7 +25,7 @@ def app(monkeypatch, tmp_path):
         janela = modulo_app.AppSapataCompleto()
     except tk.TclError:
         pytest.skip("sem display")
-    janela._carregar_exemplo()
+    carregar_so_a_sapata(janela)
     with mock.patch.object(modulo_app, "messagebox") as caixas:
         janela.caixas = caixas
         yield janela

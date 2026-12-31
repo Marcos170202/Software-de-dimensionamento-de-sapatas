@@ -156,12 +156,12 @@ def _ler(dados: dict) -> dict:
             f"projeto {str(arquivo)!r}", "projeto")) from erro
 
 
-def _projeto_exemplo() -> dict:
-    pilar, solo, concreto, aco, cobrimento, casos = exemplo.dados()
+def _projeto_exemplo(dados: exemplo.Dados, **modulos: dict) -> dict:
+    pilar, solo, concreto, aco, cobrimento, casos = dados
     arquivo = PASTA / "exemplo.s7proj"
     projeto.salvar_projeto(str(arquivo), pilar, solo, concreto, aco, cobrimento,
                            casos, OpcoesProjeto(), documento=memorial_opcoes
-                           .OpcoesMemorial(), pe_arranque=exemplo.PE_ARRANQUE)
+                           .OpcoesMemorial(), pe_arranque=exemplo.PE_ARRANQUE, **modulos)
     return json.loads(arquivo.read_text(encoding="utf-8"))
 
 
@@ -170,7 +170,8 @@ def iniciar() -> str:
     programa, para não haver duas versões deles."""
     p = signature(gerar_combinacoes).parameters
     return _json({
-        "exemplo": _projeto_exemplo(),
+        "exemplo": _projeto_exemplo(exemplo.dados()),
+        "exemplo_completo": _projeto_exemplo(exemplo.completo(), **exemplo.modulos()),
         "aviso": avisos.AVISO_BANNER.replace(
             " Ajuda ▸ Sobre o escopo para o texto completo.", ""),
         "aviso_completo": _html(avisos.AVISO_ESCOPO_COMPLETO),

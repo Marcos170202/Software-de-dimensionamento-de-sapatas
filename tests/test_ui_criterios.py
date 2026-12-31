@@ -9,6 +9,7 @@ from calc_core.sapata_isolada.materiais import Aco, Concreto
 
 tk = pytest.importorskip("tkinter")
 criterios = pytest.importorskip("ui.completo.criterios")
+from tests.apoio_exemplo import carregar_so_a_sapata
 from tests.apoio_memorial import texto_das_folhas
 
 
@@ -20,7 +21,7 @@ def app():
     except tk.TclError:
         pytest.skip("sem display")
     janela.geometry("1360x860")
-    janela._carregar_exemplo()
+    carregar_so_a_sapata(janela)
     janela.update()
     yield janela
     janela.destroy()

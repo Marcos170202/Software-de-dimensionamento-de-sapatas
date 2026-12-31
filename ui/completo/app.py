@@ -482,7 +482,7 @@ class AppSapataCompleto(tk.Tk):
                 "Carregar exemplo",
                 "Isto substitui os dados que estão na tela. Continuar?"):
             return
-        pilar, solo, concreto, aco, cobrimento, casos = exemplo.dados()
+        pilar, solo, concreto, aco, cobrimento, casos = exemplo.completo()
         self.formulario.preencher_casos(casos)
         self.formulario.preencher_pilar(pilar)
         self.formulario.preencher_solo(solo)
@@ -491,6 +491,9 @@ class AppSapataCompleto(tk.Tk):
         self.formulario.preencher_opcoes(OpcoesProjeto())
         self.formulario.solo_expansivo.set(False)
         self.formulario.solo_colapsivel.set(False)
+        modulos = exemplo.modulos()
+        self.pilarete.abrir(modulos["pilarete"])
+        self.melhoramento.abrir(modulos["melhoramento"])
         self._invalidar_resultado(
             "Exemplo carregado — clique em Processar (F5).")
         self._entrada_editada = False
