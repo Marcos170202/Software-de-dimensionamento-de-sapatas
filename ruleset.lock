@@ -5,6 +5,16 @@
 # registrada.
 #
 # ===========================================================================
+# VERSÃO 28.1 (2026-12-31) — melhoramento: tipo da σ_adm, duas arestas, textos.
+#
+# Conferido chave a chave com `yaml.safe_load` contra a v28: nenhum id novo, nenhum
+# retirado e nenhum status mudou. Mudaram de texto: PC-MELHORAMENTO-tensao-por-camada,
+# REQ-MELHORA-01, 02, 03, 04, 06, 07 e 08, REQ-UI-MELHORA-02 e 03.
+#
+# ALCANCE (CLAUDE.md, regra 5): GATE 2 e GATE 3 seguem abertos no alcance da v28.
+# GATE 1 CONTINUA NÃO CONGELADO.
+#
+# ===========================================================================
 # VERSÃO 28 (2026-12-31) — melhoramento do solo e cunha, em módulo separado.
 #
 # Conferido chave a chave com `yaml.safe_load` contra a v27.3: 14 ids novos, nenhum
@@ -789,4 +799,4 @@
 # APROVADA_COM_USO_RESTRITO é status criado na versão 6: aprovado DENTRO do
 # campo `uso_autorizado` e proibido fora dele (`nao_autorizado`). Para o GATE 1
 # conta como resolvido; para o A6 é veto se o uso em código exceder o campo.
-b84c8c5c1929dfb903bb2e6bee562106632a90731c4967520965f575ba56960f  ruleset.yaml
+6cb48731f387ceb9dab5990df8423fc774fe2e48cbc62b609637c3c3efb6f254  ruleset.yaml

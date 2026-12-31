@@ -10,9 +10,20 @@
 # Alterar este arquivo invalida as aprovações de A6 e A7 registradas em
 # relatorios/ — nova rodada de revisão e validação é obrigatória.
 
-versao: 28
+versao: 28.1
 escopo: "sapata isolada, carga centrada, solo homogêneo; e, a partir da v11, pilarete de concreto (pilar CURTO) e a transferência de esforços pilarete->sapata — a partir da v12, COM veredito de ELU de solicitações NORMAIS (flexão composta oblíqua); a partir da v13, COM ELU de FORÇA CORTANTE (17.4, Modelos I e II) quando o pilarete satisfaz a definição de elemento linear de 14.4.1 (ell >= 3·máx(b,h)), e com RECUSA explícita do cortante quando não satisfaz; a partir da v14, COM a TELA do pilarete (janela própria, verificação STANDALONE que NÃO se propaga ao cálculo da sapata)"
-data_congelamento: "2026-08-28"   # da v8; v9 a v28 NÃO congelam — ver ruleset.lock
+data_congelamento: "2026-08-28"   # da v8; v9 a v28.1 NÃO congelam — ver ruleset.lock
+
+# =============================================================================
+# VERSÃO 28.1 (2026-12-31) — melhoramento: σ_adm total ou só o acréscimo, tombamento nas
+#             duas arestas, textos.
+#
+# MUDA VEREDITO DO MÓDULO: sem dizer o que a σ_adm inclui, nada é comparado e sai "NÃO
+# VERIFICADO"; "espaço livre: não" reprova; a cunha de um lado tomba a sapata também sem
+# momento da carga. A sapata não muda.
+#
+# CLAUDE.md regra 5: GATE 2 e GATE 3 seguem abertos no alcance da v28.
+# =============================================================================
 
 # =============================================================================
 # VERSÃO 28 (2026-12-31) — melhoramento do solo sob a sapata e cunha de solo sobre ela,
@@ -6549,6 +6560,7 @@ praticas_consagradas:
     nao_autorizado: "Recalque diferencial, giro, limite por norma, ou citação como NBR 6122."
 
   - id: PC-MELHORAMENTO-tensao-por-camada
+    versao_do_texto: 28.1
     natureza: PRATICA_CONSAGRADA        # Nunca [rule: ].
     citacao_em_codigo: "[pratica: PC-MELHORAMENTO-tensao-por-camada]"
     metodo: admissivel
@@ -6558,7 +6570,7 @@ praticas_consagradas:
       - "Cintra, Aoki e Albiero (2011), 2.5.1, p. 36-37, e 2.5.2, p. 38-40: propagação 1:2 e sapata fictícia no topo da segunda camada, carga centrada, solo natural"
       - "NBR 6122:2022, §1, p. 1: não contempla o melhoramento do solo; admite adaptações"
       - "NBR 6122:2022, 7.7.3, p. 24, e A.3: lastro de concreto não estrutural de no mínimo 5 cm em toda a superfície de contato, com ou sem melhoramento"
-    formula: "σ_z = pico(N ; Mx + Hy·z ; My + Hx·z ; a_z ; b_z) + γ_solo·hf·[1 − a·b/(a_z·b_z)] + Σγ_i·h_i <= σ_adm digitada"
+    formula: "σ_z = pico(N ; Mx + Hy·z ; My + Hx·z ; a_z ; b_z) + γ_solo·hf·[1 − a·b/(a_z·b_z)] + Σγ_i·h_i <= σ_adm digitada, se ela é total; se é só o acréscimo, σ_z − σ_v0 <= σ_adm, com σ_v0 = γ_solo·hf + γ_ret·z"
     o_que_e_aprovado: >-
       A conta e a comparação com a tensão que o engenheiro digitou. NÃO são aprovados o
       ângulo, a σ_adm nem o ganho do melhoramento: são escolhas declaradas dele.
@@ -8707,6 +8719,7 @@ requisitos_para_a4:
   # v28 — melhoramento do solo e cunha
   # ---------------------------------------------------------------------------
   - id: REQ-MELHORA-01-fronteira-e-padroes
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       Módulo próprio, calc_core/sapata_isolada/melhoramento.py. Recebe a Sapata e o
@@ -8721,7 +8734,7 @@ requisitos_para_a4:
       Constantes com nome, num só lugar, gravadas no resultado e no memorial. A resposta
       do usuário muda o valor, e não a estrutura.
         V69 ESPALHAMENTO_PADRAO = "1H:2V"
-        V70 SIGMA_ADM_VAZIA = "NÃO VERIFICADO"
+        V70 SIGMA_ADM_VAZIA = "NÃO VERIFICADO"; TIPO_DA_SIGMA_ADM = sem resposta (v28.1)
         V71 CUNHA_PADRAO = "NENHUMA"; ANGULO_DA_CUNHA_PADRAO = vazio
         V72 CONTAR_CUNHA_NA_ESTABILIDADE = não; DIVISOR_DO_PESO_DA_CUNHA = 1,2
         V73 LIMITE_DA_ESPESSURA = 2 × menor lado; nome da função em REQ-MELHORA-04
@@ -8729,44 +8742,60 @@ requisitos_para_a4:
         V75 COEF_PICO_NAS_CAMADAS = 1,00
 
   - id: REQ-MELHORA-02-entrada
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       CAMADAS, de cima para baixo, a partir da base da sapata. A primeira é sempre
-      "Lastro de concreto", com no mínimo 0,05 m; só existe uma. As outras: rachão, brita,
-      areia, solo-cimento, solo compactado ou outro. O tipo é só nome: não muda conta.
+      "Lastro de concreto magro", com no mínimo 0,05 m; só existe uma. As outras: rachão, brita,
+      cascalho, areia, solo-cimento, solo compactado ou outro. O tipo é só nome: não muda conta.
       Por camada: espessura > 0; peso específico entre 10 e 30 kN/m³; σ_adm > 0 ou vazia;
       espessura de compactação, opcional: número de vezes que se lança e
       compacta = teto(espessura/espessura de compactação). Mais a σ_adm do solo natural.
       Só vêm escritos: lastro com 0,05 m e 24 kN/m³ (NBR 6120, concreto simples). O resto,
       vazio e sem sugestão. Peso ou espessura vazios: recusa.
+      O QUE A σ_adm INCLUI (v28.1), uma resposta para todas, sem nada marcado:
+        TOTAL ......... com o peso da terra. É a mesma grandeza da tela Solo, que a sapata
+                        compara com a pressão total na base, e a da NBR 6122, 3.45, p. 8:
+                        "máxima tensão que, aplicada ao terreno pela fundação".
+        ACRÉSCIMO ..... sem o peso da terra que já existia. Pede γ_ret, o peso específico do
+                        solo retirado sob a base, de 10 a 30 kN/m³; vazio: recusa. Não
+                        repetir o γ_solo: o solo trocado costuma ser mais leve.
+        sem resposta .. σ_z é mostrada, nenhuma σ_adm é comparada: "NÃO VERIFICADO". O que
+                        não depende de σ_adm continua podendo reprovar.
       ESPALHAMENTO: "1H:2V" (tanθ = 0,5), "1H:1V" (1,0), ângulo digitado com a vertical, ou
       um por camada. De 0 a 45°; acima, recusa.
       DECLARAÇÕES, sem resposta marcada; sem elas, "NÃO VERIFICADO":
         espaço livre: o espalhamento não chega a divisa, vala, talude nem ao espalhamento
-          de outra sapata;
+          de outra sapata. Respondido "não": "NÃO ATENDE", como a folga menor que a mínima,
+          porque a área alargada não existe inteira;
         água: só se o nível d'água está acima do fundo das camadas, ou se não há perfil. As
-          σ_adm digitadas já consideram a água. O peso das camadas entra sem desconto.
+          σ_adm digitadas já consideram a água. "Não" vale como sem resposta. O peso das camadas entra sem desconto.
 
   - id: REQ-MELHORA-03-tensoes-e-veredito
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       Método que decide: DER-ESTATICA-camadas-sob-a-sapata, no topo de cada camada (a
       primeira em z = 0) e no topo do solo natural, em TODAS as combinações de serviço da
       sapata, com e sem a cunha, se houver. Vale o pior.
-      Atende se σ_z <= COEF_PICO_NAS_CAMADAS·σ_adm e, no mesmo plano, a parte comprimida é
+      Atende se σ_z <= COEF_PICO_NAS_CAMADAS·σ_adm (TOTAL) ou σ_z − σ_v0 <=
+      COEF_PICO_NAS_CAMADAS·σ_adm (ACRÉSCIMO, σ_v0 = γ_solo·hf + γ_ret·z, sem água) e, no mesmo plano, a parte comprimida é
       de pelo menos 2/3. Plano sem equilíbrio ou N total <= 0: não atende.
       O 1,2 que a sapata aceita na borda (PENDENTE_HUMANO) não se estende às camadas: a
       sapata pode passar e a primeira camada não. O texto da reprovação diz isso.
       A σ_adm da sapata é a da tela Solo. O módulo não a troca nem a copia.
       Só comparam, sem cor e sem veredito, e só no topo do solo natural:
         carga centrada equivalente, N/(a_z·b_z) mais as duas parcelas de peso;
-        Boussinesq no centro, com a pressão líquida média mais o peso do terreno.
+        Boussinesq no centro, com a pressão líquida média, mais γ_solo·hf e o peso das
+        camadas (v28.1, ratificado). Em ACRÉSCIMO, as duas também sem σ_v0.
       Ficam fora: "máxima uniforme" e área efetiva. A primeira fica abaixo do plano quando
       |H|·lado > 2·|M|·tanθ (uma direção, base toda comprimida).
-      Não verificado, e escrito no resultado: recalque, ruptura do conjunto, deslizamento
-      entre camadas, puncionamento da camada, compactação e durabilidade.
+      Não verificado, a mesma lista no resultado e no memorial, vinda do núcleo: recalque,
+      ruptura do conjunto, deslizamento entre camadas, puncionamento da camada, compactação,
+      durabilidade. Só com a cunha: as duas primeiras.
 
   - id: REQ-MELHORA-04-espessura-minima
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       Nome: "Espessura mínima pela tensão no solo natural". Procura só a espessura da
@@ -8777,9 +8806,20 @@ requisitos_para_a4:
       Com só o lastro, pede outra camada. Engrossar também pesa: pode não haver solução.
       Nunca extrapolar nem usar a fórmula fechada do a1, que não tem os pesos.
       Não troca o dado sozinha: o botão "Usar" escreve no campo.
-      Textos: "Espessura mínima pela tensão no solo natural: {t} m. Não considera o recalque
-      nem a resistência das camadas." / "Até {z} m de camadas, nenhuma espessura atende.
-      Aumente a base ou reveja a solução."
+      Sem dizer o que a σ_adm inclui, recusa.
+      Textos (v28.1). {limite}: "{k} vezes o menor lado da sapata", "nível d'água" ou "fim do
+      perfil".
+        achou ........ "Espessura mínima pela tensão no solo natural: {t} m. Não considera o
+                       recalque nem a resistência das camadas."
+        zero ......... "O solo natural já atende sem a última camada. Não considera o
+                       recalque nem a resistência das camadas."
+        só o lastro .. "Acrescente uma camada abaixo do lastro."
+        sem espaço ... "As camadas de cima já passam do limite da procura, {z} m abaixo da
+                       base ({limite})."
+        nenhuma ...... "Até {z} m de camadas ({limite}), nenhuma espessura atende. Aumente a
+                       base ou reveja a solução."
+        arredondada .. "Com {b} m a tensão no solo natural atende, mas nenhuma espessura
+                       arredondada a 5 cm atende até {z} m de camadas ({limite})."
 
   - id: REQ-MELHORA-05-folga-e-volumes
     prioridade: ALTA
@@ -8792,6 +8832,7 @@ requisitos_para_a4:
       Sem empolamento, perda, talude nem escoramento, e isso vai escrito.
 
   - id: REQ-MELHORA-06-cunha
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       Opções: nenhuma; um lado (+x, −x, +y, −y); dois lados opostos (em x ou em y).
@@ -8801,10 +8842,16 @@ requisitos_para_a4:
       PRESSÃO E BASE COMPRIMIDA: por combinação, com e sem cunha, com W inteiro e os mesmos
       limites da sapata (_estado_tensao). Vale a pior. Se só a situação com cunha falha, o
       módulo não atende e a sapata não muda.
-      TOMBAMENTO, por direção com |M| > 1e-6, com s = sinal do momento na base (My em x,
-      Mx em y) e L o lado: braço da cunha até a aresta de giro = L/2 − s·(±d).
-        braço > 0: soma (W/1,2)·braço ao que resiste;
-        braço < 0: soma W·|braço|, sem dividir, ao que tomba.
+      TOMBAMENTO (v28.1), por direção e nas DUAS arestas, s = +1 e −1, com ou sem momento da
+      carga. M é o momento da carga na base (My em x, Mx em y), L o lado, x a posição da cunha
+      nessa direção (±d) e braço = L/2 − s·x:
+        resiste = N·L/2 + Σ(W/1,2)·braço, nas cunhas com braço > 0;
+        tomba   = máx(0; s·M) + ΣW·|braço|, nas cunhas com braço < 0.
+      Fator com cunha = o menor das duas; aresta com tomba <= 1e-6 não conta. O momento da
+      carga que alivia uma aresta NÃO é somado ao que resiste: pode faltar. Não usar o sinal
+      da soma M + ΔM: a aresta trocaria com a cunha e o pior caso se perderia.
+      Cunha perpendicular ao giro: x = 0, braço L/2, com W/1,2 (ratificado).
+      Sem cunha o fator é o da sapata. N total <= 0: zero, como em REQ-BASE-09.
       DESLIZAMENTO: soma W/1,2 a N, na expressão da sapata.
       Mostrar os dois fatores. Por padrão decide o MENOR deles, e não sempre o sem cunha:
       a cunha do lado do tombamento piora o fator.
@@ -8822,6 +8869,7 @@ requisitos_para_a4:
     apoio_por_analogia: "NBR 6122, 7.6.3, p. 24: só conta solo que não possa ser removido durante a vida útil. O item trata de empuxo passivo."
 
   - id: REQ-MELHORA-07-interacoes
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       Tração no pilar: REQ-BASE-08 e REQ-BASE-09 continuam. A cunha não resiste a arranque.
@@ -8831,10 +8879,12 @@ requisitos_para_a4:
       Dimensionamento automático: não usa o módulo. Processar que muda a sapata deixa o
       resultado do módulo desatualizado, até calcular de novo.
       Vento: nenhuma majoração de σ_adm no módulo.
-      σ_adm da tela Solo maior que a da primeira camada: aviso "A σ_adm da sapata
+      σ_adm da tela Solo, que é total, maior que a da primeira camada (em ACRÉSCIMO, somar
+      γ_solo·hf à da camada, também no aviso; sem resposta, não comparar): aviso "A σ_adm da sapata
       ({s} kPa) é maior que a da primeira camada ({c} kPa)."
 
   - id: REQ-MELHORA-08-casos-de-aceite
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       a = 2 m, b = 3 m, hf = 1,5 m, γ_solo = 18. N total na base. Lastro 0,05 m a 24 e brita
@@ -8866,6 +8916,17 @@ requisitos_para_a4:
       C14. Sapata reprovada com camadas e cunha que passam: "NÃO ATENDE".
       C15. σ_adm da brita vazia e solo natural passando: "NÃO VERIFICADO"; falhando: "NÃO
           ATENDE".
+      C16 a C21, v28.1. C1 a C15 valem com σ_adm TOTAL.
+      C16. C1 em ACRÉSCIMO, γ_ret 18: 123,0 / 118,3 / 67,3; com γ_ret 15, 70,0 no solo natural.
+      C17. N 900, espessura mínima em ACRÉSCIMO, γ_ret 18: σ_adm 80 → 0,56, arredonda 0,60 (77,8);
+          100 → 0,23, 0,25 (98,0). Com γ_ret 15: 80 → 0,60; 100 → 0,24, 0,25. Em TOTAL, as
+          duas: nenhuma até 4 m.
+      C18. C1 sem resposta, com σ_adm 10 em tudo: "NÃO VERIFICADO", com σ_z à mostra.
+      C19. Espaço livre "não" e o resto passando: "NÃO ATENDE". Água "não": "NÃO VERIFICADO".
+      C20. Tombamento em x, N 60, cunha +x a 45° (W 27,0 kN; braço −0,333 na aresta +x):
+          M 0, +0,00001 e −0,00001 → 6,67; M +5 → 4,29; M −5 → 6,67 (a aresta −x dá 22,5);
+          M −12 → 6,67. Dois lados em x, M 0 → 12,5. Sem cunha e M 0: sem solicitação.
+      C21. Cunha +x a 60°, N 600, Mx 150 (gira em y, L = 3): sem 6,00; com 6,13.
 
 # =============================================================================
 # requisitos_para_a5 — SEÇÃO CRIADA NA VERSÃO 11.
@@ -12833,6 +12894,7 @@ requisitos_para_a3:
       σ_z e σ_adm ao lado de cada topo. σ_adm vazia: "não verificada", sem verde.
 
   - id: REQ-UI-MELHORA-02-textos
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       CAMADAS
@@ -12841,15 +12903,22 @@ requisitos_para_a3:
         "σ_adm do solo natural (kPa)" / "Folga em planta (m)"
         "Espalhamento": "1H:2V" / "1H:1V" / "Ângulo digitado" / "Um por camada"
         À vista, fora de 1H:2V: "Sem fonte no programa. Escolha do engenheiro."
+        "As σ_adm digitadas são": "Totais, com o peso da terra" / "Só o acréscimo, sem o
+        peso da terra"; fica acima da tabela, sem nada marcado, sempre à vista.
+        "Peso do solo retirado (kN/m³)", apagado em "Totais".
         "O espalhamento tem espaço livre?" / "As σ_adm já consideram a água?"
         Botões "Espessura mínima" e "Usar".
-        "?" da σ_adm: "Tensão total na profundidade da camada, com o peso da terra. Vem do
-        projeto geotécnico. Vazia, a camada fica sem verificação."
+        "?" de "são": "Veja no projeto geotécnico. Total é a tensão inteira naquela
+        profundidade, como a σ_adm da tela Solo. Acréscimo é só o que a obra soma ao peso da
+        terra que já existia. Trocar uma pela outra muda o resultado."
+        "?" da σ_adm: "Tensão admitida no topo da camada. Vem do projeto geotécnico. Vazia, a
+        camada fica sem verificação."
+        "?" do peso retirado: "Peso do solo natural que sai para dar lugar às camadas."
         "?" do espalhamento: "1H:2V: a carga abre 1 m para cada lado a cada 2 m de
         profundidade (Cintra, Aoki e Albiero, 2011, p. 36, para solo natural). Quanto mais
         abre, menor a tensão calculada embaixo."
-        "?" do lastro: "A NBR 6122, 7.7.3, pede pelo menos 5 cm de concreto não estrutural
-        em toda a área de contato, com ou sem melhoramento."
+        "?" do lastro: "A NBR 6122, 7.7.3, pede pelo menos 5 cm de concreto não estrutural,
+        o concreto magro, em toda a área de contato, com ou sem melhoramento."
         "?" do espaço: "Até {f} m para cada lado, sem divisa, vala, talude nem o
         espalhamento de outra sapata." Sem cálculo ainda, sem o número.
       CUNHA
@@ -12864,17 +12933,35 @@ requisitos_para_a3:
         sugerir um valor."
         "?" de contar: "Usa o peso dividido por 1,2 no tombamento e no deslizamento. Não
         muda o veredito da sapata."
-      RESULTADO: veredito literal; o que falhou primeiro; uma linha por topo, "{camada}:
-        {σ_z} kPa contra {σ_adm} kPa ({comb})" ou "{camada}: {σ_z} kPa, σ_adm não
-        informada"; folga; volumes; cunha com "sem" e "com" lado a lado e qual decidiu; e
-        "Não verificado: recalque, ruptura do conjunto, deslizamento entre camadas,
-        compactação." Sempre à vista. Comparações só no "?".
+      RESULTADO: veredito literal; o que falhou primeiro, uma frase por falha; duas tabelas
+        (v28.1), que rolam por dentro se não couberem; folga; volumes; e "Não verificado:
+        {lista do núcleo}." Sempre à vista. Comparações só no "?".
+        CAMADAS: "Topo de" / "σ_z (kPa)" / "σ_adm (kPa)" / "Combinação" / "Situação". Uma
+          linha por topo, de cima para baixo, na pior combinação; com a cunha, "{comb}, com a
+          cunha". Em acréscimo, a segunda coluna é "Acréscimo (kPa)", com σ_z − σ_v0.
+          Situação: "ATENDE", "NÃO ATENDE" ou "NÃO VERIFICADO". σ_adm vazia: "não informada".
+          Sem o tipo da σ_adm: o número digitado, com "NÃO VERIFICADO".
+          Sem equilíbrio: "sem equilíbrio" no lugar do número. Falha só pela área: "NÃO
+          ATENDE: {p} % comprimida", porque ali σ_z está abaixo da σ_adm.
+        CUNHA: "Verificação" / "Sem a cunha" / "Com a cunha" / "Mínimo ou limite" / "Decide" /
+          "Combinação" / "Situação". Linhas: pressão na base (kPa), base comprimida (%),
+          tombamento em x, tombamento em y e deslizamento. "mín. 1,50" ou "máx. 250,0".
+          Decide: "sem" ou "com". Na pressão e na base comprimida, a que falha; se as duas
+          passam ou falham, a pior. O limite é o da que decide, porque a sapata aceita mais
+          na borda quando a base levanta. Com a opção, "ATENDE contando a cunha". Fator sem
+          momento nem força: "sem solicitação".
+        Situação sempre por extenso, nunca só pela cor. Números já arredondados não decidem.
+        Sem o tipo da σ_adm: "Diga se as σ_adm são totais ou só o acréscimo. Sem isso, a
+        tensão não é comparada."
+        Espaço livre "não": "Sem espaço livre para o espalhamento: a área alargada não existe
+        inteira."
         Primeira camada reprovada com a sapata aprovada: "A sapata aceita 1,2·σ_adm na
         borda; a camada, não."
       Vazio: "Calcule o melhoramento para ver o resultado." / "... para ver o desenho."
       Falta: "Falta em Camadas: {nomes}." / "Falta em Cunha: {nomes}."
 
   - id: REQ-UI-MELHORA-03-projeto-e-memorial
+    versao_do_texto: 28.1
     prioridade: ALTA
     texto: |
       .s7proj: bloco "melhoramento", opcional, com versão própria; a do arquivo não muda.
@@ -12883,13 +12970,14 @@ requisitos_para_a3:
       ao de hoje; ilegível não impede abrir a sapata. Grava o espalhamento ESCOLHIDO, e não
       "padrão": mudar o padrão não muda projeto antigo.
       MEMORIAL próprio, do núcleo, com "Copiar" e "Salvar", fora do PDF, Word e Excel da
-      sapata. Abre com a faixa e o veredito. Traz, em "Escolhas do engenheiro", ângulo, cada
-      σ_adm, declarações e uso da cunha, com "sem fonte no programa" onde couber; as contas
+      sapata. Abre com a faixa e o veredito. Traz, em "Escolhas do engenheiro", ângulo, "σ_adm
+      digitadas: totais, com o peso da terra." ou "σ_adm digitadas: só o acréscimo, sem o peso
+      da terra; solo retirado de {γ_ret} kN/m³.", cada σ_adm, declarações e uso da cunha, com "sem fonte no programa" onde couber; as contas
       por camada na combinação pior; os dois fatores da cunha; o que não foi verificado; e
       Cintra, Aoki e Albiero (2011) só para 1H:2V.
     criterio_de_aceite:
       - "Mesma entrada na mesa e na web: mesmo veredito e mesmo memorial."
-      - "Módulo recém-aberto: tudo desligado, só o lastro 0,05 e 24 e 1H:2V escritos, ajudas fechadas, faixa à vista."
+      - "Módulo recém-aberto: tudo desligado, só o lastro 0,05 e 24 e 1H:2V escritos, tipo da σ_adm sem marca, ajudas fechadas, faixa à vista."
       - "Trocar espalhamento, lado ou número de lados não move campo."
       - "Nenhum texto contém nome interno, nem 'a norma permite'."
       - "Abrir projeto antigo, salvar e comparar: sem o bloco novo."
