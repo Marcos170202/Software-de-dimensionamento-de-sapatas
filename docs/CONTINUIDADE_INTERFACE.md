@@ -241,7 +241,10 @@ de mesa. `ponte.py` traduz, `tk_falso/` é um `tkinter` que só anota o desenho 
    está aplicado. Só aproximar daqueles dois programas se ele mandar fotos ou o
    código; não inventar.
 2. Testar no Windows. Até aqui só rodou em Linux, com Xvfb.
-3. Passar por A6 (GATE 2) e A7 (GATE 3). Esta mudança ainda não passou.
+3. Feito para a sapata: a v26.1 passou por A6 (GATE 2) e A7 (GATE 3) em 2026-12-30.
+   Ficou aberto: a tabela-resumo do memorial não traz a linha de rigidez nem a da
+   ancoragem dos arranques, então uma sapata reprovada só por isso sai com a tabela
+   toda "ATENDE" (a tela e o veredito mostram a reprovação).
 4. **Defeitos do núcleo achados em 2026-12-29** lendo a NBR 6118:2023. Não
    foram corrigidos (esta tarefa não altera `calc_core/`); a tela avisa nos
    casos em que pesam (`ui/completo/conferencia.py`):
