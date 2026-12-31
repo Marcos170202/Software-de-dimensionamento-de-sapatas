@@ -1520,3 +1520,49 @@ Punção com a base levantada (pendência 8 de `kb/pendencias.md`: alívio por
 N/(a·b)); área comprimida de Meyerhof em duas direções (pendência 6); V38 em sua
 forma geral (o recalque usa o centro flexível; não há medição de terceiros);
 pilar de borda ou de canto; desenhos e 3D; os 340 testes de interface pulados.
+
+## Adendo — GATE 3, pilarete (`calc_core/estrutural/pilarete/`, ruleset v27.4)
+
+## (a7) — **APROVADO**: 88 de 88, todos tratados como ALTA
+
+Ramo `nucleo-pilar`, commit `d455167`, `ruleset.yaml` 28341256. Testes em
+`tests/test_conformidade_pilarete.py`. Referências próprias: fibras com o plano
+de deformações dos domínios e expressões de 9.4, 9.5, 17.4, 17.5, 17.7, 18.3 e
+18.4 reescritas. Não há no acervo exemplo resolvido de pilarete, de torção com
+cortante nem de fendilhamento; para eles a conferência é interna.
+
+| Caso | Testes | Resultado |
+|---|---|---|
+| Bastos 1.13, cortante modelo I (viga, não pilar) | 1 | V_Rd2 869,4 (fonte 857,5, com 0,35 arredondado) e A_sw, mínima, dentro de 2 % |
+| Bastos ex. 1, ancoragem φ 16, C25 | 1 | 42,2 cm (fonte 42) |
+| REQ-13: M_Rd 30×30 e 20×40, índice 0,5114 | 1 | passa |
+| REQ-18: normal com γf = 1,0 | 6 | passa |
+| REQ-29: casos 1 a 4, 6, 8, 11 e 12 (5 e 7 pela suíte própria e pelas referências) | 4 | passa |
+| M_Rd uniaxial, 60 seções, C20 a C50, contra fibras | 1 | 0,2 % |
+| Todo ATENDIDO dentro da superfície oblíqua de fibras, com e sem torção | 1 | passa |
+| M_1d,mín, γn e esbeltez | 1 | passa |
+| Cortante, modelos I e II, e espaçamentos de 18.3.3.2 | 4 | 1e-6 |
+| Torção (T_Rd2, A_90, A_sl), interação e ramo do estribo | 3 | 1e-6 |
+| σ_1 da compressão com torção, por outro equilíbrio de seção | 1 | 1,5 % |
+| Ancoragem e emenda, comprimida e tracionada | 40 | passa |
+| Fendilhamento | 4 | passa |
+| Equilíbrio, giro de 90°, espelho, monotonia na carga, seção e aço, unidades | 8 | passa |
+| Escolha: atende do zero, ordem, cobrimento, vão, fibras | 6 | passa |
+| Escolha: nada com menos aço atende (varredura própria) | 6 | passa |
+
+Varredura extra, fora do arquivo: 305 pilaretes sorteados, 888 opções conferidas
+do zero, com cobrimento, vão e fibras; nenhuma falha.
+
+### Observação, BAIXA, para o a2 (a favor da segurança)
+
+Na segunda tentativa de h_e (h_e = A/u > 2·c1), u_e fica menor que o contorno
+das barras, e ΔA_sl = A_sl·Δu/u_e, como o ruleset escreve, retira das barras
+até 1,2 vez A_sl (visto 10,6 %). A flexocompressão sai com menos aço que o
+necessário retirar.
+
+### Fora
+
+Comparação externa de torção, fendilhamento, flexão oblíqua, majoração de V_c
+pela normal, modelo II, emenda e escolha; CA-25 e CA-60; C55 a C90;
+pilar `VINCULADO_DOIS_EXTREMOS`; γn só em um caso; posições assimétricas
+(recusadas); tela, memorial em PDF e desenhos.
