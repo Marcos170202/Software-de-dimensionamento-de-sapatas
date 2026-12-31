@@ -85,3 +85,13 @@ def test_nao_convergiu_tem_linha():
     res = replace(s.dimensionar(), convergiu=False)
     assert motivos(s, res) == (["Outros motivos: Dimensionamento automático"],
                                ["Dimensionamento automático: não convergiu"])
+
+
+def test_ductilidade_tem_linha_mesmo_com_outros_motivos():
+    s = exemplo([G(1500)], 2, 3, 0.3)
+    res = s.dimensionar()
+    acima = {r.split(":")[0] for r in res.reprovacoes if ": x/d" in r}
+    assert acima and len(res.reprovacoes) > len(acima)
+    linhas = [x[0] for x in tabela_de_utilizacao(s, res).linhas if "x/d" in x[0]]
+    assert len(linhas) == len(acima)
+    assert all("linha neutra x/d = 0," in x for x in linhas)

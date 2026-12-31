@@ -506,7 +506,7 @@ _INTERNOS = tuple((re.compile(rf"(?<![\w.]){nome}(?!\w)"), simbolo) for nome, si
     ("lambda_1", "λ_1"), ("lambda", "λ"), ("theta_biela_graus", "θ"),
     ("theta_biela", "θ"), ("alpha_estribo_graus", "Ângulo dos estribos"),
     ("phi_longitudinal_mm", "φ"), ("phi_longitudinal", "φ"), ("phi_t_mm", "φ_t"),
-    ("phi_t", "φ_t"), ("phi_mm", "φ"), ("gamma_c_base", "γ_c"), ("gamma_c", "γ_c"),
+    ("phi_t", "φ_t"), ("phi_mm", "φ"), ("phi", "φ"), ("gamma_c_base", "γ_c"), ("gamma_c", "γ_c"),
     ("gamma_s", "γ_s"), ("gamma_n", "γ_n"), ("gamma_f", "γ_f"),
     ("eta_c", "η_c"),
     ("numero_de_barras", "número de barras"), ("numero_de_ramos", "número de ramos"),
@@ -545,6 +545,11 @@ _COMPOSTOS = {
     "bitolas_dos_estribos_mm": "Bitolas dos estribos (mm)",
     "espacamentos_mm": "Espaçamentos (mm)",
     "maximo_de_opcoes": "Número de opções",
+    "barras": "Distância entre duas barras (mm)",
+    "(cobrimento_declarado_mm, posições das barras) — plano de h":
+        "Cobrimento e posição das barras em h (mm; m)",
+    "(cobrimento_declarado_mm, posições das barras) — plano de b":
+        "Cobrimento e posição das barras em b (mm; m)",
     "N_Sd": "N_Sd", "V_Sd": "V_Sd"}
 """Recusas que não são de um campo só."""
 

@@ -148,6 +148,10 @@ def tabela_de_utilizacao(sapata: Sapata, res: ResultadoSapata,
                 *((decimais(x.valor.split()[0]), decimais(x.limite.split()[0]),
                    x.valor.split()[1]) if x.limite else ("–", "–", "–")), SITUACAO[x.ok])
                for x in outros_motivos(res)]
+    # A linha da armadura olha só a área; a tela mostra a ductilidade em "Flexão".
+    linhas += [((f"Armadura na direção {a.direcao}: linha neutra x/d = {n(a.x_d, 3)}, "
+                 "acima do limite"), "–", "–", "–", SITUACAO[False]) for a in res.armaduras
+               if any(r.startswith(f"Direção {a.direcao}: x/d") for r in res.reprovacoes)]
     # O que o núcleo não calcula vem primeiro: sem isto a tabela sairia toda "Atende"
     # numa sapata reprovada.
     linhas[:0] = [(f"{x.grupo}, {combinacao(x.nome)}: {decimais(x.valor)}", "–", "–", "–",
